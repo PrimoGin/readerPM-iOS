@@ -37,6 +37,9 @@ struct DownloadsView: View {
                         }
                         .padding(.horizontal, 16)
                         .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20))
+                        Text("Phim nằm ở Thư viện → Trên máy. Trong app Tệp là Trên iPhone → readerPM.")
+                            .font(.footnote)
+                            .foregroundStyle(Palette.textMuted)
                     }
                     if downloads.jobs.isEmpty {
                         Text("Chưa tải gì. Bắt video ở tab Trình duyệt, hoặc giữ tay vào một phim PikPak hoặc NAS rồi chọn Tải về máy.")

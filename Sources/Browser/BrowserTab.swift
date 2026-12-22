@@ -7,7 +7,7 @@ struct FoundVideo: Identifiable, Equatable {
     enum Kind { case hls, dash, file }
 
     let url: URL
-    let kind: Kind
+    var kind: Kind
     /// Trang (hoặc khung) chứa video và tên trình duyệt: máy chủ phim hay đòi đúng hai thứ này.
     let page: String
     let agent: String
@@ -17,7 +17,11 @@ struct FoundVideo: Identifiable, Equatable {
     var playlist: HLSPlaylist?
 
     var id: URL { url }
-    var headers: [String: String] { ["Referer": page, "User-Agent": agent].filter { !$0.value.isEmpty } }
+    /// Có máy chủ đòi cả Origin, như trình phát của trang vẫn gửi.
+    var headers: [String: String] {
+        let site = URL(string: page).flatMap { u in u.host.map { (u.scheme ?? "https") + "://" + $0 + (u.port.map { ":\($0)" } ?? "") } }
+        return ["Referer": page, "Origin": site ?? "", "User-Agent": agent].filter { !$0.value.isEmpty }
+    }
 }
 
 /// Một thẻ của trình duyệt.
@@ -207,8 +211,20 @@ final class BrowserTab: NSObject, Identifiable {
     // MARK: - Bắt video
 
     fileprivate func received(_ body: Any) {
-        guard let info = body as? JSONMap, videos.count < 20, let address = URL(string: info.text("url")),
-              !seen.contains(address), !inner.contains(address) else { return }
+        guard let info = body as? JSONMap, videos.count < 20 else { return }
+        let list = info.text("text")
+        guard let address = list.isEmpty ? URL(string: info.text("url")) : SavedPlaylist.save(list), !inner.contains(address) else { return }
+        // Lần đầu tưởng là file thường, sau mới thấy nội dung là HLS: sửa lại dòng cũ.
+        if seen.contains(address) {
+            if info.text("type").lowercased().contains("mpegurl"),
+               let i = videos.firstIndex(where: { $0.url == address && $0.kind == .file }) {
+                videos[i].kind = .hls
+                videos[i].title = "HLS"
+                let video = videos[i]
+                Task { await probe(video) }
+            }
+            return
+        }
         // YouTube tải phim từng mẩu nhỏ, không phải một file.
         guard address.host?.hasSuffix("googlevideo.com") != true else { return }
         seen.insert(address)
@@ -226,7 +242,7 @@ final class BrowserTab: NSObject, Identifiable {
         let name = kind == .hls ? "HLS" : kind == .dash ? "DASH" : (ext.isEmpty || ext.count > 4 ? "Video" : ext)
         let page = info.text("page")
         let video = FoundVideo(url: address, kind: kind, page: page.hasPrefix("http") ? page : url,
-                               agent: info.text("ua"), title: name, detail: address.host ?? "")
+                               agent: info.text("ua"), title: name, detail: address.isFileURL ? "Lấy từ trang" : address.host ?? "")
         videos.insert(video, at: 0)
         Task { await probe(video) }
     }
@@ -251,17 +267,21 @@ final class BrowserTab: NSObject, Identifiable {
                 result.detail = "Chưa đọc được luồng, anh vẫn thử xem được"
             }
         case .file:
-            var request = URLRequest(url: video.url, timeoutInterval: 12)
-            for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
-            request.httpMethod = "HEAD"
-            if let (_, response) = try? await URLSession.shared.data(for: request),
-               (response as? HTTPURLResponse)?.statusCode == 200, response.expectedContentLength > 0 {
-                result.detail = PikPakFile.sizeText(response.expectedContentLength)
+            guard let head = try? await DownloadNet.head(video.url, headers) else { break }
+            if head.isHLS {
+                result.kind = .hls
+                result.title = "HLS"
+                if let i = videos.firstIndex(where: { $0.url == video.url }) { videos[i] = result }
+                return await probe(result)
             }
+            let size = head.size ?? head.response.expectedContentLength
+            if size > 0 { result.detail = PikPakFile.sizeText(size) }
+            if head.isNotFilm || (size > 0 && size < 500_000) { result.detail += " · có thể không phải phim" }
         case .dash:
             break
         }
-        if let i = videos.firstIndex(where: { $0.url == video.url }) { videos[i] = result }
+        // Trong lúc hỏi, dòng này có thể vừa được sửa thành HLS: đừng ghi đè.
+        if let i = videos.firstIndex(where: { $0.url == video.url }), videos[i].kind == result.kind { videos[i] = result }
     }
 
     private func forgetPage() {

@@ -63,30 +63,33 @@ enum FileDownload {
         func close() { try? file.close() }
     }
 
+    /// Link thật ra là danh sách HLS: phải tải bằng `HLSDownload`.
+    struct IsPlaylist: Error {}
+
     /// Trả về file đã tải đủ và đuôi file đoán theo máy chủ.
     static func run(_ url: URL, headers: [String: String], folder: URL,
                     meter: DownloadMeter) async throws -> (file: URL, name: String?) {
         let part = folder.appending(path: "file.part")
         let planFile = folder.appending(path: "plan.json")
 
-        // Hỏi thử một byte để biết dung lượng và có tải từng khúc được không. Dùng download để lỡ máy chủ
-        // trả cả file cũng không nuốt hết bộ nhớ.
-        let (first, response) = try await probe(url, headers)
-        guard let first else { throw URLError(.badServerResponse) }
-        let name = response.suggestedFilename
-        if (response.mimeType ?? "").hasPrefix("text/html") {
+        let first = try await DownloadNet.head(url, headers)
+        let name = first.response.suggestedFilename
+        guard (200..<300).contains(first.status) else { throw DownloadNet.refusal(first.status) }
+        if first.isHLS { throw IsPlaylist() }
+        if (first.response.mimeType ?? "").hasPrefix("text/html") {
             throw DownloadRefused("Link này là trang web, không phải file video. Anh mở bằng tab Trình duyệt để bắt video nhé.")
         }
+        let wantsPicture = ["jpg", "jpeg", "png", "gif", "json"].contains(((name ?? "") as NSString).pathExtension.lowercased())
+        if first.isNotFilm && !wantsPicture { throw DownloadRefused("Link này không phải phim, máy chủ trả ảnh hoặc thông báo.") }
 
-        guard first.statusCode == 206, let range = first.value(forHTTPHeaderField: "Content-Range"),
-              let size = range.split(separator: "/").last.flatMap({ Int64($0) }), size > 0 else {
-            guard (200..<300).contains(first.statusCode) else { throw DownloadNet.refusal(first.statusCode) }
+        guard let size = first.size, size > 0 else {
             try? FileManager.default.removeItem(at: planFile)
             try await whole(url, headers, to: part, meter: meter)
             return (part, name)
         }
 
-        let tag = first.value(forHTTPHeaderField: "ETag") ?? first.value(forHTTPHeaderField: "Last-Modified") ?? ""
+        let http = first.response as? HTTPURLResponse
+        let tag = http?.value(forHTTPHeaderField: "ETag") ?? http?.value(forHTTPHeaderField: "Last-Modified") ?? ""
         let file = try await pieces(size: size, tag: tag, folder: folder, meter: meter, workers: workers) { take in
             try await take { try await DownloadNet.piece(url, headers, range: $0) }
         }
@@ -134,12 +137,6 @@ enum FileDownload {
         try await board.save()
         await board.close()
         return part
-    }
-
-    private static func probe(_ url: URL, _ headers: [String: String]) async throws -> (HTTPURLResponse?, URLResponse) {
-        let (stream, response) = try await DownloadNet.session.bytes(for: DownloadNet.request(url, headers, range: 0...0))
-        stream.task.cancel()
-        return (response as? HTTPURLResponse, response)
     }
 
     private static func whole(_ url: URL, _ headers: [String: String], to part: URL, meter: DownloadMeter) async throws {

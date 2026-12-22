@@ -160,6 +160,7 @@ enum HLSDownload {
 
     /// Tải một danh sách; kèm địa chỉ cuối cùng để tính link bên trong.
     static func text(_ url: URL, _ headers: [String: String]) async throws -> (String, URL) {
+        if url.isFileURL { return (try SavedPlaylist.read(url), url) }
         let (data, response) = try await DownloadNet.session.data(for: DownloadNet.request(url, headers))
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else { throw DownloadNet.refusal(status) }

@@ -31,6 +31,46 @@ enum DownloadNet {
         return r
     }
 
+    /// Kilobyte đầu của một link, để biết nó thật ra là gì.
+    struct Head: Sendable {
+        let response: URLResponse
+        let status: Int
+        let bytes: Data
+        /// Có giá trị khi máy chủ cho tải từng khúc.
+        let size: Int64?
+
+        /// Danh sách HLS dù địa chỉ hay kiểu file ghi khác đi.
+        var isHLS: Bool {
+            (response.mimeType ?? "").lowercased().contains("mpegurl")
+                || String(decoding: bytes.prefix(64), as: UTF8.self).contains("#EXTM3U")
+        }
+
+        /// Trang web, thông báo lỗi hoặc ảnh, không phải phim.
+        var isNotFilm: Bool {
+            let start = [UInt8](bytes.prefix(4))
+            let isPicture = start.starts(with: [0x89, 0x50, 0x4E, 0x47]) || start.starts(with: [0xFF, 0xD8, 0xFF])
+                || start.starts(with: [0x47, 0x49, 0x46, 0x38])
+            return isPicture || start.first == UInt8(ascii: "<") || start.first == UInt8(ascii: "{")
+        }
+    }
+
+    static func head(_ url: URL, _ headers: [String: String]) async throws -> Head {
+        // Đọc theo dòng chảy rồi ngắt, để lỡ máy chủ trả cả file cũng không nuốt hết bộ nhớ.
+        let (stream, response) = try await session.bytes(for: request(url, headers, range: 0...1023))
+        defer { stream.task.cancel() }
+        guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+        var bytes = Data()
+        if (200..<300).contains(http.statusCode) {
+            for try await byte in stream {
+                bytes.append(byte)
+                if bytes.count >= 1024 { break }
+            }
+        }
+        let size = http.statusCode == 206
+            ? http.value(forHTTPHeaderField: "Content-Range")?.split(separator: "/").last.flatMap { Int64($0) } : nil
+        return Head(response: response, status: http.statusCode, bytes: bytes, size: size)
+    }
+
     /// Tải trọn một mẩu; mạng chập chờn thì thử lại vài lần, mỗi lần chờ lâu hơn.
     static func piece(_ url: URL, _ headers: [String: String], range: ClosedRange<Int64>? = nil) async throws -> Data {
         var last: Error = URLError(.unknown)

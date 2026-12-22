@@ -190,15 +190,24 @@ final class DownloadManager {
         let file: URL
         var sound: URL?
         var name = job.name
-        switch job.kind {
-        case .file:
-            let got = try await FileDownload.run(url, headers: headers, folder: job.folder, meter: meter)
+        var whole: (file: URL, name: String?)?
+        if job.kind == .file {
+            do {
+                whole = try await FileDownload.run(url, headers: headers, folder: job.folder, meter: meter)
+            } catch is FileDownload.IsPlaylist {
+                // Link ghi là file nhưng ruột là danh sách HLS (vài chục KB chữ): tải như HLS.
+                change(job.id) { $0.kind = .hls; $0.size = 0 }
+                save()
+            }
+        }
+        if let got = whole {
             file = got.file
             if (name as NSString).pathExtension.isEmpty || !Self.isFileType((name as NSString).pathExtension) {
                 let ext = [url.pathExtension, ((got.name ?? "") as NSString).pathExtension].first { Self.isFileType($0) } ?? "mp4"
                 name += "." + ext.lowercased()
             }
-        case .hls:
+        } else {
+            if Self.isFileType((name as NSString).pathExtension) { name = (name as NSString).deletingPathExtension }
             let got = try await HLSDownload.run(url, audio: job.audio, headers: headers, folder: job.folder, meter: meter)
             file = got.file
             sound = got.audio

@@ -96,6 +96,7 @@ struct HLSPlaylist: Equatable, Sendable {
     }
 
     private static func fetch(_ url: URL, _ headers: [String: String]) async throws -> (String, URL) {
+        if url.isFileURL { return (try SavedPlaylist.read(url), url) }
         var request = URLRequest(url: url, timeoutInterval: 15)
         for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
         let (data, response) = try await URLSession.shared.data(for: request)
