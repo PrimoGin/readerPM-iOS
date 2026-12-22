@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// Hình VLC và lớp cử chỉ: chạm ẩn hiện nút, chạm đúp tua, vuốt dọc chỉnh sáng/tiếng, giữ để phát 2x.
+/// Hình VLC và lớp cử chỉ: chạm ẩn hiện nút, chạm đúp tua, vuốt dọc chỉnh sáng/tiếng, kéo ngang để tua, giữ để phát 2x.
 struct PlayerCanvas: UIViewRepresentable {
     let model: PlayerModel
     let locked: Bool
@@ -39,6 +39,7 @@ struct PlayerCanvas: UIViewRepresentable {
         var parent: PlayerCanvas
         private var dragging: PlayerModel.Level?
         private var startLevel: Float = 0
+        private var seeking = false
 
         init(_ parent: PlayerCanvas) { self.parent = parent }
 
@@ -75,15 +76,25 @@ struct PlayerCanvas: UIViewRepresentable {
                 let start = g.location(in: view)
                 // Mép trên dưới để cho cử chỉ hệ thống (kéo thông báo, về màn hình chính).
                 let inside = start.y > view.bounds.height * 0.12 && start.y < view.bounds.height * 0.88
-                guard inside, abs(speed.y) > abs(speed.x) else { return }
+                guard inside else { return }
+                if abs(speed.x) > abs(speed.y) {
+                    seeking = parent.model.beginDrag()
+                    return
+                }
                 let kind: PlayerModel.Level = start.x < view.bounds.midX ? .brightness : .volume
                 dragging = kind
                 startLevel = parent.model.currentLevel(kind)
             case .changed:
+                if seeking {
+                    parent.model.moveDrag(Double(g.translation(in: view).x / max(1, view.bounds.width)))
+                    return
+                }
                 guard let kind = dragging else { return }
                 let moved = -g.translation(in: view).y / (view.bounds.height * 0.7)
                 parent.model.setLevel(kind, startLevel + Float(moved))
             default:
+                if seeking { parent.model.endDrag(apply: g.state == .ended) }
+                seeking = false
                 dragging = nil
             }
         }

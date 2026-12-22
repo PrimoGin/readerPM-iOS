@@ -108,7 +108,7 @@ enum HLSDownload {
         let audio: URL?
     }
 
-    private actor Keys {
+    actor Keys {
         private var known: [URL: [UInt8]] = [:]
 
         func bytes(_ url: URL, _ headers: [String: String]) async throws -> [UInt8] {
@@ -151,12 +151,16 @@ enum HLSDownload {
         return Result(file: video, ext: picture.isMP4 ? "mp4" : "ts", audio: track)
     }
 
-    private static func load(_ url: URL, _ headers: [String: String]) async throws -> HLSSegments {
+    /// Tải một danh sách; kèm địa chỉ cuối cùng để tính link bên trong.
+    static func text(_ url: URL, _ headers: [String: String]) async throws -> (String, URL) {
         let (data, response) = try await DownloadNet.session.data(for: DownloadNet.request(url, headers))
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else { throw DownloadNet.refusal(status) }
-        let base = response.url ?? url
-        let text = String(decoding: data, as: UTF8.self)
+        return (String(decoding: data, as: UTF8.self), response.url ?? url)
+    }
+
+    private static func load(_ url: URL, _ headers: [String: String]) async throws -> HLSSegments {
+        let (text, base) = try await Self.text(url, headers)
         // Vẫn là danh sách nhiều chất lượng: lấy bản cao nhất.
         if let best = HLSPlaylist.variants(in: text, base: base).first, best.url != url {
             return try await load(best.url, headers)
@@ -246,7 +250,7 @@ enum HLSDownload {
         return out
     }
 
-    private static func piece(_ p: HLSSegments.Piece, _ headers: [String: String], _ keys: Keys) async throws -> Data {
+    static func piece(_ p: HLSSegments.Piece, _ headers: [String: String], _ keys: Keys) async throws -> Data {
         var data = try await DownloadNet.piece(p.url, headers, range: p.range)
         if let key = p.key {
             let secret = try await keys.bytes(key.url, headers)

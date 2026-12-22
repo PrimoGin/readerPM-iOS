@@ -71,6 +71,28 @@ actor NasConnection {
         return PlayLink(url: url, options: options)
     }
 
+    /// Cách tải file này về máy. Dò lại đường đi, vì có thể vừa mở lại app ở chỗ khác.
+    func source(_ path: String) async throws -> NasSource {
+        route = nil
+        let host = try await currentHost(patient: false)
+        let full = NasPath.join(server.path, path)
+        switch server.kind {
+        case .smb:
+            let parts = full.split(separator: "/", maxSplits: 1).map(String.init)
+            let port = server.actualPort == 445 ? "" : ":\(server.actualPort)"
+            guard parts.count == 2, let url = URL(string: "smb://\(host)\(port)") else { throw NasError("Địa chỉ NAS không hợp lệ") }
+            let user = server.user.isEmpty ? "guest" : server.user
+            return .smb(SMBAccount(url: url, share: parts[0], user: user, password: server.password), path: parts[1])
+        case .ftp:
+            return .ftp(FTPClient(host: host, port: server.actualPort, user: server.user, password: server.password), path: full)
+        case .webdav:
+            let base = "\(server.https ? "https" : "http")://\(host):\(server.actualPort)"
+            guard let url = URL(string: base + "/" + NasPath.escapePath(full)) else { throw NasError("Địa chỉ WebDAV không hợp lệ") }
+            let pair = Data((server.user + ":" + server.password).utf8).base64EncodedString()
+            return .webdav(url, headers: server.user.isEmpty ? [:] : ["Authorization": "Basic " + pair])
+        }
+    }
+
     func reset() {
         route = nil
         smb?.disconnectShare()

@@ -268,7 +268,7 @@ struct BrowserView: View {
             // Chờ tấm này trượt xuống xong mới mở trình phát, mở chồng thì iOS bỏ qua.
             try? await Task.sleep(for: .seconds(0.6))
             playback.play(PlayItem(source: .web, fileId: video.url.absoluteString, folderId: "", name: name,
-                                   headers: video.headers), folder: [])
+                                   headers: video.headers, isHLS: video.kind == .hls), folder: [])
         }
     }
 }

@@ -155,7 +155,7 @@ struct FolderContent: View {
                     }
                 }
                 .contextMenu {
-                    if file.playItem.source == .pikPak && !file.isFolder {
+                    if !file.isFolder && (file.playItem.source == .pikPak || file.playItem.source == .nas) {
                         Button("Tải về máy", systemImage: "arrow.down.to.line") { downloads.add(file) }
                     }
                     if file.playItem.source == .local {

@@ -47,11 +47,11 @@ final class DownloadManager {
         startNext()
     }
 
-    /// Phim trong kho PikPak.
+    /// File trong kho PikPak hoặc trên NAS.
     func add(_ entry: LibraryEntry) {
-        guard entry.playItem.source == .pikPak else { return }
+        guard !entry.isFolder, entry.playItem.source == .pikPak || entry.playItem.source == .nas else { return }
         // Link thật xin lúc bắt đầu tải; địa chỉ này chỉ để phân biệt.
-        guard let mark = URL(string: "pikpak://" + entry.playItem.fileId) else { return }
+        guard let mark = URL(string: entry.playItem.source.rawValue.lowercased() + ":///" + NasPath.escape(entry.playItem.id)) else { return }
         add(DownloadJob(name: entry.name, kind: .file, url: mark, item: entry.playItem, size: entry.size))
     }
 
@@ -174,12 +174,16 @@ final class DownloadManager {
     private func run(_ job: DownloadJob, _ meter: DownloadMeter) async throws {
         var url = job.url
         var headers = job.headers
+        if let item = job.item, item.source == .nas {
+            try FileManager.default.createDirectory(at: job.folder, withIntermediateDirectories: true)
+            let source = try await catalog.nas.source(server: item.server ?? "", path: item.fileId)
+            try finish(job, file: try await NasDownload.run(source, folder: job.folder, meter: meter), sound: nil, name: job.name)
+            return
+        }
         if let item = job.item {
             guard let link = try await catalog.links(for: item).first else { throw DownloadRefused("Không lấy được link.") }
             url = link.url
             headers = ["User-Agent": PikPakAPI.userAgent]
-        } else if let cookie = await WebCookies.header(for: url) {
-            headers["Cookie"] = cookie
         }
         try FileManager.default.createDirectory(at: job.folder, withIntermediateDirectories: true)
 
@@ -200,8 +204,12 @@ final class DownloadManager {
             sound = got.audio
             name += "." + got.ext
         }
-        try Task.checkCancellation()
+        try finish(job, file: file, sound: sound, name: name)
+    }
 
+    /// Đưa phim đã tải xong vào thư mục readerPM.
+    private func finish(_ job: DownloadJob, file: URL, sound: URL?, name: String) throws {
+        try Task.checkCancellation()
         // Từ đây chỉ còn đổi chỗ file, không dừng giữa chừng.
         var spot = LocalFiles.freeSpot(Self.safe(name))
         try FileManager.default.moveItem(at: file, to: spot)

@@ -39,7 +39,7 @@ struct DownloadsView: View {
                         .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20))
                     }
                     if downloads.jobs.isEmpty {
-                        Text("Chưa tải gì. Bắt video ở tab Trình duyệt, hoặc giữ tay vào một phim PikPak rồi chọn Tải về máy.")
+                        Text("Chưa tải gì. Bắt video ở tab Trình duyệt, hoặc giữ tay vào một phim PikPak hoặc NAS rồi chọn Tải về máy.")
                             .foregroundStyle(Palette.textMuted)
                     }
                 }

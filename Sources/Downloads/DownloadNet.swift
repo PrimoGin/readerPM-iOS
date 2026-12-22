@@ -18,9 +18,13 @@ enum DownloadNet {
         return URLSession(configuration: c)
     }()
 
-    static func request(_ url: URL, _ headers: [String: String], range: ClosedRange<Int64>? = nil) -> URLRequest {
+    static func request(_ url: URL, _ headers: [String: String], range: ClosedRange<Int64>? = nil) async -> URLRequest {
         var r = URLRequest(url: url)
         for (name, value) in headers { r.setValue(value, forHTTPHeaderField: name) }
+        // Cookie theo đúng máy chủ của từng link, không đem cookie trang này gửi sang máy khác.
+        if headers["Cookie"] == nil, headers["Authorization"] == nil, let cookie = await WebCookies.header(for: url) {
+            r.setValue(cookie, forHTTPHeaderField: "Cookie")
+        }
         // Bản nén thì số byte không khớp với khúc đã hỏi.
         if range != nil { r.setValue("identity", forHTTPHeaderField: "Accept-Encoding") }
         if let range { r.setValue("bytes=\(range.lowerBound)-\(range.upperBound)", forHTTPHeaderField: "Range") }
@@ -69,13 +73,20 @@ enum DownloadNet {
 /// Cookie của trình duyệt trong app, cho máy chủ chỉ nhận người đã mở trang.
 @MainActor
 enum WebCookies {
+    private static var recent: [String: (header: String?, date: Date)] = [:]
+
     static func header(for url: URL) async -> String? {
         guard let host = url.host?.lowercased() else { return nil }
+        // Phim HLS có hàng nghìn mẩu cùng một máy chủ: nhớ nửa phút, khỏi hỏi lại từng mẩu.
+        let key = (url.scheme ?? "") + "|" + host
+        if let had = recent[key], Date().timeIntervalSince(had.date) < 30 { return had.header }
         let fits = await WKWebsiteDataStore.default().httpCookieStore.allCookies().filter { cookie in
             let domain = cookie.domain.lowercased()
             let fitsHost = domain.hasPrefix(".") ? ("." + host).hasSuffix(domain) : host == domain
             return fitsHost && (!cookie.isSecure || url.scheme == "https")
         }
-        return fits.isEmpty ? nil : fits.map { $0.name + "=" + $0.value }.joined(separator: "; ")
+        let header = fits.isEmpty ? nil : fits.map { $0.name + "=" + $0.value }.joined(separator: "; ")
+        recent[key] = (header, Date())
+        return header
     }
 }

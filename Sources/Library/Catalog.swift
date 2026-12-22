@@ -140,7 +140,12 @@ final class Catalog {
             var options: [String] = []
             if let agent = item.headers?["User-Agent"] { options.append(":http-user-agent=" + agent) }
             if let page = item.headers?["Referer"] { options.append(":http-referrer=" + page) }
-            return [PlayLink(url: url, options: options)]
+            let direct = PlayLink(url: url, options: options)
+            // Đi qua máy chủ trong máy trước; không được thì VLC mở thẳng link gốc.
+            if item.isHLS == true, let clean = try? await HLSProxy.shared.open(url, headers: item.headers ?? [:]) {
+                return [PlayLink(url: clean), direct]
+            }
+            return [direct]
         case .local:
             let url = LocalFiles.url(item.fileId)
             guard FileManager.default.fileExists(atPath: url.path) else { throw NasError("Phim này không còn trên máy.") }

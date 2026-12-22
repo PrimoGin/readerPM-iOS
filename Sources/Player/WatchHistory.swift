@@ -13,6 +13,8 @@ struct PlayItem: Codable, Hashable, Identifiable, Sendable {
     let name: String
     /// Phim bắt trên web: máy chủ hay đòi đúng trang gốc và tên trình duyệt.
     var headers: [String: String]?
+    /// Phim web kiểu HLS: phát qua `HLSProxy`.
+    var isHLS: Bool?
 
     var id: String { [source.rawValue, server, fileId].compactMap { $0 }.joined(separator: ":") }
 }

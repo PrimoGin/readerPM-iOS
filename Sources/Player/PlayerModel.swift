@@ -66,6 +66,8 @@ final class PlayerModel: NSObject, Identifiable {
     private(set) var hint: String?
     private(set) var level: (kind: Level, value: Float)?
     private(set) var isHoldingFast = false
+    /// Đang kéo ngang để tua: chỗ bắt đầu và chỗ sẽ tới.
+    private(set) var drag: (from: Int64, to: Int64)?
     private(set) var audioTracks: [MediaTrack] = []
     private(set) var subtitleTracks: [MediaTrack] = []
     private(set) var audioTrack: Int32 = -1
@@ -89,6 +91,7 @@ final class PlayerModel: NSObject, Identifiable {
     @ObservationIgnored private var hintTask: Task<Void, Never>?
     @ObservationIgnored private var levelTask: Task<Void, Never>?
     @ObservationIgnored private var started = false
+    @ObservationIgnored private var linkOpened = Date()
     @ObservationIgnored private var ticks = 0
     @ObservationIgnored private var lastTime: Int64 = -1
     @ObservationIgnored private var lastMove = Date.distantPast
@@ -148,6 +151,7 @@ final class PlayerModel: NSObject, Identifiable {
         ticker?.cancel()
         subtitles.close()
         dropPlayer()
+        if item.isHLS == true { Task { await HLSProxy.shared.close() } }
         NotificationCenter.default.removeObserver(self)
         ScreenAwake.set(.player, false)
         if let firstBrightness { UIScreen.main.brightness = firstBrightness }
@@ -165,6 +169,7 @@ final class PlayerModel: NSObject, Identifiable {
         isLoading = true
         position = start
         duration = 0
+        drag = nil
         audioTracks = []
         subtitleTracks = []
         shapeDecided = false
@@ -207,6 +212,7 @@ final class PlayerModel: NSObject, Identifiable {
         p.delegate = self
         p.media = media
         started = false
+        linkOpened = Date()
         lastTime = -1
         lastMove = .distantPast
         seekTarget = nil
@@ -263,6 +269,11 @@ final class PlayerModel: NSObject, Identifiable {
         if isPlaying && started {
             let drift = min(now.timeIntervalSince(lastMove), 0.6) * Double(p.rate) * 1000
             subtitles.show(at: position + (seekTarget == nil ? Int64(drift) : 0))
+        }
+        // Phim web chờ mãi không lên hình: thử link gốc.
+        if !started && isPlaying && item.isHLS == true && linkIndex + 1 < links.count && now.timeIntervalSince(linkOpened) > 25 {
+            tryNextLink()
+            return
         }
         // VLC báo "đang đệm" cả lúc phát êm, nên nhìn đồng hồ phim có chạy không.
         let waiting = isPlaying && now.timeIntervalSince(lastMove) > 1.2
@@ -344,6 +355,25 @@ final class PlayerModel: NSObject, Identifiable {
         subtitles.show(at: t)
     }
 
+    /// Kéo ngang: hết chiều ngang màn hình là 3 phút (phim ngắn hơn thì cả phim), như readerPM.
+    func beginDrag() -> Bool {
+        guard started, duration > 0, !isHoldingFast else { return false }
+        drag = (position, position)
+        return true
+    }
+
+    /// `share`: phần chiều ngang đã kéo, âm là lùi.
+    func moveDrag(_ share: Double) {
+        guard let from = drag?.from else { return }
+        let target = from + Int64(share * Double(min(duration, 180_000)))
+        drag = (from, max(0, min(target, duration - 1000)))
+    }
+
+    func endDrag(apply: Bool) {
+        if apply, let drag, drag.to != drag.from { seek(to: drag.to) }
+        drag = nil
+    }
+
     /// Tua 10 giây; bấm liền tay thì số giây hiện ra cộng dồn.
     func jump(_ direction: Int64) {
         guard started else { return }
@@ -364,7 +394,7 @@ final class PlayerModel: NSObject, Identifiable {
 
     /// Giữ màn hình: phát 2x tới khi thả tay.
     func holdFast(_ on: Bool) {
-        guard on != isHoldingFast, !on || (isPlaying && started) else { return }
+        guard on != isHoldingFast, !on || drag == nil, !on || (isPlaying && started) else { return }
         isHoldingFast = on
         player?.rate = on ? 2 : speed
         if on { UIImpactFeedbackGenerator(style: .medium).impactOccurred() }

@@ -41,6 +41,36 @@ struct FTPClient {
         return try await data.readToEnd()
     }
 
+    /// Máy chủ không cho tải tiếp từ giữa file.
+    struct NoResume: Error {}
+
+    /// `nil` khi máy chủ không cho biết.
+    func size(_ path: String) async throws -> Int64? {
+        let control = TCPLink(host: host, port: port)
+        defer { control.close() }
+        try await login(control, for: path)
+        let answer = try await command(control, "SIZE " + path)
+        guard answer.code == 213 else { return nil }
+        return Int64(answer.text.dropFirst(4).trimmingCharacters(in: .whitespaces))
+    }
+
+    /// Tải file lớn từ byte `start`, có tới đâu đưa ra tới đó.
+    func pull(_ path: String, from start: Int64, each: (Data) throws -> Void) async throws {
+        let control = TCPLink(host: host, port: port)
+        defer { control.close() }
+        try await login(control, for: path)
+        let data = try await openData(control)
+        defer { data.close() }
+        if start > 0 {
+            guard try await command(control, "REST \(start)").code == 350 else { throw NoResume() }
+        }
+        guard try await command(control, "RETR " + path).code < 400 else { throw NasError("Không mở được file trên FTP") }
+        while let more = try await data.chunk() {
+            try Task.checkCancellation()
+            if !more.isEmpty { try each(more) }
+        }
+    }
+
     private func login(_ control: TCPLink, for path: String) async throws {
         guard !path.contains("\n"), !path.contains("\r") else { throw NasError("Đường dẫn có ký tự lạ") }
         try await control.open(timeout: 10)

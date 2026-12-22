@@ -77,7 +77,7 @@ final class TCPLink: @unchecked Sendable {
         let queue = queue
         let once = Once()
         return try await withCheckedThrowingContinuation { (done: CheckedContinuation<Data?, Error>) in
-            connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { data, _, complete, error in
+            connection.receive(minimumIncompleteLength: 1, maximumLength: 262_144) { data, _, complete, error in
                 guard once.take() else { return }
                 if let data, !data.isEmpty {
                     done.resume(returning: data)
@@ -105,6 +105,15 @@ final class TCPLink: @unchecked Sendable {
             guard let more = try await receive() else { throw NasError("NAS đóng kết nối") }
             buffer.append(more)
         }
+    }
+
+    /// Mẻ dữ liệu kế tiếp cho file lớn; `nil` là hết.
+    func chunk() async throws -> Data? {
+        guard buffer.isEmpty else {
+            defer { buffer = Data() }
+            return buffer
+        }
+        return try await receive()
     }
 
     func readToEnd() async throws -> Data {

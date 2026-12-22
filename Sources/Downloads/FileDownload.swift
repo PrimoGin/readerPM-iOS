@@ -87,6 +87,23 @@ enum FileDownload {
         }
 
         let tag = first.value(forHTTPHeaderField: "ETag") ?? first.value(forHTTPHeaderField: "Last-Modified") ?? ""
+        let file = try await pieces(size: size, tag: tag, folder: folder, meter: meter, workers: workers) { take in
+            try await take { try await DownloadNet.piece(url, headers, range: $0) }
+        }
+        return (file, name)
+    }
+
+    /// Cách đọc một khúc của file.
+    typealias Read = @Sendable (ClosedRange<Int64>) async throws -> Data
+
+    /// Phần chung cho mọi máy chủ đọc được từng khúc. `worker` chạy một lần cho mỗi kết nối: tự mở kết nối,
+    /// đưa cách đọc cho `take`, xong thì đóng.
+    static func pieces(size: Int64, tag: String = "", folder: URL, meter: DownloadMeter, workers: Int,
+                       worker: @escaping @Sendable (_ take: @Sendable (Read) async throws -> Void) async throws -> Void
+    ) async throws -> URL {
+        guard size > 0 else { throw DownloadRefused("File này trống.") }
+        let part = folder.appending(path: "file.part")
+        let planFile = folder.appending(path: "plan.json")
         var plan = (try? Data(contentsOf: planFile)).flatMap { try? JSONDecoder().decode(Plan.self, from: $0) }
         // PikPak xin link mới mỗi lần nên ETag có thể khác; cùng dung lượng thì coi là cùng file.
         if plan?.size != size || !FileManager.default.fileExists(atPath: part.path) {
@@ -99,9 +116,11 @@ enum FileDownload {
             try await withThrowingTaskGroup(of: Void.self) { group in
                 for _ in 0..<workers {
                     group.addTask {
-                        while let job = await board.take() {
-                            let data = try await DownloadNet.piece(url, headers, range: job.range)
-                            try await board.put(data, at: job.index)
+                        try await worker { read in
+                            while let job = await board.take() {
+                                try Task.checkCancellation()
+                                try await board.put(try await read(job.range), at: job.index)
+                            }
                         }
                     }
                 }
@@ -114,7 +133,7 @@ enum FileDownload {
         }
         try await board.save()
         await board.close()
-        return (part, name)
+        return part
     }
 
     private static func probe(_ url: URL, _ headers: [String: String]) async throws -> (HTTPURLResponse?, URLResponse) {

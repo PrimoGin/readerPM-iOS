@@ -191,11 +191,11 @@ struct PlayerView: View {
     }
 
     private var progress: Double {
-        model.duration > 0 ? min(1, max(0, Double(model.position) / Double(model.duration))) : 0
+        model.duration > 0 ? min(1, max(0, Double(model.drag?.to ?? model.position) / Double(model.duration))) : 0
     }
 
     private var shownPosition: Int64 {
-        scrub.map { Int64($0 * Double(model.duration)) } ?? model.position
+        scrub.map { Int64($0 * Double(model.duration)) } ?? model.drag?.to ?? model.position
     }
 
     private var scrubBinding: Binding<Double> {
@@ -252,6 +252,11 @@ struct PlayerView: View {
         VStack {
             if model.isHoldingFast {
                 pill(Text("Đang phát 2x"))
+            } else if let drag = model.drag {
+                pill(HStack(spacing: 10) {
+                    Text(clock(drag.to) + " / " + clock(model.duration))
+                    Text((drag.to < drag.from ? "−" : "+") + clock(abs(drag.to - drag.from))).foregroundStyle(Palette.tabActive)
+                }.monospacedDigit())
             } else if let level = model.level {
                 pill(HStack(spacing: 12) {
                     Image(systemName: level.kind == .brightness ? "sun.max.fill" : "speaker.wave.2.fill")

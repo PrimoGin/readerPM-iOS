@@ -24,6 +24,10 @@ final class NasModel {
         try await connection(id).link(path)
     }
 
+    func source(server id: String, path: String) async throws -> NasSource {
+        try await connection(id).source(path)
+    }
+
     func read(server id: String, path: String, limit: Int) async throws -> Data {
         try await connection(id).read(path, limit: limit)
     }
