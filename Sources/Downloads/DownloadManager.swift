@@ -20,6 +20,9 @@ final class DownloadManager {
     @ObservationIgnored private var grace = UIBackgroundTaskIdentifier.invalid
 
     private static let limit = 2
+    /// Trang cần mở ở tab Trình duyệt để lấy link mới.
+    var pageToOpen: URL?
+
     private static var listFile: URL { DownloadJob.home.appending(path: "list.json") }
 
     init(catalog: Catalog) {
@@ -41,7 +44,21 @@ final class DownloadManager {
 
     func add(_ job: DownloadJob) {
         // Bấm hai lần cùng một link: không tải trùng.
-        if jobs.contains(where: { $0.state != .done && $0.url == job.url && $0.item == job.item }) { return }
+        if let i = jobs.firstIndex(where: { $0.state != .done && $0.url == job.url && $0.item == job.item }) {
+            if jobs[i].state == .failed { resume(jobs[i].id) }
+            return
+        }
+        // Lần trước đứt vì link hết hạn, giờ bắt lại được link mới: tải tiếp phần đang dở.
+        // Lỡ là phim khác hay chất lượng khác thì lúc tải sẽ nhận ra và làm lại từ đầu.
+        if let i = jobs.firstIndex(where: { $0.state == .failed && $0.isSameFilm(as: job) }) {
+            jobs[i].url = job.url
+            jobs[i].audio = job.audio
+            jobs[i].headers = job.headers
+            jobs[i].kind = job.kind
+            jobs[i].page = job.page
+            resume(jobs[i].id)
+            return
+        }
         jobs.insert(job, at: 0)
         save()
         startNext()
@@ -151,7 +168,7 @@ final class DownloadManager {
         change(job.id) { $0.state = .running; $0.message = nil }
         tasks[job.id] = Task {
             var problem: Error?
-            do { try await run(job, meter) } catch { problem = error }
+            do { try await runRenewing(job, meter) } catch { problem = error }
             read(job.id)
             tasks[job.id] = nil
             meters[job.id] = nil
@@ -164,10 +181,27 @@ final class DownloadManager {
                 } else {
                     $0.state = .failed
                     $0.message = errorText(problem) ?? "Bị ngắt."
+                    if (problem as? DownloadRefused)?.isGone == true, $0.item == nil, $0.progress > 0 {
+                        $0.message = "Link phim hết hạn giữa chừng, đã giữ \(Int($0.progress * 100))%. "
+                            + ($0.page == nil ? "Anh lấy link mới rồi tải lại, app sẽ tải tiếp."
+                                : "Anh mở lại trang phim rồi bấm tải, app sẽ tải tiếp.")
+                    }
                 }
             }
             save()
             startNext()
+        }
+    }
+
+    /// Link PikPak hết hạn giữa chừng thì tự xin link mới, miễn là lần trước có tải thêm được.
+    private func runRenewing(_ job: DownloadJob, _ meter: DownloadMeter) async throws {
+        var had: Int64 = -1
+        while true {
+            do { return try await run(job, meter) } catch let error as DownloadRefused {
+                let now = meter.now.bytes
+                guard error.isGone, job.item?.source == .pikPak, now > had else { throw error }
+                had = now
+            }
         }
     }
 
@@ -232,6 +266,9 @@ final class DownloadManager {
             file = got.file
             sound = got.audio
             name += "." + got.ext
+            if got.missing > 0 {
+                change(job.id) { $0.message = "thiếu \(got.missing) đoạn ngắn máy chủ không còn" }
+            }
         }
         try finish(job, file: file, sound: sound, name: name)
     }

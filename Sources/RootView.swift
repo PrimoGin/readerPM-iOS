@@ -52,6 +52,7 @@ struct RootView: View {
             if scenePhase == .background { downloads.appLeft() }
         }
         .overlay { if Privacy.shared.isOn && scenePhase != .active { PrivacyCover() } }
+        .onChange(of: downloads.pageToOpen) { if downloads.pageToOpen != nil { tab = 1 } }
         .onOpenURL { open($0) }
         #if DEBUG
         .task {

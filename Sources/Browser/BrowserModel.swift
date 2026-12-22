@@ -105,6 +105,14 @@ final class BrowserModel {
         }
     }
 
+    /// Mở lại trang để bắt link mới: đang có thẻ thì tải lại thẻ đó.
+    func show(_ page: URL) {
+        guard let tab = tabs.first(where: { !$0.showsStart && $0.url == page.absoluteString }) else { return newTab(page.absoluteString) }
+        let slept = tab.web == nil
+        select(tab)
+        if !slept { tab.reload() }
+    }
+
     func visited(_ tab: BrowserTab) {
         store.visit(tab.url, title: tab.title)
         remember()

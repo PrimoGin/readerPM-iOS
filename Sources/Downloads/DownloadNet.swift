@@ -4,8 +4,17 @@ import WebKit
 /// Lỗi của máy chủ, không phải do mạng chập chờn: thử lại cũng vậy.
 struct DownloadRefused: LocalizedError {
     let text: String
-    init(_ text: String) { self.text = text }
+    /// Mã trả lời, khi lỗi do máy chủ từ chối.
+    let status: Int?
+
+    init(_ text: String, status: Int? = nil) {
+        self.text = text
+        self.status = status
+    }
+
     var errorDescription: String? { text }
+    /// Link hết hạn hoặc file không còn: xin link mới thì may ra được.
+    var isGone: Bool { [401, 403, 404, 410].contains(status) }
 }
 
 enum DownloadNet {
@@ -82,9 +91,11 @@ enum DownloadNet {
     }
 
     /// Tải trọn một mẩu; mạng chập chờn thì thử lại vài lần, mỗi lần chờ lâu hơn.
-    static func piece(_ url: URL, _ headers: [String: String], range: ClosedRange<Int64>? = nil) async throws -> Data {
+    /// `again`: bị từ chối thì hỏi lại thêm mấy lần, vì có máy chủ trả 404 chỉ do đang bận hoặc bị hỏi dồn dập.
+    static func piece(_ url: URL, _ headers: [String: String], range: ClosedRange<Int64>? = nil, again: Int = 0) async throws -> Data {
         var last: Error = URLError(.unknown)
         var headers = headers
+        var again = again
         for attempt in 0..<5 {
             try Task.checkCancellation()
             if attempt > 0 { try await Task.sleep(for: .seconds(Double(attempt) * 1.5)) }
@@ -102,13 +113,16 @@ enum DownloadNet {
             } catch let error as DownloadRefused {
                 last = error
                 // Kho ảnh hay từ chối yêu cầu có ghi tên trang khác: thử lại một lần không ghi.
-                if error.text.contains("403"), headers["Referer"] != nil || headers["Origin"] != nil {
+                if error.status == 403, headers["Referer"] != nil || headers["Origin"] != nil {
                     headers["Referer"] = nil
                     headers["Origin"] = nil
                     continue
                 }
                 // 403, 404, 410 thường là link hết hạn; các mã khác có khi chỉ do máy chủ bận.
-                if error.text.contains("403") || error.text.contains("404") || error.text.contains("410") { throw error }
+                if [403, 404, 410].contains(error.status) {
+                    if again == 0 { throw error }
+                    again -= 1
+                }
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
@@ -120,9 +134,9 @@ enum DownloadNet {
 
     static func refusal(_ status: Int) -> DownloadRefused {
         switch status {
-        case 401, 403, 410: return DownloadRefused("Máy chủ không cho tải (\(status)). Link có thể đã hết hạn.")
-        case 404: return DownloadRefused("Máy chủ báo không có file ở link này (404). Link đã hết hạn, hoặc chỉ mở được ngay trong trang.")
-        default: return DownloadRefused("Máy chủ trả lỗi \(status).")
+        case 401, 403, 410: return DownloadRefused("Máy chủ không cho tải (\(status)). Link có thể đã hết hạn.", status: status)
+        case 404: return DownloadRefused("Máy chủ báo không có file ở link này (404). Link đã hết hạn, hoặc chỉ mở được ngay trong trang.", status: status)
+        default: return DownloadRefused("Máy chủ trả lỗi \(status).", status: status)
         }
     }
 }

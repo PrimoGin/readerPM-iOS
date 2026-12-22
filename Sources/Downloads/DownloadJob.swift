@@ -21,6 +21,8 @@ struct DownloadJob: Codable, Identifiable, Hashable, Sendable {
     /// Luồng tiếng riêng (HLS, hoặc file tiếng yt-dlp tìm thấy).
     var audio: URL?
     var headers: [String: String] = [:]
+    /// Trang đã bắt được phim, để mở lại lấy link mới khi link cũ hết hạn.
+    var page: URL?
     /// Phim trên PikPak: link mau hết hạn nên mỗi lần tải lại xin link mới.
     var item: PlayItem?
 
@@ -38,6 +40,13 @@ struct DownloadJob: Codable, Identifiable, Hashable, Sendable {
         if state == .done { return 1 }
         if size > 0 { return min(1, Double(bytes) / Double(size)) }
         return totalPieces > 0 ? Double(pieces) / Double(totalPieces) : 0
+    }
+
+    /// Cùng một phim vừa bắt lại từ trang cũ, chỉ khác link.
+    func isSameFilm(as other: DownloadJob) -> Bool {
+        guard item == nil, other.item == nil, name == other.name else { return false }
+        if let page, let place = other.page { return page == place }
+        return headers["Referer"] == other.headers["Referer"]
     }
 
     /// Nơi cất phần đang tải.

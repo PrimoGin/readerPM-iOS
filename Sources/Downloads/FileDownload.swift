@@ -91,7 +91,7 @@ enum FileDownload {
         let http = first.response as? HTTPURLResponse
         let tag = http?.value(forHTTPHeaderField: "ETag") ?? http?.value(forHTTPHeaderField: "Last-Modified") ?? ""
         let file = try await pieces(size: size, tag: tag, folder: folder, meter: meter, workers: workers) { take in
-            try await take { try await DownloadNet.piece(url, headers, range: $0) }
+            try await take { try await DownloadNet.piece(url, headers, range: $0, again: 2) }
         }
         return (file, name)
     }

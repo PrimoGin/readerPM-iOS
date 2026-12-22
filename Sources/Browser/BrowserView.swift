@@ -49,6 +49,11 @@ struct BrowserView: View {
             ScreenOrientation.setBase(.allButUpsideDown)
             browser.onDownload = { downloads.add($0) }
         }
+        .onChange(of: downloads.pageToOpen, initial: true) {
+            guard let page = downloads.pageToOpen else { return }
+            downloads.pageToOpen = nil
+            browser.show(page)
+        }
         .onDisappear {
             ScreenOrientation.setBase(.portrait)
             // Đang xem cửa sổ nhỏ thì cứ để phát tiếp khi sang tab khác.
@@ -292,7 +297,7 @@ struct BrowserView: View {
                                   kind: video.kind == .hls ? .hls : .file,
                                   // Có bản chép thì bản chép đã là chất lượng cao nhất, trừ khi anh chọn chất lượng khác.
                                   url: video.copy != nil && best == video.playlist?.variants.first ? video.source : best?.url ?? video.url,
-                                  audio: best?.audio, headers: video.headers))
+                                  audio: best?.audio, headers: video.headers, page: URL(string: tab.url)))
         sheet = nil
         browser.notice = BrowserModel.Notice(text: "Đã thêm vào tab Tải về.")
     }
@@ -300,7 +305,7 @@ struct BrowserView: View {
     private func download(_ video: FoundVideo, _ choice: YtDlp.Choice, _ tab: BrowserTab) {
         guard let link = URL(string: choice.url) else { return }
         downloads.add(DownloadJob(name: DownloadManager.safe(video.title.replacingOccurrences(of: ".", with: " ")), kind: .file,
-                                  url: link, audio: URL(string: choice.audio), headers: choice.headers, size: choice.size))
+                                  url: link, audio: URL(string: choice.audio), headers: choice.headers, page: URL(string: tab.url), size: choice.size))
         sheet = nil
         browser.notice = BrowserModel.Notice(text: "Đã thêm vào tab Tải về.")
     }

@@ -106,6 +106,8 @@ enum HLSDownload {
         let ext: String
         /// Tiếng riêng không ghép được vào hình: cất cạnh file phim, trình phát tự mở kèm.
         let audio: URL?
+        /// Số mẩu máy chủ không còn, phải bỏ qua.
+        var missing = 0
     }
 
     actor Keys {
@@ -135,27 +137,28 @@ enum HLSDownload {
     static func run(_ url: URL, audio: URL?, headers: [String: String], folder: URL,
                     meter: DownloadMeter) async throws -> Result {
         let picture = try await load(url, headers)
-        let sound: HLSSegments?
-        if let audio { sound = try await load(audio, headers) } else { sound = nil }
-        meter.change { $0.totalPieces = picture.pieces.count + (sound?.pieces.count ?? 0) }
+        let sound: (list: HLSSegments, url: URL)?
+        if let audio { sound = (list: try await load(audio, headers), url: audio) } else { sound = nil }
+        meter.change { $0.totalPieces = picture.pieces.count + (sound?.list.pieces.count ?? 0) }
 
-        let video = try await grab(picture, headers, folder.appending(path: "video"), meter)
+        let (video, lost) = try await grab(picture, from: url, headers, folder.appending(path: "video"), meter)
         let joined = folder.appending(path: "joined.mp4")
         guard let sound else {
             if !picture.isMP4, try await Remux.toMP4(video, audio: nil, into: joined, meter: meter) {
-                return Result(file: joined, ext: "mp4", audio: nil)
+                return Result(file: joined, ext: "mp4", audio: nil, missing: lost)
             }
-            return Result(file: video, ext: picture.isMP4 ? "mp4" : "ts", audio: nil)
+            return Result(file: video, ext: picture.isMP4 ? "mp4" : "ts", audio: nil, missing: lost)
         }
-        let track = try await grab(sound, headers, folder.appending(path: "audio"), meter)
+        let (track, quiet) = try await grab(sound.list, from: sound.url, headers, folder.appending(path: "audio"), meter)
+        let missing = lost + quiet
 
         meter.change { $0.note = "Đang ghép hình với tiếng" }
-        if picture.isMP4 && sound.isMP4 {
-            if await combine(video, track, into: joined) { return Result(file: joined, ext: "mp4", audio: nil) }
-        } else if !picture.isMP4 && !sound.isMP4, try await Remux.toMP4(video, audio: track, into: joined, meter: meter) {
-            return Result(file: joined, ext: "mp4", audio: nil)
+        if picture.isMP4 && sound.list.isMP4 {
+            if await combine(video, track, into: joined) { return Result(file: joined, ext: "mp4", audio: nil, missing: missing) }
+        } else if !picture.isMP4 && !sound.list.isMP4, try await Remux.toMP4(video, audio: track, into: joined, meter: meter) {
+            return Result(file: joined, ext: "mp4", audio: nil, missing: missing)
         }
-        return Result(file: video, ext: picture.isMP4 ? "mp4" : "ts", audio: track)
+        return Result(file: video, ext: picture.isMP4 ? "mp4" : "ts", audio: track, missing: missing)
     }
 
     /// Tải một danh sách; kèm địa chỉ cuối cùng để tính link bên trong.
@@ -167,7 +170,7 @@ enum HLSDownload {
         return (String(decoding: data, as: UTF8.self), response.url ?? url)
     }
 
-    private static func load(_ url: URL, _ headers: [String: String]) async throws -> HLSSegments {
+    fileprivate static func load(_ url: URL, _ headers: [String: String]) async throws -> HLSSegments {
         let (text, base) = try await Self.text(url, headers)
         // Vẫn là danh sách nhiều chất lượng: lấy bản cao nhất.
         if let best = HLSPlaylist.variants(in: text, base: base).first, best.url != url {
@@ -195,19 +198,94 @@ enum HLSDownload {
         var count = 0
         var length: UInt64 = 0
         var total: Int
+        /// Địa chỉ mẩu đầu tiên của lần tải trước: khác đi là link mới, phải xem có đúng phim cũ không.
+        var mark: String?
     }
 
-    private static func grab(_ list: HLSSegments, _ headers: [String: String], _ home: URL,
-                             _ meter: DownloadMeter) async throws -> URL {
+    /// Danh sách đang dùng cho một lượt tải. Mẩu bị từ chối thì hỏi lại danh sách để lấy địa chỉ mới,
+    /// vẫn không được thì ghi là thiếu và đi tiếp; thiếu nhiều nghĩa là link đã hết hạn.
+    private actor Book {
+        private(set) var list: HLSSegments
+        private(set) var missing = 0
+        /// Tăng mỗi lần có danh sách mới.
+        private(set) var edition = 0
+        private let url: URL
+        private let headers: [String: String]
+        private var renewing: Task<HLSSegments?, Never>?
+        private var got = 0
+        /// Lần hỏi danh sách gần nhất đã tải được bao nhiêu mẩu.
+        private var gotAtRenewal = -1
+        private var missesInRow = 0
+
+        init(_ list: HLSSegments, url: URL, headers: [String: String]) {
+            self.list = list
+            self.url = url
+            self.headers = headers
+        }
+
+        func piece(_ i: Int) -> (piece: HLSSegments.Piece, edition: Int) { (list.pieces[i], edition) }
+
+        func arrived() {
+            got += 1
+            missesInRow = 0
+        }
+
+        /// Có danh sách mới hơn bản `seen` không; chưa có thì đi hỏi, nhiều luồng cùng chờ một lần hỏi.
+        func renewed(after seen: Int) async -> Bool {
+            if edition > seen { return true }
+            // Danh sách chép trên máy thì không có bản mới. Hỏi rồi mà chưa tải thêm được mẩu nào thì thôi.
+            if renewing == nil {
+                guard !url.isFileURL, got > gotAtRenewal else { return false }
+                gotAtRenewal = got
+                let url = url, headers = headers
+                renewing = Task { try? await HLSDownload.load(url, headers) }
+            }
+            let new = await renewing?.value
+            renewing = nil
+            if edition > seen { return true }
+            // Số mẩu khác thì không ghép vào phần đang dở được.
+            guard let new, new.pieces.count == list.pieces.count,
+                  zip(new.pieces, list.pieces).contains(where: { $0.url != $1.url }) else { return false }
+            list = new
+            edition += 1
+            return true
+        }
+
+        func lost(_ error: DownloadRefused) throws {
+            missing += 1
+            missesInRow += 1
+            if missesInRow > 6 || missing > max(3, list.pieces.count / 50) { throw error }
+        }
+    }
+
+    /// Link mới có đúng là phim đang tải dở không: tải lại một mẩu đã có rồi so.
+    private static func isSame(_ list: HLSSegments, _ headers: [String: String], have index: Int, at file: URL) async throws -> Bool {
+        try await piece(list.pieces[index], headers, Keys(), again: 2) == (try? Data(contentsOf: file))
+    }
+
+    private static func grab(_ list: HLSSegments, from url: URL, _ headers: [String: String], _ home: URL,
+                             _ meter: DownloadMeter) async throws -> (file: URL, missing: Int) {
         let files = FileManager.default
         let stateFile = home.appending(path: "joined.json")
         let out = home.appending(path: "all.bin")
         var joined = (try? Data(contentsOf: stateFile)).flatMap { try? JSONDecoder().decode(Joined.self, from: $0) }
+        let mark = list.pieces[0].url.absoluteString
+        if let old = joined, old.total == list.pieces.count, old.mark != mark {
+            let spare = (old.count..<old.total).first {
+                files.fileExists(atPath: home.appending(path: String(format: "p%06d", $0)).path)
+            }
+            if let spare, try await !isSame(list, headers, have: spare, at: home.appending(path: String(format: "p%06d", spare))) {
+                joined = nil
+            }
+        }
         if joined?.total != list.pieces.count {
             // Lần đầu, hoặc trang đã đổi danh sách: bỏ mẩu cũ, trộn vào sẽ hỏng phim.
             try? files.removeItem(at: home)
             joined = Joined(total: list.pieces.count)
             try files.createDirectory(at: home, withIntermediateDirectories: true)
+        }
+        if joined?.mark != mark {
+            joined?.mark = mark
             try JSONEncoder().encode(joined).write(to: stateFile, options: .atomic)
         }
         var progress = joined ?? Joined(total: list.pieces.count)
@@ -224,7 +302,16 @@ enum HLSDownload {
         meter.change { $0.pieces += have; $0.bytes += bytes }
 
         let queue = Queue(count: list.pieces.count)
+        // Phần đầu fMP4 lấy trước tiên: để tới lúc nối thì link có khi đã hết hạn.
+        func opening(_ i: Int) -> URL { home.appending(path: String(format: "s%06d", i)) }
+        let openings = Set(list.pieces.indices.filter { list.pieces[$0].start != nil && ($0 == 0 || list.pieces[$0].start != list.pieces[$0 - 1].start) })
+        for i in openings.sorted() where i >= progress.count && !files.fileExists(atPath: opening(i).path) {
+            guard let start = list.pieces[i].start else { continue }
+            try await DownloadNet.piece(start.url, headers, range: start.range, again: 2).write(to: opening(i), options: .atomic)
+        }
+
         let keys = Keys()
+        let book = Book(list, url: url, headers: headers)
         let skip = progress.count
         try await withThrowingTaskGroup(of: Void.self) { group in
             for _ in 0..<workers {
@@ -232,13 +319,38 @@ enum HLSDownload {
                     while let i = await queue.take() {
                         let target = home.appending(path: String(format: "p%06d", i))
                         if i < skip || FileManager.default.fileExists(atPath: target.path) { continue }
-                        let data = try await piece(list.pieces[i], headers, keys)
-                        try data.write(to: target, options: .atomic)
-                        meter.change { $0.pieces += 1; $0.bytes += Int64(data.count) }
+                        var data: Data?
+                        var renewals = 0
+                        while true {
+                            let (one, edition) = await book.piece(i)
+                            do {
+                                data = try await piece(one, headers, keys, again: 2)
+                                break
+                            } catch let error as DownloadRefused where error.isGone {
+                                renewals += 1
+                                if renewals < 3, await book.renewed(after: edition) { continue }
+                                try await book.lost(error)
+                                break
+                            }
+                        }
+                        if let data {
+                            try data.write(to: target, options: .atomic)
+                            await book.arrived()
+                        }
+                        let count = Int64(data?.count ?? 0)
+                        meter.change { $0.pieces += 1; $0.bytes += count }
                     }
                 }
             }
             try await group.waitForAll()
+        }
+
+        let missing = await book.missing
+        if missing > 0 {
+            // Hết hạn đúng lúc gần xong cũng trông như thiếu vài mẩu: hỏi lại một mẩu đã có, nó cũng mất thì là hết hạn.
+            if let sure = (progress.count..<list.pieces.count).first(where: { files.fileExists(atPath: place($0).path) }) {
+                _ = try await piece(await book.piece(sure).piece, headers, keys, again: 2)
+            }
         }
 
         meter.change { $0.note = "Đang nối các mẩu" }
@@ -247,14 +359,11 @@ enum HLSDownload {
         defer { try? handle.close() }
         try handle.truncate(atOffset: progress.length)
         try handle.seekToEnd()
-        var start: HLSSegments.Start? = progress.count > 0 ? list.pieces[progress.count - 1].start : nil
         for i in progress.count..<list.pieces.count {
             try Task.checkCancellation()
-            if let needed = list.pieces[i].start, needed != start {
-                try handle.write(contentsOf: try await DownloadNet.piece(needed.url, headers, range: needed.range))
-                start = needed
-            }
-            try handle.write(contentsOf: try Data(contentsOf: place(i)))
+            if openings.contains(i) { try handle.write(contentsOf: try Data(contentsOf: opening(i))) }
+            // Mẩu máy chủ không còn: bỏ qua, phim nhảy một đoạn ngắn ở đó.
+            if files.fileExists(atPath: place(i).path) { try handle.write(contentsOf: try Data(contentsOf: place(i))) }
             progress.count = i + 1
             progress.length = try handle.offset()
             // Ghi dấu 20 mẩu một lần; mẩu chỉ xoá sau khi dấu đã nằm trên đĩa.
@@ -265,11 +374,11 @@ enum HLSDownload {
             }
         }
         meter.change { $0.note = nil }
-        return out
+        return (out, missing)
     }
 
-    static func piece(_ p: HLSSegments.Piece, _ headers: [String: String], _ keys: Keys) async throws -> Data {
-        var data = try await DownloadNet.piece(p.url, headers, range: p.range)
+    static func piece(_ p: HLSSegments.Piece, _ headers: [String: String], _ keys: Keys, again: Int = 0) async throws -> Data {
+        var data = try await DownloadNet.piece(p.url, headers, range: p.range, again: again)
         if let key = p.key {
             let secret = try await keys.bytes(key.url, headers)
             data = try decrypt(data, key: secret, iv: key.iv ?? vector(p.sequence))

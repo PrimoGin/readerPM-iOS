@@ -124,6 +124,7 @@ private final class SelfTest {
         await test("tải file nhiều khúc") { try await self.bigFile() }
         await test("HLS ra MP4", seconds: 120) { try await self.hls(disguised: false) }
         await test("HLS giấu trong ảnh ra MP4", seconds: 120) { try await self.hls(disguised: true) }
+        await test("HLS đứt giữa chừng", seconds: 150) { try await self.brokenHLS() }
         await test("xem ngay HLS giấu trong ảnh", seconds: 90) { try await self.watch() }
         await test("điều khiển trình phát của trang", seconds: 120) { try await self.pageFilm() }
         await test("đọc trước tiếng phim đúng mốc giờ", seconds: 200) { try await self.soundTimes() }
@@ -339,6 +340,81 @@ private final class SelfTest {
             throw Wrong(text: "phim \(seconds) giây, rãnh \(tracks)")
         }
         return String(format: "%.1f giây, ", seconds) + tracks.joined(separator: "+")
+    }
+
+    /// Máy chủ giả: mỗi vé tải được một số mẩu rồi trả 404, xin lại danh sách thì có vé mới.
+    private actor Tickets {
+        private var left: [String: Int] = [:]
+        private(set) var served = 0
+        private var count = 0
+        let limit: Int
+        let gone: Set<Int>
+        init(limit: Int, gone: Set<Int> = []) { self.limit = limit; self.gone = gone }
+
+        static let pieces = 60
+        static func body(_ film: String, _ i: Int) -> Data { Data(String(repeating: "\(film)-\(i);", count: 400).utf8) }
+        static func whole(_ film: String, without gone: Set<Int> = []) -> Data {
+            (0..<pieces).filter { !gone.contains($0) }.reduce(into: Data()) { $0.append(body(film, $1)) }
+        }
+
+        /// `/phim/list.m3u8` hoặc `/phim/<vé>/<số>`.
+        func answer(_ path: String) -> LocalServer.Answer {
+            let parts = path.split(separator: "/").map(String.init)
+            guard parts.count >= 2 else { return LocalServer.Answer(status: 404) }
+            if parts[1] == "list.m3u8" {
+                count += 1
+                left["v\(count)"] = limit
+                let lines = (0..<Self.pieces).map { "#EXTINF:4,\nv\(count)/\($0)\n" }.joined()
+                return LocalServer.Answer(type: "application/vnd.apple.mpegurl",
+                                          body: Data(("#EXTM3U\n#EXT-X-TARGETDURATION:4\n" + lines + "#EXT-X-ENDLIST\n").utf8))
+            }
+            guard parts.count == 3, let i = Int(parts[2]), !gone.contains(i), let more = left[parts[1]], more > 0 else {
+                return LocalServer.Answer(status: 404)
+            }
+            left[parts[1]] = more - 1
+            served += 1
+            return LocalServer.Answer(type: "video/mp2t", body: Self.body(parts[0], i))
+        }
+    }
+
+    /// Link hết hạn, thiếu mẩu, tải tiếp bằng link mới, và link mới hoá ra là phim khác.
+    private func brokenHLS() async throws -> String {
+        func get(_ tickets: Tickets, _ film: String, _ folder: URL, copied: Bool = false) async throws -> HLSDownload.Result {
+            let server = LocalServer { await tickets.answer($0) }
+            defer { withExtendedLifetime(server) {} }
+            let port = try await server.start()
+            guard var url = URL(string: "http://127.0.0.1:\(port)/\(film)/list.m3u8") else { throw Wrong(text: "link hỏng") }
+            if copied {
+                // Danh sách chép từ trang: không hỏi lại máy chủ được.
+                let text = String(decoding: await tickets.answer("/\(film)/list.m3u8").body, as: UTF8.self)
+                    .replacingOccurrences(of: "\nv", with: "\nhttp://127.0.0.1:\(port)/\(film)/v")
+                guard let copy = SavedPlaylist.save(text) else { throw Wrong(text: "không ghi được danh sách") }
+                url = copy
+            }
+            return try await HLSDownload.run(url, audio: nil, headers: [:], folder: folder, meter: DownloadMeter())
+        }
+        let renewed = try await get(Tickets(limit: 25), "a", try folder("dut-a"))
+        guard try Data(contentsOf: renewed.file) == Tickets.whole("a"), renewed.missing == 0 else { throw Wrong(text: "tự xin link mới: sai nội dung") }
+
+        let holes = try await get(Tickets(limit: 999, gone: [7]), "a", try folder("dut-b"))
+        guard try Data(contentsOf: holes.file) == Tickets.whole("a", without: [7]), holes.missing == 1 else {
+            throw Wrong(text: "thiếu một mẩu: báo thiếu \(holes.missing)")
+        }
+
+        let half = try folder("dut-c"), other = try folder("dut-d")
+        for place in [half, other] {
+            do {
+                _ = try await get(Tickets(limit: 25), "a", place, copied: true)
+                throw Wrong(text: "link hết hạn mà vẫn báo xong")
+            } catch let error as DownloadRefused where error.isGone {}
+        }
+        let fresh = Tickets(limit: 999)
+        let rest = try await get(fresh, "a", half, copied: true)
+        let served = await fresh.served
+        guard try Data(contentsOf: rest.file) == Tickets.whole("a"), served < 45 else { throw Wrong(text: "tải tiếp bằng link mới: xin \(served) mẩu") }
+        let changed = try await get(Tickets(limit: 999), "b", other, copied: true)
+        guard try Data(contentsOf: changed.file) == Tickets.whole("b") else { throw Wrong(text: "phim khác bị trộn vào") }
+        return "tự lấy link mới, bỏ qua mẩu thiếu, tải tiếp chỉ xin \(served)/60 mẩu"
     }
 
     /// Đọc từ giữa phim bằng nhiều kiểu file; tần số của tiếng thử cho biết giây thật.

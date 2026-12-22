@@ -125,6 +125,9 @@ struct DownloadsView: View {
                     .foregroundStyle(job.state == .failed ? Palette.tabActive : Palette.textMuted)
             }
             .padding(.trailing, 6)
+            if job.state == .failed, job.item == nil, let page = job.page {
+                icon("globe", "Mở lại trang của \(job.name)") { downloads.pageToOpen = page }
+            }
             if job.state == .running || job.state == .waiting {
                 icon("pause.fill", "Tạm dừng \(job.name)") { downloads.pause(job.id) }
             } else {
@@ -169,7 +172,8 @@ struct DownloadsView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(job.saved ?? job.name).lineLimit(2).truncationMode(.middle).secret()
                 Text(exists
-                    ? PikPakFile.sizeText(job.size) + " · " + job.date.formatted(.relative(presentation: .named).locale(Locale(identifier: "vi")))
+                    ? ([PikPakFile.sizeText(job.size), job.date.formatted(.relative(presentation: .named).locale(Locale(identifier: "vi")))]
+                        + (job.message.map { [$0] } ?? [])).joined(separator: " · ")
                     : "Đã xoá khỏi máy")
                     .font(.footnote)
                     .foregroundStyle(Palette.textMuted)
