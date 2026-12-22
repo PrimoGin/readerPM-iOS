@@ -4,7 +4,7 @@ Bàn giao cho phiên làm app iPhone. Viết 22/12/2026 11:30. **Đọc mục 0 
 Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ ghi tên secret.
 
 ## 0. Trạng thái
-- **Giai đoạn 1 đủ mã (PikPak, VLC, NAS, phụ đề rời và dịch, nút "+", tìm kiếm, Trên máy), đã biên dịch được** (22/12 14:34, commit `6181c5b`, Xcode 16.4, khoảng 1,5 phút một lần dựng). Bản .ipa ở release `test` là bản này. **Chưa chạy thử trên máy lần nào.**
+- **Bản mới nhất: Bản 2** (22/12 15:21, commit `a172cbc`, thẻ `ban-2`). Giai đoạn 1 xong hết mã: PikPak, VLC, NAS, phụ đề rời và dịch, SubtitleCat, nút "+", tìm kiếm, Trên máy. Biên dịch được, **chưa chạy thử trên máy lần nào.** Bản 1 (`6181c5b`, thẻ `test`) còn giữ để so lỗi.
 - Lần dựng đầu (`f9148c4`) thiếu `AMSMB2.framework` trong gói, mở là văng: **đừng cài bản đó**. Đã thêm `embed: true` và bước kiểm thư viện động trong workflow.
 - Hằng số và SALTS khớp `PikPakApi.java`. **Chưa kiểm được:** giao diện, đăng nhập thật, trang xác minh, Keychain khi ký bằng Apple ID miễn phí.
 - Các file trong `Sources/`:
@@ -18,9 +18,9 @@ Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ gh
   - `Assets.xcassets`: LaunchBg #15122B, AppIcon 1024×1024 nền kem #FFF3DC (con rồng giấy Sơn gửi).
 - Sơn đã duyệt minh hoạ ("Minh họa đẹp, ok"), đã tạo repo này, máy là **iPhone 15 Pro** (chưa biết phiên bản iOS; máy ra đời với iOS 17 nên đặt tối thiểu iOS 17).
 - Phiên cũ giữ lại cho app Android; **app iOS làm ở phiên mới**.
-- Đã đổi workflow sang đánh số bản và giữ 3 bản (mục 7), **chưa chạy thử**; dựng lần tới xem kỹ hai bước "Đánh số bản" và "Phát hành".
+- Đánh số bản và ghi chú tự động đã chạy đúng ở Bản 2. Phần xoá bản cũ nhất mới thử bằng dữ liệu giả, xem lại khi dựng Bản 4.
 - **Việc kế tiếp:**
-  1. Sơn cài bản `test`, thử theo mục 8, 9, 10, 11; gom lỗi sửa một lượt rồi mới dựng.
+  1. Sơn cài Bản 2, thử theo mục 8, 9, 10, 11; gom lỗi sửa một lượt rồi mới dựng.
   2. (Giai đoạn 1 không còn việc nào để dành.)
   3. Giai đoạn 2: trình duyệt bắt link, tải về, thử yt-dlp (mục 6). Bàn trước.
   4. Giai đoạn 3: phụ đề AI SenseVoice, Moonshine. Giai đoạn 4: Telegram.
