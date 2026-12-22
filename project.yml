@@ -21,6 +21,7 @@ targets:
     dependencies:
       - package: VLCKitSPM
       - package: AMSMB2
+        embed: true # thư viện động: thiếu dòng này app văng ngay khi mở
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.sonhoang.readerpm.ios

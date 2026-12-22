@@ -27,6 +27,15 @@ jobs:
           mkdir -p Payload && cp -R build/Build/Products/Release-iphoneos/readerPM.app Payload/
           # bỏ phần armv7 của VLC cho nhẹ
           for f in Payload/readerPM.app/Frameworks/*.framework; do b="$f/$(basename "$f" .framework)"; if [ "$(lipo -archs "$b" | wc -w)" -gt 1 ]; then lipo "$b" -thin arm64 -output "$b"; fi; done
+          # mọi thư viện động app cần phải nằm trong gói, thiếu là app văng khi mở
+          cd Payload/readerPM.app
+          for b in readerPM Frameworks/*.framework/*; do
+            [ -f "$b" ] && file "$b" | grep -q Mach-O || continue
+            for lib in $(otool -L "$b" | awk '/@rpath/ && !/libswift/ {print $1}' | sort -u); do
+              [ -e "Frameworks/${lib#@rpath/}" ] || { echo "error: $b cần $lib nhưng gói không có"; exit 1; }
+            done
+          done
+          ls Frameworks; cd ../..
           zip -qry readerPM.ipa Payload && ls -l readerPM.ipa
       - name: Lên bản thử
         env: { GH_TOKEN: "${{ github.token }}" }
