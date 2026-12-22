@@ -128,7 +128,7 @@ private final class SelfTest {
         await test("mã phim trong tên file") {
             let cases: [(String, String?)] = [
                 ("trang.com@ABC-123.mp4", "ABC-123"), ("abc00123 1080p x265.mkv", "ABC-123"), ("1abc00045.mp4", "ABC-045"), ("FC2 PPV 1234567.mp4", "FC2-PPV-1234567"),
-                ("Tập 12 1080p WEB-DL.mkv", nil), ("Phim hay 2024 HEVC.mp4", nil), ("[Nhom] ABCD-1234-C.mp4", "ABCD-1234"),
+                ("Tập 12 1080p WEB-DL.mkv", nil), ("tap 05.mp4", nil), ("ABC 123 FHD.mp4", "ABC-123"), ("abc-123.mp4", "ABC-123"), ("Phim hay 2024 HEVC.mp4", nil), ("[Nhom] ABCD-1234-C.mp4", "ABCD-1234"),
             ]
             for (name, code) in cases where MovieCode.find(name) != code { throw Wrong(text: "\(name) ra \(MovieCode.find(name) ?? "không có")") }
             return "\(cases.count) tên"
@@ -198,12 +198,16 @@ private final class SelfTest {
         }
         await test("đo tốc độ") {
             let meter = ByteMeter()
-            guard let url = URL(string: "https://speed.cloudflare.com/__down?bytes=100000000") else { return "" }
+            guard let url = URL(string: "https://speed.cloudflare.com/__down?bytes=50000000") else { return "" }
             let pull = Task { try await meter.download(URLRequest(url: url), lines: 4) }
             try await Task.sleep(for: .seconds(3))
             pull.cancel()
             guard meter.total > 1_000_000 else { throw Wrong(text: "\(meter.total) byte") }
             return "\(meter.total / 1_000_000 * 8 / 3) Mb/s"
+        }
+        let library = URL.libraryDirectory
+        for case let name as String in FileManager.default.enumerator(atPath: library.path) ?? .init() where name.lowercased().contains("webkit") && name.split(separator: "/").count < 5 {
+            write("thư mục web: " + name)
         }
         write("cửa sổ nhỏ trên máy này: \(FloatingWindow.isSupported)")
         await test("yt-dlp bật được", seconds: 90) { try await YtDlp.shared.version() }

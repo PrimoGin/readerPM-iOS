@@ -33,6 +33,7 @@ struct StorageScreen: View {
 
     var body: some View {
         List {
+            Group {
             Section("Kho") {
                 if pikpak.isLoggedIn { meter("PikPak", used: cloud?.used, total: cloud?.total) }
                 ForEach(nas.servers.filter { $0.kind == .smb }) { server in
@@ -60,8 +61,10 @@ struct StorageScreen: View {
                     }
                 }
             }
+            }
+            .listRowBackground(Palette.surface)
+            .listRowSeparatorTint(Palette.border)
         }
-        .listRowBackground(Palette.surface)
         .tint(Palette.tabActive)
         .foregroundStyle(Palette.text)
         .scrollContentBackground(.hidden)

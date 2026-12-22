@@ -108,7 +108,7 @@ struct SpeedScreen: View {
         switch target {
         case .internet:
             guard let check = URL(string: "https://speed.cloudflare.com/__down?bytes=0"),
-                  let big = URL(string: "https://speed.cloudflare.com/__down?bytes=100000000") else { throw URLError(.badURL) }
+                  let big = URL(string: "https://speed.cloudflare.com/__down?bytes=50000000") else { throw URLError(.badURL) }
             _ = try await URLSession.shared.data(from: check)
             let second = Date()
             _ = try await URLSession.shared.data(from: check)
@@ -205,8 +205,11 @@ final class ByteMeter: NSObject, URLSessionDataDelegate, @unchecked Sendable {
         }
         while !Task.isCancelled {
             try await Task.sleep(for: .milliseconds(200))
-            if let error = tasks.first(where: { $0.error != nil })?.error, total == 0 { throw error }
-            for i in tasks.indices where tasks[i].state == .completed && tasks[i].error == nil {
+            if total == 0, let failed = tasks.first(where: { $0.error != nil }) {
+                if let status = (failed.response as? HTTPURLResponse)?.statusCode, status >= 400 { throw NasError("Máy chủ trả lỗi \(status), anh thử lại sau nhé.") }
+                throw failed.error ?? URLError(.unknown)
+            }
+            for i in tasks.indices where tasks[i].state == .completed {
                 tasks[i] = session.dataTask(with: request)
                 tasks[i].resume()
             }

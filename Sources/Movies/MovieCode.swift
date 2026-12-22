@@ -18,10 +18,12 @@ enum MovieCode {
         n = n.replacing(#/\b(\d{3,4}p|[hx]\.?26[45]|4k|8k|60fps)\b/#.ignoresCase(), with: " ")
 
         if let m = n.firstMatch(of: #/FC2[\s_-]*(?:PPV)?[\s_-]*(\d{5,8})/#.ignoresCase()) { return "FC2-PPV-" + m.1 }
-        for m in n.matches(of: #/(^|[^A-Za-z0-9])([A-Za-z]{2,7})[-_ ](\d{2,5})(?!\d)/#) {
-            if let code = format(m.2, m.3) { return code }
+        for m in n.matches(of: #/(^|[^\p{L}0-9])([A-Za-z]{2,7})([-_ ])(\d{2,5})(?!\d)/#) {
+            // Cách nhau bằng dấu trống thì chỉ nhận chữ in hoa và không phải năm: "Phim hay 2024" không phải mã.
+            if m.3 == " ", m.2.contains(where: \.isLowercase) || (1900...2099).contains(Int(m.4) ?? 0) { continue }
+            if let code = format(m.2, m.4) { return code }
         }
-        for m in n.matches(of: #/(^|[^A-Za-z0-9])([A-Za-z]{2,6})(\d{3,5})(?![\dA-Za-z])/#) {
+        for m in n.matches(of: #/(^|[^\p{L}0-9])([A-Za-z]{2,6})(\d{3,5})(?![\dA-Za-z])/#) {
             if let code = format(m.2, m.3) { return code }
         }
         // Kiểu 1abc00123 hoặc h_1234abc00123.
