@@ -30,7 +30,7 @@ Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ gh
 - **Việc kế tiếp:**
   1. **Chờ Sơn thử Bản 4.** Kết quả thử Bản 3 (22/12 20:38): app mở được, trình duyệt chạy, yanhh3d.ee xem trên trang được, tải HLS ở trang khác được. Lỗi báo về: ô địa chỉ không bấm sửa được; Xem ngay ở yanhh3d.ee không chạy; HLS tải về là `.ts`, Sơn muốn MP4. **Cả ba đã sửa trong mã Bản 4** (mục 14). 20:50: **Tải về ở yanhh3d.ee cũng hỏng** (báo lỗi, hoặc ra file mp4 40 KB); Sơn không biết phim tải về nằm đâu. File 40 KB Sơn gửi 20:55 đúng là **danh sách HLS bị ghi tên mp4**: 352 mẩu, 58 phút 40 giây, không khoá, mọi mẩu ở một kho **ảnh** (địa chỉ không đuôi). Chưa xem được ruột một mẩu (mạng của phiên không vào được kho đó), nên phần bỏ đầu ảnh chưa kiểm với dữ liệu thật. 20:56 Sơn gửi ảnh: bảng video ghi "Trực tiếp" nên nút Tải về bị tắt, Xem ngay báo "VLC không phát được phim này": app nhận nhầm phim là luồng trực tiếp (danh sách thiếu dấu kết thúc, hoặc máy chủ không đưa đủ cho app; chưa biết là cách nào). Đã sửa cho cả hai. 21:05: **PikPak và NAS thử sơ qua đều ổn.** Chưa có kết quả: phụ đề, dịch, tải tiếp sau khi khoá máy, phiên bản iOS.
   2. **Bản 4 (Sơn chốt 22/12 16:35):** sửa lỗi Sơn báo từ Bản 3; kéo ngang để tua; xem ngay phim web qua `HLSProxy`; tải từ NAS. Tất cả **đã dựng** (mục 14).
-  0. **Sơn báo 22/12 22:43:** yanhh3d.ee không xem bằng VLC, không tải được, lỗi 404 (mục 18). Đã đề xuất cách xem ngay trong trang, **chờ Sơn chọn, chưa viết mã**.
+  0. **Mã cho bản kế tiếp (chưa dựng, CHỜ SƠN CHO PHÉP):** xem phim ngay trên trình phát của trang, báo rõ link chỉ xem được trong trang (mục 18). Đã qua bài thử giả lập lúc 23:20 22/12 (chạy 51104100864, không phát hành gì).
   3. **Sau Bản 6:** phụ đề AI và Telegram, mỗi cái một bản riêng (mục 16). Chờ Sơn chọn cái nào trước.
   4. Giai đoạn 3: phụ đề AI SenseVoice, Moonshine. Giai đoạn 4: Telegram.
 - Minh hoạ 6, 7, 8 (Đăng nhập, Xác minh, Cài đặt) Sơn đã duyệt 22/12 11:47.
@@ -244,9 +244,12 @@ Việc cụ thể khi mở giai đoạn 1:
 
 **Dựng từ phiên Claude:** `gh workflow run build.yml` để chạy; xem release bằng `gh api repos/PrimoGin/readerPM-iOS/releases` (`gh release` dùng GraphQL nên bị chặn). Dựng xong phải mở .ipa kiểm tra trước khi báo Sơn.
 
-## 18. yanhh3d.ee trả 404 (22/12 22:43, chưa sửa)
+## 18. yanhh3d.ee trả 404 (22/12 22:43)
 - Sơn gửi ảnh: trong trang phát được, iOS ghi `tn172.muxed.mp4`, máy chủ `streamfree.vip`. Bảng tải: "Không còn file ở link này (404)". VLC: "không phát được phim này". Sơn không ghi thử ở bản nào.
 - Mở trang bằng trình duyệt máy chủ: khung phim (nguồn "VIETSUB 1080 V2") tự chặn, báo "vui lòng tắt công cụ nhà phát triển (-3)". Trang cố ý chống soi và lấy phim ra ngoài: **dừng ở đó, không tìm cách lách.**
 - Đoán, chưa kiểm: `muxed.mp4` do trang tự ghép trong khung (service worker), nên chỉ mở được trong trang.
-- Đề xuất, làm chung cho mọi trang: `BrowserTab.probe` gặp 404/403 thì không mời Tải về và Xem bằng VLC như thường nữa, ghi rõ "chỉ xem được trong trang"; thêm xem toàn màn hình ngay trên trình phát của trang, có tốc độ, tua, cửa sổ nhỏ.
-- Hiện `probe` bỏ qua mã lỗi của link `.file` (không báo gì), nên nút vẫn hiện như thường.
+- **Đã viết (Sơn 23:01 "Bâyh làm tiếp gì thì tranh thủ làm luôn a còn test"), chung cho mọi trang, chưa dựng:**
+  - `Browser/PagePlayer.swift`: script chạy ở `WKContentWorld` riêng trong mọi khung, báo phim dài nhất đang phát (`PageFilm`), nhận lệnh `toggle`, `skip`, `rate`, `full` (`webkitEnterFullscreen`), `float` (`webkitSetPresentationMode`). `PageFilmCard` nằm đầu bảng video; nút phóng to tròn nằm cạnh nút "N video".
+  - `BrowserTab.probe`: link `.file` trả 401/403/404/410 thì `refused` có mã, bảng ghi "Chỉ xem được trong trang", bỏ hai nút Xem ngay và Tải về.
+  - Đang cửa sổ nhỏ thì đổi tab không dừng phim.
+- Kiểm: `research/capture/film_test.py` (Chrome) đạt; giả lập đạt: phim trong khung, tua, 1,5x, toàn màn hình thật, link 404 nhận đúng mà link tốt không bị báo nhầm. **Chưa kiểm:** cửa sổ nhỏ (giả lập không có), chính trang yanhh3d, xoay ngang khi phóng to.
