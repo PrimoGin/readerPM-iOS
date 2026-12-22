@@ -15,6 +15,8 @@ final class SoundReader: @unchecked Sendable {
     private let lock = NSLock()
     private var stopped = false
     private var ended = false
+    private var gotSound = false
+    private var hasSound: Bool { lock.withLock { gotSound } }
 
     /// Gọi ở luồng chính.
     @MainActor
@@ -47,15 +49,11 @@ final class SoundReader: @unchecked Sendable {
         player.play()
         guard start.seek > 0 else { return }
         Task { @MainActor [weak self] in
-            for _ in 0..<500 {
-                try? await Task.sleep(for: .milliseconds(20))
-                guard let self, let player = self.player else { return }
-                if player.state == .paused {
-                    try? await Task.sleep(for: .milliseconds(150))
-                    self.player?.play()
-                    return
-                }
-                if player.state == .ended || player.state == .error { return }
+            // Bảo chạy tới khi có tiếng: lệnh tới sớm quá, lúc VLC chưa mở xong link, thì bị bỏ qua.
+            for _ in 0..<200 {
+                try? await Task.sleep(for: .milliseconds(300))
+                guard let self, let player = self.player, !self.hasSound, !self.isOver else { return }
+                player.play()
             }
         }
     }
@@ -66,6 +64,7 @@ final class SoundReader: @unchecked Sendable {
         let n = Int(pcm_tap_read(tap, &out, Int32(out.count), 300, &at))
         // Vẫn lọt tiếng đầu phim thì giờ nhảy vọt đúng bằng `base`: từ đó giờ của VLC chính là giờ trong phim.
         if n > 0 && !settled {
+            lock.withLock { gotSound = true }
             if at - lastAt > 1000 && abs(at - base) < 3000 { shift = -base }
             settled = at > 8000
             lastAt = at
