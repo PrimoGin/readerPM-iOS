@@ -4,7 +4,8 @@ Bàn giao cho phiên làm app iPhone. Viết 22/12/2026 11:30. **Đọc mục 0 
 Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ ghi tên secret.
 
 ## 0. Trạng thái
-- **Bản mới nhất: Bản 2** (22/12 15:21, commit `a172cbc`, thẻ `ban-2`). Giai đoạn 1 xong hết mã: PikPak, VLC, NAS, phụ đề rời và dịch, SubtitleCat, nút "+", tìm kiếm, Trên máy. Biên dịch được, **chưa chạy thử trên máy lần nào.** Bản 1 (`6181c5b`, thẻ `test`) còn giữ để so lỗi.
+- **Bản mới nhất: Bản 3** (22/12 16:12, commit `c1ea046`, thẻ `ban-3`, Sơn cho dựng lúc 16:09): thêm trình duyệt (mục 12) và tải về (mục 13). Gói đã kiểm, đủ hai thư viện. **ĐANG CHỜ SƠN THỬ.** Lần dựng đầu lỗi ở `webView(_:contextMenuConfigurationForElement:)`: phải viết dạng `completionHandler`, không dùng `async`.
+- Bản 2 (22/12 15:21, commit `a172cbc`, thẻ `ban-2`): giai đoạn 1 xong hết mã: PikPak, VLC, NAS, phụ đề rời và dịch, SubtitleCat, nút "+", tìm kiếm, Trên máy. Biên dịch được, **chưa chạy thử trên máy lần nào.** Bản 1 (`6181c5b`, thẻ `test`) còn giữ để so lỗi.
 - Lần dựng đầu (`f9148c4`) thiếu `AMSMB2.framework` trong gói, mở là văng: **đừng cài bản đó**. Đã thêm `embed: true` và bước kiểm thư viện động trong workflow.
 - Hằng số và SALTS khớp `PikPakApi.java`. **Chưa kiểm được:** giao diện, đăng nhập thật, trang xác minh, Keychain khi ký bằng Apple ID miễn phí.
 - Các file trong `Sources/`:
@@ -21,12 +22,10 @@ Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ gh
 - Sơn đã duyệt minh hoạ ("Minh họa đẹp, ok"), đã tạo repo này, máy là **iPhone 15 Pro** (chưa biết phiên bản iOS; máy ra đời với iOS 17 nên đặt tối thiểu iOS 17).
 - Phiên cũ giữ lại cho app Android; **app iOS làm ở phiên mới**.
 - Đánh số bản và ghi chú tự động đã chạy đúng ở Bản 2. Phần xoá bản cũ nhất mới thử bằng dữ liệu giả, xem lại khi dựng Bản 4.
-- **Giai đoạn 2 phần 1 (trình duyệt, mục 12) và phần 2 (tải về, mục 13) đã viết xong mã, CHƯA DỰNG** (22/12, sau Bản 2). Sơn chưa thử Bản 2.
 - **Việc kế tiếp:**
-  1. Sơn cài Bản 2, thử theo mục 8, 9, 10, 11; gom lỗi sửa một lượt rồi mới dựng.
-  2. (Giai đoạn 1 không còn việc nào để dành.)
-  3. Hỏi Sơn cho dựng Bản 3 (trình duyệt + tải về). Sau đó giai đoạn 2 phần 3: thử yt-dlp (mục 6). Bàn trước.
-  4. Giai đoạn 3: phụ đề AI SenseVoice, Moonshine. Giai đoạn 4: Telegram.
+  1. **Chờ Sơn cài Bản 3 và thử** theo mục 8 đến 13. Chưa viết thêm mã cho tới khi Sơn báo.
+  2. **Đề xuất cho Bản 4 (chờ Sơn chốt):** sửa lỗi Sơn báo; xem ngay luồng HLS có "đầu giả" (máy chủ nhỏ trong app); yt-dlp cho YouTube, TikTok, Facebook (mục 6), gồm nút "Đọc trang bằng yt-dlp" và tự cập nhật; tải phim từ NAS về máy. Dựng Bản 4 thì workflow xoá Bản 1: nhớ kiểm.
+  3. Giai đoạn 3: phụ đề AI SenseVoice, Moonshine. Giai đoạn 4: Telegram.
 - Minh hoạ 6, 7, 8 (Đăng nhập, Xác minh, Cài đặt) Sơn đã duyệt 22/12 11:47.
 - Quyết định 22/12 (Sơn): bắt đầu bằng khung + màn Main; NAS làm SMB, FTP, WebDAV cùng lúc; icon do Sơn gửi, nền kem.
 - Sơn chốt thứ tự mới (22/12 11:42): PikPak → VLC cơ bản → **dựng lần đầu** (vẫn chờ Sơn nói build) → NAS → phụ đề và dịch. Đề xuất chưa làm đăng nhập bằng refresh token. Link chia sẻ PikPak và thêm link/magnet (máy chủ PikPak tự tải): làm cả hai bằng nút "+" ở Thư viện, **sau** bản dựng đầu.
