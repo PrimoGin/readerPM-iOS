@@ -190,7 +190,7 @@ final class Catalog {
         case .telegram:
             // Đã tải xong thì đọc thẳng file; đang tải thì đọc theo hình, không giành chỗ.
             let link = try await TelegramModel.shared.playLink(item.fileId, quiet: true)
-            return HeardFilm.Sound(link: link, isLocal: link.url.isFileURL)
+            return HeardFilm.Sound(link: link, isLocal: link.url.isFileURL, isSlow: !link.url.isFileURL)
         case .nas:
             let link = try await nas.link(server: item.server ?? "", path: item.fileId)
             var sound = HeardFilm.Sound(link: link)

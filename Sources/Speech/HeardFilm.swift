@@ -21,6 +21,8 @@ final class HeardFilm {
         var read: SoundStart.Read?
         /// File nằm ngay trên máy: nghe hết phim, không cần chờ người xem.
         var isLocal = false
+        /// Tiếng phải đợi phim tải tới (Telegram): im lâu là bình thường.
+        var isSlow = false
     }
 
     struct Line: Codable {
@@ -58,6 +60,9 @@ final class HeardFilm {
     @ObservationIgnored private var runFrom: Int64 = 0
     @ObservationIgnored private var readTo: Int64 = 0
     @ObservationIgnored private var isLocal = false
+    /// Quá lúc này mà chưa có thêm tiếng thì coi như lượt đọc bị treo.
+    @ObservationIgnored private var stallAt = Date.distantFuture
+    @ObservationIgnored private var patience = 25.0
     @ObservationIgnored private var failures = 0
     @ObservationIgnored private var retryAt = Date.distantPast
     @ObservationIgnored private var nextId = 0
@@ -120,6 +125,7 @@ final class HeardFilm {
 
         let covered = end(from: place)
         if isReading {
+            if Date() > stallAt { return stumbled("không có thêm tiếng") }
             let inside = place >= runFrom - 1000 && place <= readTo + 8000
             if covered <= place && !inside {
                 read(from: place) // vừa tua tới chỗ chưa nghe
@@ -191,6 +197,8 @@ final class HeardFilm {
                 let start = await SoundStart.find(from.link, wanted: place, isHLS: from.isHLS, read: from.read)
                 guard !Task.isCancelled, mine == run else { return }
                 isLocal = from.isLocal
+                patience = from.isSlow ? 180 : 25
+                stallAt = Date().addingTimeInterval(patience)
                 let reader = try SoundReader(from.link, start: start, track: track)
                 sound = reader
                 if hearer == nil {
@@ -211,7 +219,10 @@ final class HeardFilm {
         switch event {
         case let .heard(id, cues, from, to):
             // Tin của lượt đọc cũ tới muộn vẫn đúng giờ, nên câu thì vẫn nhận.
-            if id == run { readTo = max(readTo, to) }
+            if id == run {
+                readTo = max(readTo, to)
+                stallAt = Date().addingTimeInterval(patience)
+            }
             if to - from > 5000 { failures = 0 }
             for cue in cues { insert(cue) }
             mark(from, to)

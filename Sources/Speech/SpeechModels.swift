@@ -156,7 +156,7 @@ final class SpeechModels {
                 }
             }
             defer { ticker.cancel() }
-            let got = try await FileDownload.run(url, headers: ["User-Agent": "readerPM"], folder: work, meter: meter).file
+            let got = try await FileDownload.run(url, headers: ["User-Agent": "readerPM"], folder: work, meter: meter, anything: true).file
             ticker.cancel()
             states[model] = .checking
             let target = model.folder.appending(path: part.local)

@@ -71,6 +71,9 @@ final class SoundReader: @unchecked Sendable {
 
     @MainActor private var started = false
 
+    /// Cho bài thử: VLC đang làm gì.
+    @MainActor var stateText: String { player.map { VLCMediaPlayerStateToString($0.state) } ?? "đã dừng" }
+
     /// Gọi từ luồng nào cũng được, bao nhiêu lần cũng được.
     func stop() {
         lock.lock()

@@ -66,9 +66,9 @@ enum FileDownload {
     /// Link thật ra là danh sách HLS: phải tải bằng `HLSDownload`.
     struct IsPlaylist: Error {}
 
-    /// Trả về file đã tải đủ và đuôi file đoán theo máy chủ.
+    /// Trả về file đã tải đủ và đuôi file đoán theo máy chủ. `anything`: nhận mọi loại file, không chỉ phim.
     static func run(_ url: URL, headers: [String: String], folder: URL,
-                    meter: DownloadMeter) async throws -> (file: URL, name: String?) {
+                    meter: DownloadMeter, anything: Bool = false) async throws -> (file: URL, name: String?) {
         let part = folder.appending(path: "file.part")
         let planFile = folder.appending(path: "plan.json")
 
@@ -80,7 +80,7 @@ enum FileDownload {
             throw DownloadRefused("Link này là trang web, không phải file video. Anh mở bằng tab Trình duyệt để bắt video nhé.")
         }
         let wantsPicture = ["jpg", "jpeg", "png", "gif", "json"].contains(((name ?? "") as NSString).pathExtension.lowercased())
-        if first.isNotFilm && !wantsPicture { throw DownloadRefused("Link này không phải phim, máy chủ trả ảnh hoặc thông báo.") }
+        if first.isNotFilm && !wantsPicture && !anything { throw DownloadRefused("Link này không phải phim, máy chủ trả ảnh hoặc thông báo.") }
 
         guard let size = first.size, size > 0 else {
             try? FileManager.default.removeItem(at: planFile)

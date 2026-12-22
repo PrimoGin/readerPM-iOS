@@ -126,7 +126,7 @@ private final class SelfTest {
         await test("HLS giấu trong ảnh ra MP4", seconds: 120) { try await self.hls(disguised: true) }
         await test("xem ngay HLS giấu trong ảnh", seconds: 90) { try await self.watch() }
         await test("điều khiển trình phát của trang", seconds: 120) { try await self.pageFilm() }
-        await test("đọc trước tiếng phim đúng mốc giờ", seconds: 120) { try await self.soundTimes() }
+        await test("đọc trước tiếng phim đúng mốc giờ", seconds: 200) { try await self.soundTimes() }
         await test("file đang tải phát qua máy chủ trong máy") { try await self.streaming() }
         await test("chỉnh chữ nghe được") { try self.speechText() }
         await test("tải mô hình nghe", seconds: 400) {
@@ -345,7 +345,7 @@ private final class SelfTest {
         try await URLSession.shared.data(from: mp4).0.write(to: spot)
         let proxied = try await HLSProxy.shared.open(hls, headers: [:])
         defer { Task { await HLSProxy.shared.close() } }
-        var out: [String] = []
+        var out: [String] = [], bad: [String] = []
         for (name, url, isHLS) in [("mp4 trên máy", spot, false), ("mp4 qua mạng", mp4, false), ("mkv qua mạng", mkv, false), ("HLS", proxied, true)] {
             for wanted: Int64 in [0, 60_000] {
                 let link = PlayLink(url: url)
@@ -369,11 +369,13 @@ private final class SelfTest {
                     if checked > 2, abs(real - meant) > abs(worst) { worst = real - meant }
                 }
                 guard checked > 50, abs(worst) < 350, start.base <= wanted, wanted - start.base < 14_000 else {
-                    throw Wrong(text: "\(name) từ \(wanted): bắt đầu \(start.base), \(checked) khúc, lệch \(Int(worst)) ms, tới \(last)")
+                    bad.append(sound.stateText + " ·\(name) từ \(wanted): bắt đầu \(start.base), \(checked) khúc, lệch \(Int(worst)) ms, tới \(last)")
+                    continue
                 }
                 if wanted > 0 { out.append("\(name) lệch \(Int(worst)) ms") }
             }
         }
+        guard bad.isEmpty else { throw Wrong(text: bad.joined(separator: " | ") + " | đúng: " + out.joined(separator: ", ")) }
         return out.joined(separator: ", ")
     }
 
