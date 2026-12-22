@@ -9,8 +9,9 @@ Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ gh
 - Đã có: khung `project.yml` (XcodeGen), `.github/workflows/build.yml`, bản thử bắt link và minh hoạ trong `research/`. Khung mới chỉ kiểm tra đúng cú pháp YAML, **chưa dựng thử**.
 - Sơn đã duyệt minh hoạ ("Minh họa đẹp, ok"), đã tạo repo này, máy là **iPhone 15 Pro** (chưa biết phiên bản iOS; máy ra đời với iOS 17 nên đặt tối thiểu iOS 17).
 - Phiên cũ giữ lại cho app Android; **app iOS làm ở phiên mới**.
-- **Việc kế tiếp:** giai đoạn 1 bước 2 (PikPak: đăng nhập, token, liệt kê, captcha). Icon đã đặt.
-- Quyết định 22/12 (Sơn): bắt đầu bằng khung + màn Main; NAS làm SMB, FTP, WebDAV cùng lúc (bước 3); icon do Sơn gửi.
+- **Việc kế tiếp:** giai đoạn 1 bước 2 (PikPak: đăng nhập, token, liệt kê, captcha). Đã vẽ minh hoạ Đăng nhập / Xác minh / Cài đặt (`research/mockup/` Login, Captcha, Settings), **chờ Sơn duyệt rồi mới viết mã**. Icon đã đặt.
+- Quyết định 22/12 (Sơn): bắt đầu bằng khung + màn Main; NAS làm SMB, FTP, WebDAV cùng lúc; icon do Sơn gửi, nền kem.
+- Sơn chốt thứ tự mới (22/12 11:42): PikPak → VLC cơ bản → **dựng lần đầu** (vẫn chờ Sơn nói build) → NAS → phụ đề và dịch. Đề xuất chưa làm đăng nhập bằng refresh token. Link chia sẻ PikPak và thêm link/magnet: đang hỏi Sơn.
 
 **Câu mở đầu Sơn dán vào phiên mới:**
 > Anh làm app readerPM cho iPhone. Repo private PrimoGin/readerPM-iOS, nhánh main. Em đọc HANDOFF.md rồi làm tiếp với anh từ giai đoạn 1. Mã Android để tham khảo ở PrimoGin/readerPM, nhánh claude/project-thread-4u05yu. Nhớ: viết tiếng Việt, bàn với anh trước, chỉ dựng khi anh nói build; commit chưa dựng thêm [skip ci]; làm đến đâu viết HANDOFF đến đấy.
@@ -54,8 +55,9 @@ Việc cụ thể khi mở giai đoạn 1:
 - [x] Viết app SwiftUI theo minh hoạ (bước 1: khung + màn Thư viện, dữ liệu mẫu). Xoá `Sources/.gitkeep`.
 - [x] Icon: AppIcon.png 1024×1024 nền kem #FFF3DC (Sơn gửi, đã đặt vào asset)
 - [ ] Bước 2: PikPak (đăng nhập, token, liệt kê, captcha).
-- [ ] Bước 3: NAS (SMB, FTP, WebDAV).
-- [ ] Bước 4: trình phát VLC, phụ đề, dịch Gemini/Groq.
+- [ ] Bước 3: trình phát VLC cơ bản (phát phim PikPak), rồi dựng lần đầu khi Sơn nói build.
+- [ ] Bước 4: NAS (SMB, FTP, WebDAV).
+- [ ] Bước 5: phụ đề, dịch Gemini/Groq.
 - Dựng lần đầu nên làm sớm (khi Sơn đồng ý) để biết VLC và SMB có biên dịch, liên kết được không.
 
 ## 4. Mã Android để chuyển sang (không dùng lại trực tiếp được)
