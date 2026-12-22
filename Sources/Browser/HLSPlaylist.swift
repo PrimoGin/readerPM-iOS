@@ -146,7 +146,7 @@ struct HLSPlaylist: Equatable, Sendable {
         do {
             var request = URLRequest(url: url, timeoutInterval: 15)
             for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
-            let (data, response) = try await URLSession.shared.data(for: request)
+            let (data, response) = try await DownloadNet.session(for: url, headers).data(for: request)
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             guard (200..<300).contains(status) else { throw NasError("máy chủ trả lỗi \(status)") }
             let text = String(decoding: data.prefix(4_000_000), as: UTF8.self)

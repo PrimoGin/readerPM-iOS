@@ -200,7 +200,22 @@ final class DownloadManager {
                 save()
             }
         }
-        if let got = whole {
+        if let got = whole, let audio = job.audio {
+            // Hình và tiếng là hai file: tải thêm tiếng rồi ghép, không nén lại.
+            meter.change { $0.note = "Đang tải phần tiếng" }
+            let side = job.folder.appending(path: "audio")
+            try FileManager.default.createDirectory(at: side, withIntermediateDirectories: true)
+            let voice = try await FileDownload.run(audio, headers: headers, folder: side, meter: DownloadMeter()).file
+            meter.change { $0.note = "Đang ghép hình với tiếng" }
+            let joined = job.folder.appending(path: "joined.mp4")
+            if await HLSDownload.combine(got.file, voice, into: joined) {
+                file = joined
+            } else {
+                file = got.file
+                sound = voice
+            }
+            if !Self.isFileType((name as NSString).pathExtension) { name += ".mp4" }
+        } else if let got = whole {
             file = got.file
             if (name as NSString).pathExtension.isEmpty || !Self.isFileType((name as NSString).pathExtension) {
                 let ext = [url.pathExtension, ((got.name ?? "") as NSString).pathExtension].first { Self.isFileType($0) } ?? "mp4"

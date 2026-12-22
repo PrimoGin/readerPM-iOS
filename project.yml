@@ -22,11 +22,18 @@ targets:
       - package: VLCKitSPM
       - package: AMSMB2
         embed: true # thư viện động: thiếu dòng này app văng ngay khi mở
+      - framework: Vendor/Python.xcframework # scripts/python.sh tải về
+        embed: true
+    postBuildScripts:
+      - name: Chép Python và yt-dlp
+        script: bash "$PROJECT_DIR/scripts/embed_python.sh"
+        basedOnDependencyAnalysis: false
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.sonhoang.readerpm.ios
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        SWIFT_OBJC_BRIDGING_HEADER: Sources/Remux/Bridging.h
+        SWIFT_OBJC_BRIDGING_HEADER: Sources/Bridging.h
+        ENABLE_USER_SCRIPT_SANDBOXING: "NO" # bước chép Python ghi vào gói app
     info:
       path: Support/Info.plist
       properties:

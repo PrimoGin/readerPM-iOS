@@ -22,6 +22,10 @@ jobs:
           last=$(echo "$tags" | sed -n 's/^test$/1/p; s/^ban-\([0-9][0-9]*\)$/\1/p' | sort -n | tail -1)
           echo "LAST=${last:-0}" >> "$GITHUB_ENV"
           echo "BAN=$(( ${last:-0} + 1 ))" >> "$GITHUB_ENV"
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - name: Chuẩn bị Python và yt-dlp
+        run: scripts/python.sh
       - name: Tạo project
         run: |
           brew list xcodegen >/dev/null 2>&1 || brew install xcodegen

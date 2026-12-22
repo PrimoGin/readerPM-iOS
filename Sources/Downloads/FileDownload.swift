@@ -142,7 +142,7 @@ enum FileDownload {
     private static func whole(_ url: URL, _ headers: [String: String], to part: URL, meter: DownloadMeter) async throws {
         let watcher = Watcher(meter: meter)
         defer { watcher.stop() }
-        let (temp, response) = try await DownloadNet.session.download(
+        let (temp, response) = try await DownloadNet.session(for: url, headers).download(
             for: DownloadNet.request(url, headers), delegate: watcher)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else { throw DownloadNet.refusal(status) }

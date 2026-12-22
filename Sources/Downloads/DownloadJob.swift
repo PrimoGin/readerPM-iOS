@@ -18,7 +18,7 @@ struct DownloadJob: Codable, Identifiable, Hashable, Sendable {
     var name: String
     var kind: Kind
     var url: URL
-    /// Luồng tiếng riêng của HLS.
+    /// Luồng tiếng riêng (HLS, hoặc file tiếng yt-dlp tìm thấy).
     var audio: URL?
     var headers: [String: String] = [:]
     /// Phim trên PikPak: link mau hết hạn nên mỗi lần tải lại xin link mới.

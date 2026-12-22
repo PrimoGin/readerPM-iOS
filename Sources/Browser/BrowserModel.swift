@@ -112,6 +112,7 @@ final class BrowserModel {
 
     /// Tab Trình duyệt vừa hiện ra.
     func appeared() async {
+        await WebTunnel.shared.apply()
         if !active.showsStart { active.wake() }
         await blocker.prepare()
         refreshRules()

@@ -23,6 +23,18 @@ struct SettingsView: View {
                         line
                         key(.gemini)
                     }
+                    section("Duyệt web") {
+                        NavigationLink { NetworkSettings() } label: {
+                            HStack {
+                                row("Mạng và DNS", note: networkNote)
+                                Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Palette.textMuted)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        line
+                        YtDlpRow()
+                    }
                     Text("readerPM bản \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?")")
                         .font(.footnote)
                         .foregroundStyle(Palette.textMuted)
@@ -113,6 +125,11 @@ struct SettingsView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+
+    private var networkNote: String {
+        let s = WebTunnel.shared.setting
+        return (SecureDNS.named(s.dns)?.name ?? "DNS của máy") + (s.cuts ? " · tách gói" : "")
     }
 
     private func later(_ name: String) -> some View { row(name, note: "Sắp có") }

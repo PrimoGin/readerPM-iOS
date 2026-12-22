@@ -9,14 +9,24 @@ struct DownloadRefused: LocalizedError {
 }
 
 enum DownloadNet {
-    static let session: URLSession = {
+    /// PikPak, NAS và máy trong nhà nối thẳng; phim trên web đi qua đường của trình duyệt (DNS riêng, tách gói).
+    static func session(for url: URL, _ headers: [String: String]) -> URLSession {
+        let host = (url.host ?? "").lowercased()
+        let straight = headers["Authorization"] != nil || host.hasSuffix("mypikpak.com") || host.hasSuffix("mypikpak.net")
+            || WebTunnel.isLocal(host)
+        return straight ? direct : WebTunnel.shared.session()
+    }
+
+    private static let direct = URLSession(configuration: configuration())
+
+    static func configuration() -> URLSessionConfiguration {
         let c = URLSessionConfiguration.ephemeral
         c.timeoutIntervalForRequest = 40
         c.httpMaximumConnectionsPerHost = 8
         c.httpShouldSetCookies = false
         c.requestCachePolicy = .reloadIgnoringLocalCacheData
-        return URLSession(configuration: c)
-    }()
+        return c
+    }
 
     static func request(_ url: URL, _ headers: [String: String], range: ClosedRange<Int64>? = nil) async -> URLRequest {
         var r = URLRequest(url: url)
@@ -56,7 +66,7 @@ enum DownloadNet {
 
     static func head(_ url: URL, _ headers: [String: String]) async throws -> Head {
         // Đọc theo dòng chảy rồi ngắt, để lỡ máy chủ trả cả file cũng không nuốt hết bộ nhớ.
-        let (stream, response) = try await session.bytes(for: request(url, headers, range: 0...1023))
+        let (stream, response) = try await session(for: url, headers).bytes(for: request(url, headers, range: 0...1023))
         defer { stream.task.cancel() }
         guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
         var bytes = Data()
@@ -79,7 +89,7 @@ enum DownloadNet {
             try Task.checkCancellation()
             if attempt > 0 { try await Task.sleep(for: .seconds(Double(attempt) * 1.5)) }
             do {
-                let (data, response) = try await session.data(for: request(url, headers, range: range))
+                let (data, response) = try await session(for: url, headers).data(for: request(url, headers, range: range))
                 let status = (response as? HTTPURLResponse)?.statusCode ?? 0
                 if let range {
                     // Máy chủ trả cả file thay vì một khúc: không được ghi vào giữa file.

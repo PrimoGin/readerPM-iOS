@@ -140,6 +140,7 @@ final class Catalog {
             var options: [String] = []
             if let agent = item.headers?["User-Agent"] { options.append(":http-user-agent=" + agent) }
             if let page = item.headers?["Referer"] { options.append(":http-referrer=" + page) }
+            if let audio = item.audio, !audio.isEmpty { options.append(":input-slave=" + audio) }
             let direct = PlayLink(url: url, options: options)
             // Đi qua máy chủ trong máy trước; không được thì VLC mở thẳng link gốc.
             if item.isHLS == true, let clean = try? await HLSProxy.shared.open(url, headers: item.headers ?? [:]) {

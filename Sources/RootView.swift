@@ -41,7 +41,10 @@ struct RootView: View {
         .environment(playback)
         .environment(downloads)
         .onChange(of: scenePhase, initial: true) {
-            if scenePhase == .active { downloads.appBecameActive() }
+            if scenePhase == .active {
+                Task { await WebTunnel.shared.apply() }
+                downloads.appBecameActive()
+            }
             if scenePhase == .background { downloads.appLeft() }
         }
         // Đang mở phim hoặc tấm "Thêm link" thì tấm xác minh phải hiện từ đó, không hiện được từ màn nằm dưới.

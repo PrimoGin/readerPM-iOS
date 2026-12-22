@@ -53,7 +53,8 @@ struct BrowserView: View {
         }
         .sheet(item: $sheet) { which in
             switch which {
-            case .videos: VideosSheet(tab: tab, play: { play($0, tab) }, download: { download($0, $1, tab) })
+            case .videos: VideosSheet(tab: tab, play: { play($0, tab) }, download: { download($0, $1, tab) },
+                                      downloadChoice: { download($0, $1, tab) })
             case .history: HistorySheet(browser: browser)
             case .blocker: BlockerSheet(browser: browser)
             }
@@ -157,6 +158,10 @@ struct BrowserView: View {
             Button("Tiến", systemImage: "chevron.right") { tab.forward() }
                 .disabled(page ? !tab.canGoForward : tab.url.isEmpty)
             if page {
+                Button("Tìm video bằng yt-dlp", systemImage: "wand.and.stars") {
+                    sheet = .videos
+                    Task { await tab.readWithYtDlp() }
+                }
                 Button("Tìm trong trang", systemImage: "magnifyingglass") { tab.find() }
                 Toggle("Trang cho máy tính", systemImage: "desktopcomputer",
                        isOn: Binding(get: { tab.isDesktop }, set: { tab.setDesktop($0) }))
@@ -268,6 +273,14 @@ struct BrowserView: View {
         browser.notice = BrowserModel.Notice(text: "Đã thêm vào tab Tải về.")
     }
 
+    private func download(_ video: FoundVideo, _ choice: YtDlp.Choice, _ tab: BrowserTab) {
+        guard let link = URL(string: choice.url) else { return }
+        downloads.add(DownloadJob(name: DownloadManager.safe(video.title.replacingOccurrences(of: ".", with: " ")), kind: .file,
+                                  url: link, audio: URL(string: choice.audio), headers: choice.headers, size: choice.size))
+        sheet = nil
+        browser.notice = BrowserModel.Notice(text: "Đã thêm vào tab Tải về.")
+    }
+
     private func play(_ video: FoundVideo, _ tab: BrowserTab) {
         sheet = nil
         tab.web?.pauseAllMediaPlayback()
@@ -276,7 +289,8 @@ struct BrowserView: View {
             // Chờ tấm này trượt xuống xong mới mở trình phát, mở chồng thì iOS bỏ qua.
             try? await Task.sleep(for: .seconds(0.6))
             playback.play(PlayItem(source: .web, fileId: video.source.absoluteString, folderId: "", name: name,
-                                   headers: video.headers, isHLS: video.kind == .hls), folder: [])
+                                   headers: video.headers, isHLS: video.kind == .hls,
+                                   audio: video.choices.first?.audio), folder: [])
         }
     }
 }
@@ -506,12 +520,24 @@ private struct VideosSheet: View {
     let tab: BrowserTab
     let play: (FoundVideo) -> Void
     let download: (FoundVideo, HLSPlaylist.Variant?) -> Void
+    let downloadChoice: (FoundVideo, YtDlp.Choice) -> Void
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                Text("Tìm thấy \(tab.videos.count) video").font(.title3.bold())
+                Text(tab.videos.isEmpty ? "Chưa thấy video" : "Tìm thấy \(tab.videos.count) video").font(.title3.bold())
                 ForEach(tab.videos) { video in card(video) }
+                Button { Task { await tab.readWithYtDlp() } } label: {
+                    HStack(spacing: 10) {
+                        if tab.isReading { ProgressView().tint(Palette.text) }
+                        Text(tab.isReading ? "yt-dlp đang đọc trang, có thể mất nửa phút" : "Không đúng video? Đọc trang bằng yt-dlp")
+                            .font(.subheadline.weight(.semibold))
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .background(Palette.surfaceRaised, in: RoundedRectangle(cornerRadius: 14))
+                }
+                .disabled(tab.isReading)
+                if let note = tab.readingNote { Text(note).font(.subheadline).foregroundStyle(Palette.tabActive) }
                 Text("Có nhiều link thì phim thường là link dài nhất. Chưa thấy phim thì anh bấm phát trên trang rồi mở lại bảng này.")
                     .font(.footnote)
                     .foregroundStyle(Palette.textMuted)
@@ -557,7 +583,13 @@ private struct VideosSheet: View {
 
     /// Nhiều chất lượng thì hỏi chọn, một chất lượng thì tải luôn.
     @ViewBuilder private func downloadButton(_ video: FoundVideo) -> some View {
-        if let variants = video.playlist?.variants, variants.count > 1 {
+        if !video.choices.isEmpty {
+            Menu {
+                ForEach(video.choices, id: \.url) { choice in
+                    Button(choice.label + (choice.size > 0 ? " · " + PikPakFile.sizeText(choice.size) : "")) { downloadChoice(video, choice) }
+                }
+            } label: { button("Tải về", Palette.thumb) }
+        } else if let variants = video.playlist?.variants, variants.count > 1 {
             Menu {
                 ForEach(variants, id: \.url) { quality in
                     Button(quality.label) { download(video, quality) }

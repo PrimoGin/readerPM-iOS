@@ -12,11 +12,15 @@ struct FoundVideo: Identifiable, Equatable {
     let page: String
     let agent: String
     var title: String
-    var detail: String
+    var detail = ""
     var isProtected = false
     var playlist: HLSPlaylist?
     /// Bản chép danh sách trên máy, dùng thay link gốc khi link gốc không đủ.
     var copy: URL?
+    /// Các chất lượng yt-dlp tìm thấy, cao nhất đứng trước.
+    var choices: [YtDlp.Choice] = []
+    /// yt-dlp cho biết máy chủ đòi gì.
+    var given: [String: String]?
 
     /// Địa chỉ để xem và tải.
     var source: URL { copy ?? url }
@@ -24,6 +28,7 @@ struct FoundVideo: Identifiable, Equatable {
     var id: URL { url }
     /// Có máy chủ đòi cả Origin, như trình phát của trang vẫn gửi.
     var headers: [String: String] {
+        if let given { return given }
         let site = URL(string: page).flatMap { u in u.host.map { (u.scheme ?? "https") + "://" + $0 + (u.port.map { ":\($0)" } ?? "") } }
         return ["Referer": page, "Origin": site ?? "", "User-Agent": agent].filter { !$0.value.isEmpty }
     }
@@ -276,7 +281,7 @@ final class BrowserTab: NSObject, Identifiable {
                 } else if list.fromPage {
                     result.copy = list.complete.flatMap { SavedPlaylist.save($0) }
                 }
-                result.title = list.title
+                if video.given == nil { result.title = list.title } // yt-dlp đã cho tên phim
                 result.detail = list.detail
                 result.isProtected = list.isProtected
                 result.playlist = list
@@ -304,7 +309,52 @@ final class BrowserTab: NSObject, Identifiable {
         if let i = videos.firstIndex(where: { $0.url == video.url }), videos[i].kind == result.kind { videos[i] = result }
     }
 
+    /// Đang nhờ yt-dlp đọc trang.
+    private(set) var isReading = false
+    private(set) var readingNote: String?
+
+    /// Đọc trang bằng yt-dlp, dùng khi trình duyệt không bắt được hoặc bắt nhầm.
+    func readWithYtDlp() async {
+        guard !isReading, url.hasPrefix("http") else { return }
+        let page = url
+        isReading = true
+        readingNote = nil
+        defer { isReading = false }
+        do {
+            let films = try await YtDlp.shared.extract(page, referer: page, cookies: await YtDlp.cookies(for: page))
+            guard page == url else { return }
+            var found: [FoundVideo] = []
+            for film in films {
+                let name = film.title.isEmpty ? "yt-dlp" : film.title
+                let length = film.seconds > 0 ? "Dài " + PikPakFile.durationText(Int64(film.seconds)) : "yt-dlp tìm thấy"
+                for list in film.lists {
+                    guard let link = URL(string: list.url) else { continue }
+                    found.append(FoundVideo(url: link, kind: .hls, page: page, agent: "", title: name, detail: length, given: list.headers))
+                }
+                if let best = film.choices.first, let link = URL(string: best.url) {
+                    var video = FoundVideo(url: link, kind: .file, page: page, agent: "", title: name, given: best.headers)
+                    video.detail = ([length] + film.choices.prefix(4).map(\.label)).joined(separator: " · ")
+                    video.choices = film.choices
+                    found.append(video)
+                }
+            }
+            if found.isEmpty {
+                readingNote = films.contains { $0.locked } ? "Phim này có khoá bản quyền, app không phát được."
+                    : "yt-dlp không thấy phim nào trên trang này."
+                return
+            }
+            let links = Set(found.map(\.url))
+            videos.removeAll { links.contains($0.url) }
+            videos.insert(contentsOf: found, at: 0)
+            seen.formUnion(links)
+            for video in found where video.kind == .hls { await probe(video) }
+        } catch {
+            readingNote = errorText(error) ?? "Bị ngắt."
+        }
+    }
+
     private func forgetPage() {
+        readingNote = nil
         videos = []
         seen = []
         inner = []
