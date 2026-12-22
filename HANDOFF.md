@@ -4,7 +4,7 @@ Bàn giao cho phiên làm app iPhone. Viết 22/12/2026 11:30. **Đọc mục 0 
 Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ ghi tên secret.
 
 ## 0. Trạng thái
-- **Giai đoạn 1 bước 2 (PikPak) và bước 3 (trình phát VLC cơ bản) đã viết xong mã và biên dịch được** (22/12, Xcode 16.4, khoảng 1,5 phút một lần dựng). **Chưa chạy thử trên máy.**
+- **Giai đoạn 1 đủ mã (PikPak, VLC, NAS, phụ đề rời và dịch), đã biên dịch được** (22/12 13:18, commit `2583b53`, Xcode 16.4, khoảng 1,5 phút một lần dựng). Bản .ipa ở release `test` là bản này. **Chưa chạy thử trên máy lần nào.**
 - Lần dựng đầu (`f9148c4`) thiếu `AMSMB2.framework` trong gói, mở là văng: **đừng cài bản đó**. Đã thêm `embed: true` và bước kiểm thư viện động trong workflow.
 - Hằng số và SALTS khớp `PikPakApi.java`. **Chưa kiểm được:** giao diện, đăng nhập thật, trang xác minh, Keychain khi ký bằng Apple ID miễn phí.
 - Các file trong `Sources/`:
@@ -17,8 +17,11 @@ Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ gh
   - `Assets.xcassets`: LaunchBg #15122B, AppIcon 1024×1024 nền kem #FFF3DC (con rồng giấy Sơn gửi).
 - Sơn đã duyệt minh hoạ ("Minh họa đẹp, ok"), đã tạo repo này, máy là **iPhone 15 Pro** (chưa biết phiên bản iOS; máy ra đời với iOS 17 nên đặt tối thiểu iOS 17).
 - Phiên cũ giữ lại cho app Android; **app iOS làm ở phiên mới**.
-- **Bước 4 (NAS) và bước 5 (phụ đề rời, dịch Groq/Gemini) đã viết xong mã, CHƯA DỰNG** (22/12, sau bản `3e1460c`). Sơn chưa thử máy được nên bảo làm tiếp; bản .ipa ở release `test` là `3e1460c`, chưa có hai phần này.
-- **Việc kế tiếp:** giai đoạn 1 đã đủ mã. Chờ Sơn nói "build" để dựng gộp bước 4 và 5, sửa lỗi biên dịch, rồi Sơn thử theo mục 8, 9, 10. Xong mới sang giai đoạn 2 (bàn trước).
+- **Việc kế tiếp:**
+  1. Sơn cài bản `test`, thử theo mục 8, 9, 10; gom lỗi sửa một lượt rồi mới dựng.
+  2. Việc nhỏ để dành: nút "+" (link chia sẻ, link/magnet cho PikPak tải), SubtitleCat, tìm kiếm trong Thư viện, tab "Trên máy".
+  3. Giai đoạn 2: trình duyệt bắt link, tải về, thử yt-dlp (mục 6). Bàn trước.
+  4. Giai đoạn 3: phụ đề AI SenseVoice, Moonshine. Giai đoạn 4: Telegram.
 - Minh hoạ 6, 7, 8 (Đăng nhập, Xác minh, Cài đặt) Sơn đã duyệt 22/12 11:47.
 - Quyết định 22/12 (Sơn): bắt đầu bằng khung + màn Main; NAS làm SMB, FTP, WebDAV cùng lúc; icon do Sơn gửi, nền kem.
 - Sơn chốt thứ tự mới (22/12 11:42): PikPak → VLC cơ bản → **dựng lần đầu** (vẫn chờ Sơn nói build) → NAS → phụ đề và dịch. Đề xuất chưa làm đăng nhập bằng refresh token. Link chia sẻ PikPak và thêm link/magnet (máy chủ PikPak tự tải): làm cả hai bằng nút "+" ở Thư viện, **sau** bản dựng đầu.
@@ -66,8 +69,8 @@ Việc cụ thể khi mở giai đoạn 1:
 - [x] Icon: AppIcon.png 1024×1024 nền kem #FFF3DC (Sơn gửi, đã đặt vào asset)
 - [x] (đã dựng, chưa thử máy) Bước 2: PikPak (đăng nhập, token, liệt kê, captcha).
 - [x] (đã dựng, chưa thử máy) Bước 3: trình phát VLC cơ bản (phát phim PikPak), rồi dựng lần đầu khi Sơn nói build.
-- [x] (viết xong, chưa dựng) Bước 4: NAS (SMB, FTP, WebDAV).
-- [x] (viết xong, chưa dựng) Bước 5: phụ đề rời, dịch Groq/Gemini.
+- [x] (đã dựng, chưa thử máy) Bước 4: NAS (SMB, FTP, WebDAV).
+- [x] (đã dựng, chưa thử máy) Bước 5: phụ đề rời, dịch Groq/Gemini.
 - [ ] Để sau: tìm phụ đề trên SubtitleCat; nút "+" (link chia sẻ, link/magnet cho PikPak tải).
 - Dựng lần đầu nên làm sớm (khi Sơn đồng ý) để biết VLC và SMB có biên dịch, liên kết được không.
 
