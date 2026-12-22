@@ -99,6 +99,44 @@ enum NasDownload {
         }
     }
 
+    /// Đọc thử để đo tốc độ, không ghi ra máy.
+    static func measure(_ source: NasSource, _ meter: ByteMeter) async throws {
+        switch source {
+        case let .webdav(url, headers):
+            var request = URLRequest(url: url)
+            for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
+            try await meter.download(request, lines: 3)
+        case let .smb(account, path):
+            let asker = SMBReader(account, path)
+            let size = try await asker.size()
+            await asker.close()
+            let step: Int64 = 2 * 1024 * 1024
+            try await withThrowingTaskGroup(of: Void.self) { group in
+                for line in 0..<Int64(3) {
+                    group.addTask {
+                        let reader = SMBReader(account, path)
+                        do {
+                            var at = size / 3 * line
+                            while !Task.isCancelled {
+                                if at + step > size { at = 0 }
+                                let data = try await reader.read(at...(min(at + step, size) - 1))
+                                meter.add(data.count)
+                                at += step
+                            }
+                        } catch {
+                            await reader.close()
+                            throw error
+                        }
+                        await reader.close()
+                    }
+                }
+                try await group.waitForAll()
+            }
+        case let .ftp(client, path):
+            while !Task.isCancelled { try await client.pull(path, from: 0) { meter.add($0.count) } }
+        }
+    }
+
     /// FTP: một kết nối tải một mạch, đứt thì nối lại từ byte đang dở.
     private static func stream(_ client: FTPClient, _ path: String, folder: URL, meter: DownloadMeter) async throws -> URL {
         let files = FileManager.default

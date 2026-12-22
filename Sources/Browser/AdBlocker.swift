@@ -35,8 +35,15 @@ final class AdBlocker {
         ]),
     ]
 
-    /// Quy tắc đã sẵn sàng để gắn vào trang.
-    private(set) var rules: [WKContentRuleList] = []
+    /// Quy tắc đã sẵn sàng để gắn vào trang; quy tắc riêng của anh đứng cuối.
+    var rules: [WKContentRuleList] { lists + (own.map { [$0] } ?? []) }
+    private var lists: [WKContentRuleList] = []
+    private var own: WKContentRuleList?
+    /// Quy tắc anh tự viết hoặc chọn trên trang, mỗi dòng một quy tắc kiểu uBlock.
+    private(set) var ownText = UserDefaults.standard.string(forKey: "adblock.own") ?? ""
+    private(set) var ownError: String?
+    /// Danh sách lọc thêm bằng link.
+    private(set) var links = UserDefaults.standard.stringArray(forKey: "adblock.links") ?? []
     private(set) var busy: String?
     private(set) var error: String?
     private(set) var updated = UserDefaults.standard.object(forKey: "adblock.updated") as? Date
@@ -71,10 +78,61 @@ final class AdBlocker {
         prepared = true
         guard let store = WKContentRuleListStore.default() else { return }
         for id in UserDefaults.standard.stringArray(forKey: "adblock.ids") ?? [] {
-            if let list = await Self.saved(id, store) { rules.append(list) }
+            if let list = await Self.saved(id, store) { lists.append(list) }
+        }
+        if !ownText.isEmpty {
+            own = await Self.saved("own", store)
+            if own == nil { await setOwn(ownText) }
         }
         let old = updated.map { Date().timeIntervalSince($0) > 7 * 86_400 } ?? true
-        if isOn && (rules.isEmpty || old) { await update() }
+        if isOn && (lists.isEmpty || old) { await update() }
+    }
+
+    var ownCount: Int { ownText.split(whereSeparator: \.isNewline).filter { !$0.hasPrefix("!") }.count }
+
+    /// Thay toàn bộ quy tắc riêng, có tác dụng ngay ở trang tải sau đó.
+    func setOwn(_ text: String) async {
+        let clean = text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        ownText = clean.joined(separator: "\n")
+        ownError = nil
+        UserDefaults.standard.set(ownText, forKey: "adblock.own")
+        guard let store = WKContentRuleListStore.default() else { return }
+        let made = await FilterConverter.convert([ownText])
+        let all = made.block + made.hide + made.allow
+        guard !all.isEmpty else {
+            own = nil
+            store.removeContentRuleList(forIdentifier: "own") { _ in }
+            if !clean.isEmpty { ownError = "Các quy tắc này iPhone không dùng được." }
+            return
+        }
+        let new = await Self.compile(all, allow: [], name: "own", store: store).first
+        if let new { own = new } else { ownError = "Có quy tắc viết sai nên iPhone không nhận." }
+    }
+
+    func addOwn(_ rule: String) async {
+        guard !ownText.split(whereSeparator: \.isNewline).contains(Substring(rule)) else { return }
+        await setOwn(ownText.isEmpty ? rule : ownText + "\n" + rule)
+    }
+
+    /// Bỏ các phần tử đã ẩn trên một trang.
+    func removeOwn(on site: String) async {
+        await setOwn(ownText.split(whereSeparator: \.isNewline).filter { !$0.hasPrefix(site + "##") }.joined(separator: "\n"))
+    }
+
+    func ownCount(on site: String) -> Int { ownText.split(whereSeparator: \.isNewline).filter { $0.hasPrefix(site + "##") }.count }
+
+    /// `false` khi link không hợp lệ hoặc đã có.
+    func addLink(_ text: String) -> Bool {
+        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard clean.hasPrefix("http"), URL(string: clean)?.host != nil, !links.contains(clean) else { return false }
+        links.append(clean)
+        UserDefaults.standard.set(links, forKey: "adblock.links")
+        return true
+    }
+
+    func removeLink(_ link: String) {
+        links.removeAll { $0 == link }
+        UserDefaults.standard.set(links, forKey: "adblock.links")
     }
 
     func update() async {
@@ -90,29 +148,34 @@ final class AdBlocker {
                 error = "Chưa tải được \(source.name)."
             }
         }
+        for link in links {
+            let name = URL(string: link)?.host ?? link
+            busy = "Đang tải \(name)…"
+            if let text = await Self.download([link], atLeast: 10) { texts.append(text) } else { error = "Chưa tải được \(name)." }
+        }
         // Thiếu mạng thì giữ quy tắc cũ, đừng thay bằng bản thiếu.
-        guard !texts.isEmpty, error == nil || rules.isEmpty else { return }
+        guard !texts.isEmpty, error == nil || lists.isEmpty else { return }
 
         busy = "Đang chuẩn bị bộ lọc…"
         let made = await FilterConverter.convert(texts)
         let stamp = Int(Date().timeIntervalSince1970)
-        var lists: [WKContentRuleList] = []
+        var fresh: [WKContentRuleList] = []
         let all = made.block + made.hide
         let size = 25_000
         for start in stride(from: 0, to: all.count, by: size) {
             busy = "Đang nạp bộ lọc \(start / size + 1)/\((all.count + size - 1) / size)…"
             let part = Array(all[start..<min(start + size, all.count)])
-            lists += await Self.compile(part, allow: made.allow, name: "ads-\(stamp)-\(start)", store: store)
+            fresh += await Self.compile(part, allow: made.allow, name: "ads-\(stamp)-\(start)", store: store)
         }
-        guard !lists.isEmpty else {
+        guard !fresh.isEmpty else {
             error = "WebKit không nhận bộ lọc."
             return
         }
-        let ids = lists.compactMap(\.identifier)
+        let ids = fresh.compactMap(\.identifier)
         for old in UserDefaults.standard.stringArray(forKey: "adblock.ids") ?? [] where !ids.contains(old) {
             store.removeContentRuleList(forIdentifier: old) { _ in }
         }
-        rules = lists
+        lists = fresh
         count = all.count
         updated = Date()
         UserDefaults.standard.set(ids, forKey: "adblock.ids")
@@ -143,12 +206,12 @@ final class AdBlocker {
         return left + right
     }
 
-    private static func download(_ addresses: [String]) async -> String? {
+    private static func download(_ addresses: [String], atLeast size: Int = 1000) async -> String? {
         for address in addresses {
             guard let url = URL(string: address) else { continue }
             let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 40)
             guard let (data, response) = try? await URLSession.shared.data(for: request),
-                  (response as? HTTPURLResponse)?.statusCode == 200, data.count > 1000 else { continue }
+                  (response as? HTTPURLResponse)?.statusCode == 200, data.count > size else { continue }
             return String(decoding: data, as: UTF8.self)
         }
         return nil

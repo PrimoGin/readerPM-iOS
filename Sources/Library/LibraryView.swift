@@ -43,6 +43,7 @@ struct LibraryView: View {
             .toolbarBackground(Palette.background, for: .navigationBar)
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
+                    PrivacyButton()
                     if source == .pikPak && pikpak.isLoggedIn {
                         Button("Thêm link vào PikPak", systemImage: "plus") { adds = true }
                     }
@@ -102,7 +103,9 @@ struct LibraryView: View {
                 .padding(.horizontal, 16)
                 .padding(.top, 18)
         case .local:
-            if let entry = playback.history.latest(.local) { ContinueCard(entry: entry) }
+            if let entry = [playback.history.latest(.local), playback.history.latest(.linked)].compactMap({ $0 }).max(by: { $0.updated < $1.updated }) {
+                ContinueCard(entry: entry)
+            }
             LocalView(loader: local)
         case .telegram:
             ContentUnavailableView(
@@ -160,7 +163,7 @@ private struct ContinueCard: View {
                     .background(Palette.thumb, in: RoundedRectangle(cornerRadius: 12))
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Tiếp tục xem").font(.caption).foregroundStyle(Palette.textMuted)
-                    Text(entry.item.name).font(.headline).lineLimit(1).truncationMode(.middle)
+                    Text(entry.item.name).font(.headline).lineLimit(1).truncationMode(.middle).secret()
                     if entry.duration > entry.position {
                         Text("Còn " + PikPakFile.durationText((entry.duration - entry.position) / 1000))
                             .font(.caption)

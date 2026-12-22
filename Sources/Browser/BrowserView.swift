@@ -4,6 +4,7 @@ import WebKit
 /// Tab Trình duyệt (minh hoạ số 2).
 struct BrowserView: View {
     @Environment(PikPakModel.self) private var pikpak
+    @Environment(NasModel.self) private var nas
     @Environment(Playback.self) private var playback
     @Environment(DownloadManager.self) private var downloads
     @Environment(\.scenePhase) private var scenePhase
@@ -30,7 +31,7 @@ struct BrowserView: View {
                 if tab.showsStart { StartPage(browser: browser) }
                 if let failure = tab.failure, !tab.showsStart { failed(failure, tab) }
                 if typing { AddressSuggestions(browser: browser, text: text, choose: go) }
-                if !typing { overlays(tab) }
+                if !typing && !tab.isPicking { overlays(tab) }
             }
         }
         .background(Palette.tabBar.ignoresSafeArea(edges: .top))
@@ -69,7 +70,7 @@ struct BrowserView: View {
             }
         }
         .sheet(item: $browser.pikpakLink) { link in
-            if pikpak.isLoggedIn {
+            if pikpak.isLoggedIn || (nas.torrentServer != nil && link.text.lowercased().hasPrefix("magnet:")) {
                 AddLinksSheet(initial: link.text) {}
             } else {
                 ContentUnavailableView("Chưa đăng nhập PikPak", systemImage: "person.crop.circle.badge.xmark",
@@ -171,6 +172,7 @@ struct BrowserView: View {
                     sheet = .videos
                     Task { await tab.readWithYtDlp() }
                 }
+                Button("Chọn phần tử để ẩn", systemImage: "eye.slash") { tab.startPicking() }
                 Button("Tìm trong trang", systemImage: "magnifyingglass") { tab.find() }
                 Toggle("Trang cho máy tính", systemImage: "desktopcomputer",
                        isOn: Binding(get: { tab.isDesktop }, set: { tab.setDesktop($0) }))
@@ -336,7 +338,7 @@ private struct StartPage: View {
                         ForEach(browser.store.pins) { page in pin(page) }
                     }
                 }
-                if !browser.store.history.isEmpty {
+                if !browser.store.history.isEmpty && !Privacy.shared.isOn {
                     Text("Vừa xem").font(.headline)
                     VStack(spacing: 0) {
                         ForEach(browser.store.history.prefix(8)) { page in
@@ -668,6 +670,7 @@ private struct HistorySheet: View {
 
 private struct BlockerSheet: View {
     let browser: BrowserModel
+    @State private var newLink = ""
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -699,6 +702,18 @@ private struct BlockerSheet: View {
                             }
                         }
                     }
+                    ForEach(blocker.links, id: \.self) { link in
+                        Text(link).font(.subheadline).lineLimit(2).truncationMode(.middle)
+                    }
+                    .onDelete { places in places.map { blocker.links[$0] }.forEach(blocker.removeLink) }
+                    HStack {
+                        TextField("Thêm danh sách bằng link", text: $newLink)
+                            .keyboardType(.URL)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                        Button("Thêm") { if blocker.addLink(newLink) { newLink = "" } }
+                            .disabled(!newLink.hasPrefix("http"))
+                    }
                     Button { Task { await blocker.update() } } label: {
                         HStack {
                             Text(blocker.busy ?? "Cập nhật bộ lọc")
@@ -715,8 +730,21 @@ private struct BlockerSheet: View {
                         if let date = blocker.updated, !blocker.rules.isEmpty {
                             Text("\(blocker.count) quy tắc, cập nhật \(date.formatted(date: .numeric, time: .shortened)). App tự làm mới mỗi tuần.")
                         }
-                        Text("Đổi danh sách xong thì bấm Cập nhật bộ lọc.")
+                        Text("Đổi danh sách xong thì bấm Cập nhật bộ lọc. Vuốt sang trái để bỏ một link.")
                     }
+                }
+                Section {
+                    NavigationLink("Quy tắc riêng (\(blocker.ownCount))") { OwnRules(browser: browser) }
+                    if !tab.showsStart && blocker.ownCount(on: WebAddress.host(tab.url)) > 0 {
+                        Button("Hiện lại \(blocker.ownCount(on: WebAddress.host(tab.url))) phần tử đã ẩn trên trang này") {
+                            Task {
+                                await blocker.removeOwn(on: WebAddress.host(tab.url))
+                                reload(tab)
+                            }
+                        }
+                    }
+                } footer: {
+                    Text("Muốn ẩn quảng cáo còn sót: đóng bảng này, mở menu ⋯ của trang, chọn “Chọn phần tử để ẩn”.")
                 }
             }
             .tint(Palette.accentButton)
@@ -733,5 +761,49 @@ private struct BlockerSheet: View {
     private func reload(_ tab: BrowserTab) {
         browser.refreshRules()
         if !tab.showsStart { tab.reload() }
+    }
+}
+
+/// Sửa quy tắc riêng, cú pháp uBlock.
+private struct OwnRules: View {
+    let browser: BrowserModel
+    @State private var text = ""
+    @State private var saving = false
+    @State private var note: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Mỗi dòng một quy tắc kiểu uBlock, ví dụ ||quangcao.com^ để chặn máy chủ, hoặc trang.com##.banner để ẩn phần tử.")
+                .font(.footnote)
+                .foregroundStyle(Palette.textMuted)
+            TextEditor(text: $text)
+                .font(.callout.monospaced())
+                .scrollContentBackground(.hidden)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+                .padding(10)
+                .background(Palette.surface, in: RoundedRectangle(cornerRadius: 14))
+            if let note { Text(note).font(.subheadline).foregroundStyle(Palette.tabActive) }
+        }
+        .padding(16)
+        .foregroundStyle(Palette.text)
+        .background(Palette.background.ignoresSafeArea())
+        .navigationTitle("Quy tắc riêng")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Lưu") {
+                    saving = true
+                    Task {
+                        await browser.blocker.setOwn(text)
+                        browser.refreshRules()
+                        note = browser.blocker.ownError ?? "Đã lưu. Tải lại trang để thấy."
+                        saving = false
+                    }
+                }
+                .disabled(saving)
+            }
+        }
+        .onAppear { text = browser.blocker.ownText }
     }
 }

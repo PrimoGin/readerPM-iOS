@@ -71,6 +71,18 @@ actor NasConnection {
         return PlayLink(url: url, options: options)
     }
 
+    /// Địa chỉ đang vào được của NAS, cho qBittorrent.
+    func address() async throws -> String { try await currentHost(patient: false) }
+
+    /// Dung lượng của thư mục chia sẻ (chỉ SMB): tổng và còn trống.
+    func space() async throws -> (total: Int64, free: Int64)? {
+        guard server.kind == .smb else { return nil }
+        let (manager, _) = try await openShare(try await currentHost(patient: false))
+        let info = try await manager.attributesOfFileSystem(forPath: "/")
+        guard let total = (info[.systemSize] as? NSNumber)?.int64Value, let free = (info[.systemFreeSize] as? NSNumber)?.int64Value else { return nil }
+        return (total, free)
+    }
+
     /// Cách tải file này về máy. Dò lại đường đi, vì có thể vừa mở lại app ở chỗ khác.
     func source(_ path: String) async throws -> NasSource {
         route = nil

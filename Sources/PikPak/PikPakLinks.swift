@@ -60,6 +60,12 @@ extension PikPakAPI {
         ])
     }
 
+    /// Dung lượng kho: tổng và đã dùng.
+    func quota() async throws -> (total: Int64, used: Int64) {
+        let q = try await drive("GET", "/drive/v1/about", query: []).object("quota") ?? [:]
+        return (q.number("limit"), q.number("usage"))
+    }
+
     func offlineTasks() async throws -> [PikPakTask] {
         let phases = "PHASE_TYPE_RUNNING,PHASE_TYPE_ERROR,PHASE_TYPE_COMPLETE,PHASE_TYPE_PENDING"
         let res = try await drive("GET", "/drive/v1/tasks", query: [

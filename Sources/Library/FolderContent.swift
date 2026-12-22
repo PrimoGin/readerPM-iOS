@@ -54,6 +54,8 @@ struct FolderContent: View {
     @Environment(DownloadManager.self) private var downloads
     @State private var removing: LibraryEntry?
     @State private var removeError: String?
+    @State private var converting: LibraryEntry?
+    @State private var movie: MovieSheet.Subject?
     @AppStorage("pikpak.sort") private var sort = FolderSort.name
 
     var body: some View {
@@ -112,12 +114,24 @@ struct FolderContent: View {
         } message: { file in
             Text(file.isFolder ? "Xoá cả thư mục và mọi phim bên trong, không lấy lại được." : "Xoá hẳn, không lấy lại được.")
         }
+        .confirmationDialog("Đổi “\(converting?.name ?? "")” sang MP4?",
+                            isPresented: Binding(get: { converting != nil }, set: { if !$0 { converting = nil } }),
+                            titleVisibility: .visible, presenting: converting) { file in
+            Button("Đổi, xong thì xoá bản .ts") { convert(file, keepsOld: false) }
+            Button("Đổi, giữ cả hai bản") { convert(file, keepsOld: true) }
+            Button("Huỷ", role: .cancel) {}
+        } message: { _ in Text("Không nén lại nên hình và tiếng giữ nguyên. Lúc đổi cần chỗ trống bằng dung lượng phim.") }
+        .sheet(item: $movie) { MovieSheet(subject: $0) }
         .alert("Chưa xoá được", isPresented: Binding(get: { removeError != nil }, set: { if !$0 { removeError = nil } })) {
             Button("Đóng", role: .cancel) {}
         } message: { Text(removeError ?? "") }
         .task {
             if loader.files == nil && !loader.loading { await loader.load(from: catalog) }
         }
+    }
+
+    private func convert(_ file: LibraryEntry, keepsOld: Bool) {
+        TSConverter.shared.convert(file.playItem.fileId, keepsOld: keepsOld) { Task { await loader.load(from: catalog) } }
     }
 
     private func remove(_ file: LibraryEntry) {
@@ -157,6 +171,14 @@ struct FolderContent: View {
                 .contextMenu {
                     if !file.isFolder && (file.playItem.source == .pikPak || file.playItem.source == .nas) {
                         Button("Tải về máy", systemImage: "arrow.down.to.line") { downloads.add(file) }
+                    }
+                    if file.isVideo, let code = MovieCode.find(file.name) {
+                        Button("Thông tin phim", systemImage: "info.circle") {
+                            movie = MovieSheet.Subject(code: code) { playback.play(file.playItem, folder: files) }
+                        }
+                    }
+                    if file.playItem.source == .local && !file.isFolder && file.name.lowercased().hasSuffix(".ts") {
+                        Button("Đổi sang MP4", systemImage: "arrow.triangle.2.circlepath") { converting = file }
                     }
                     if file.playItem.source == .local {
                         Button("Xoá khỏi máy", systemImage: "trash", role: .destructive) { removing = file }
@@ -208,15 +230,28 @@ struct FileRow: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            Image(systemName: icon)
-                .font(.system(size: 22))
-                .foregroundStyle(file.isFolder ? Palette.accent2 : file.isVideo ? Palette.accent : Palette.textMuted)
-                .frame(width: 28)
+            if let cover {
+                Image(uiImage: cover)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: 84, height: 58)
+                    .secret(12)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+            } else {
+                Image(systemName: icon)
+                    .font(.system(size: 22))
+                    .foregroundStyle(file.isFolder ? Palette.accent2 : file.isVideo ? Palette.accent : Palette.textMuted)
+                    .frame(width: 28)
+            }
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(file.name)
                     .lineLimit(2)
                     .truncationMode(.middle)
+                    .secret()
+                if let title = info?.name {
+                    Text(title).font(.footnote).lineLimit(2).foregroundStyle(Palette.accent2).secret()
+                }
                 Text(place.isEmpty ? file.detail : file.detail + " · " + place)
                     .lineLimit(2)
                     .font(.footnote)
@@ -237,7 +272,16 @@ struct FileRow: View {
         .padding(.vertical, 8)
         .frame(minHeight: 64)
         .contentShape(Rectangle())
+        .task(id: movies.showsInLists) {
+            guard movies.showsInLists, let code else { return }
+            _ = try? await movies.load(code)
+        }
     }
+
+    private var movies: MovieLibrary { .shared }
+    private var code: String? { movies.showsInLists && file.isVideo ? MovieCode.find(file.name) : nil }
+    private var info: MovieInfo? { code.flatMap { movies.known[$0] } }
+    private var cover: UIImage? { code.flatMap { movies.covers[$0] } }
 
     private var icon: String {
         if file.isFolder { return "folder" }

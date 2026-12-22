@@ -16,6 +16,7 @@ struct AddLinksSheet: View {
     }
 
     @Environment(PikPakModel.self) private var pikpak
+    @Environment(NasModel.self) private var nas
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
     @State private var busy = false
@@ -97,6 +98,27 @@ struct AddLinksSheet: View {
                     .foregroundStyle(.white)
                 }
                 .disabled(busy)
+            }
+            if let server = nas.torrentServer {
+                let magnets = PastedLinks(text).downloads.filter { $0.lowercased().hasPrefix("magnet:") }
+                if !magnets.isEmpty {
+                    Button {
+                        work {
+                            let client = try nas.qbittorrent(server)
+                            for magnet in magnets {
+                                try await client.add(magnet)
+                                text = text.replacingOccurrences(of: magnet, with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+                            }
+                            message = "Đã gửi \(magnets.count) magnet về \(server.name). Xem tiến độ ở tab Tải về."
+                        }
+                    } label: {
+                        Text("Gửi về \(server.name) (qBittorrent)")
+                            .font(.body.weight(.semibold))
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                            .background(Palette.surfaceRaised, in: RoundedRectangle(cornerRadius: 14))
+                    }
+                    .disabled(busy)
+                }
             }
             if let message { Text(message).font(.subheadline) }
         }

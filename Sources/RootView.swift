@@ -11,6 +11,8 @@ struct RootView: View {
     /// Bài thử tự động mở thẳng một tab bằng `-tab 2`.
     @State private var tab = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)["tab"].flatMap { Int("\($0)") } ?? 0
 
+    @State private var message: String?
+
     init() {
         let pikpak = PikPakModel()
         _pikpak = State(initialValue: pikpak)
@@ -49,12 +51,50 @@ struct RootView: View {
             }
             if scenePhase == .background { downloads.appLeft() }
         }
+        .overlay { if Privacy.shared.isOn && scenePhase != .active { PrivacyCover() } }
+        .onOpenURL { open($0) }
+        #if DEBUG
+        .sheet(isPresented: .constant(CommandLine.arguments.contains("--screen"))) {
+            NavigationStack {
+                switch CommandLine.arguments.last {
+                case "storage": StorageScreen()
+                case "speed": SpeedScreen()
+                default: TorrentScreen(server: SelfTestData.ftp)
+                }
+            }
+            .environment(pikpak).environment(nas).environment(downloads).environment(catalog).environment(playback)
+        }
+        #endif
+        .alert("readerPM", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
+            Button("Đóng", role: .cancel) {}
+        } message: { Text(message ?? "") }
+        .onChange(of: TSConverter.shared.message) {
+            guard let text = TSConverter.shared.message else { return }
+            message = text
+            TSConverter.shared.message = nil
+        }
         // Đang mở phim hoặc tấm "Thêm link" thì tấm xác minh phải hiện từ đó, không hiện được từ màn nằm dưới.
         .captchaSheet(pikpak, active: playback.current == nil && !pikpak.captchaInSheet)
         .fullScreenCover(item: Binding(get: { playback.current }, set: { _ in })) { player in
             PlayerView(model: player)
                 .captchaSheet(pikpak, active: true)
         }
+    }
+
+    /// Mở phim từ app Tệp hoặc nút Chia sẻ: phát thẳng file gốc, không chép.
+    private func open(_ url: URL) {
+        guard url.isFileURL else { return }
+        do {
+            let item: PlayItem
+            if let link = try LinkedFiles.shared.add(url) {
+                item = LinkedFiles.shared.item(for: link)
+            } else {
+                let root = LocalFiles.root.resolvingSymlinksInPath().path
+                let path = String(url.resolvingSymlinksInPath().path.dropFirst(root.count + 1))
+                item = PlayItem(source: .local, fileId: path, folderId: NasPath.parent(path), name: url.lastPathComponent)
+            }
+            playback.play(item)
+        } catch { message = errorText(error) }
     }
 }
 

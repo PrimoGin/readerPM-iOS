@@ -15,6 +15,18 @@ struct SelfTestView: View {
     }
 }
 
+/// Máy giả ở research/may-gia.
+enum SelfTestData {
+    static let ftp: NasServer = {
+        var s = NasServer(id: "thu-ftp", name: "NAS thử", kind: .ftp, lan: "127.0.0.1", port: 2121, user: "son", password: "mat khau&1")
+        s.qbPort = 18080
+        s.qbUser = "admin"
+        s.qbPassword = "a&b=c+d"
+        return s
+    }()
+    static let dav = NasServer(id: "thu-dav", name: "NAS thử", kind: .webdav, lan: "127.0.0.1", port: 8081, user: "son", password: "mat khau&1")
+}
+
 @MainActor
 private final class SelfTest {
     private let show: (String) -> Void
@@ -113,6 +125,87 @@ private final class SelfTest {
         await test("HLS ra MP4", seconds: 120) { try await self.hls(disguised: false) }
         await test("HLS giấu trong ảnh ra MP4", seconds: 120) { try await self.hls(disguised: true) }
         await test("xem ngay HLS giấu trong ảnh", seconds: 90) { try await self.watch() }
+        await test("mã phim trong tên file") {
+            let cases: [(String, String?)] = [
+                ("trang.com@ABC-123.mp4", "ABC-123"), ("abc00123 1080p x265.mkv", "ABC-123"), ("1abc00045.mp4", "ABC-045"), ("FC2 PPV 1234567.mp4", "FC2-PPV-1234567"),
+                ("Tập 12 1080p WEB-DL.mkv", nil), ("Phim hay 2024 HEVC.mp4", nil), ("[Nhom] ABCD-1234-C.mp4", "ABCD-1234"),
+            ]
+            for (name, code) in cases where MovieCode.find(name) != code { throw Wrong(text: "\(name) ra \(MovieCode.find(name) ?? "không có")") }
+            return "\(cases.count) tên"
+        }
+        await test("đọc trang thông tin phim") {
+            let html = #"<h3>ABC-123 Tên gốc &amp; phụ</h3><a class="bigImage" href="/pics/b.jpg"><img></a><p><span class="header">Release Date:</span> 2024-05-06</p><p><span class="header">Length:</span> 120min</p><p><span class="header">Studio:</span> <a href="x">Hãng A</a></p><span class="genre"><label><input type="checkbox"><a href="g">Drama</a></label></span><div class="star-name"><a href="s">Tên B</a></div>"#
+            guard let m = MovieSources.read(html, code: "ABC-123", root: "https://x.y"), m.original == "Tên gốc & phụ", m.cover == "https://x.y/pics/b.jpg",
+                  m.date == "2024-05-06", m.minutes == 120, m.maker == "Hãng A", m.tags == ["Drama"], m.actors == ["Tên B"] else { throw Wrong(text: "đọc sai") }
+            return "đúng các mục"
+        }
+        await test("tra thông tin phim thật", seconds: 60) {
+            guard let m = try await MovieSources.find("IPZZ-991") else { throw Wrong(text: "không nguồn nào có") }
+            return "nguồn \(m.source), có tên: \(!m.name.isEmpty), có ảnh: \(!m.cover.isEmpty), đã dịch: \(!m.vietnamese.isEmpty)"
+        }
+        await test("quy tắc chặn riêng", seconds: 30) {
+            let blocker = AdBlocker()
+            await blocker.setOwn("||quangcao.example^\ntrang.vn##div.ads-box.big\ntrang.vn###khung\n! ghi chú")
+            guard blocker.ownError == nil, blocker.rules.count == 1, blocker.ownCount == 3, blocker.ownCount(on: "trang.vn") == 2 else {
+                throw Wrong(text: "\(blocker.ownError ?? "") \(blocker.rules.count) \(blocker.ownCount)")
+            }
+            await blocker.setOwn("")
+            return "3 quy tắc"
+        }
+        await test("phát thẳng file gốc") {
+            let spot = URL.temporaryDirectory.appending(path: "phim ngoài.mp4")
+            try Data(count: 1000).write(to: spot)
+            let before = try await LocalFiles.list("").count
+            guard let link = try LinkedFiles.shared.add(spot) else { throw Wrong(text: "không nhớ được") }
+            let model = Catalog(pikpak: PikPakModel(), nas: NasModel())
+            let play = try await model.links(for: LinkedFiles.shared.item(for: link))
+            guard play.first?.url.resolvingSymlinksInPath() == spot.resolvingSymlinksInPath(), try await LocalFiles.list("").count == before else { throw Wrong(text: "mở nhầm chỗ hoặc có chép") }
+            let inside = LocalFiles.url("trong.mp4")
+            try Data(count: 10).write(to: inside)
+            defer { try? FileManager.default.removeItem(at: inside) }
+            guard try LinkedFiles.shared.add(inside) == nil else { throw Wrong(text: "file trong app cũng bị nhớ") }
+            return "đúng file gốc, không chép"
+        }
+        await test("đổi .ts cũ sang MP4", seconds: 60) {
+            var film = Data()
+            for i in 0..<3 { film += try await self.get(Self.samples + "fileSequence\(i).ts").0 }
+            try film.write(to: LocalFiles.url("cũ.ts"))
+            TSConverter.shared.convert("cũ.ts", keepsOld: false) {}
+            while TSConverter.shared.working != nil { try await Task.sleep(for: .milliseconds(200)) }
+            let names = try await LocalFiles.list("").map(\.name)
+            guard names.contains("cũ.mp4"), !names.contains("cũ.ts") else { throw Wrong(text: names.joined(separator: ", ")) }
+            return TSConverter.shared.message ?? ""
+        }
+        for server in [SelfTestData.ftp, SelfTestData.dav] {
+            await test("NAS \(server.kind.rawValue): xem thư mục, tải, tìm", seconds: 60) { try await self.nas(server) }
+        }
+        await test("qBittorrent", seconds: 30) {
+            let model = NasModel()
+            let client = try model.qbittorrent(SelfTestData.ftp)
+            guard try await client.version() == "v4.6.7" else { throw Wrong(text: "sai phiên bản") }
+            try await client.add("magnet:?xt=urn:btih:abc&dn=thử")
+            try await client.stop("a1")
+            let list = try await client.list()
+            guard list.count == 3, list.first(where: { $0.id == "a1" })?.isStopped == true, list.first?.name.contains("dn=thử") == true else { throw Wrong(text: "\(list.map(\.status))") }
+            try await client.start("a1")
+            try await client.remove("c3", files: false)
+            var wrong = SelfTestData.ftp
+            wrong.qbPassword = "sai"
+            do { _ = try await model.testQBittorrent(wrong) } catch let error as NasError where error.text.contains("Sai tên") {
+                return try await client.list().map(\.status).joined(separator: " | ")
+            }
+            throw Wrong(text: "mật khẩu sai mà vẫn vào")
+        }
+        await test("đo tốc độ") {
+            let meter = ByteMeter()
+            guard let url = URL(string: "https://speed.cloudflare.com/__down?bytes=100000000") else { return "" }
+            let pull = Task { try await meter.download(URLRequest(url: url), lines: 4) }
+            try await Task.sleep(for: .seconds(3))
+            pull.cancel()
+            guard meter.total > 1_000_000 else { throw Wrong(text: "\(meter.total) byte") }
+            return "\(meter.total / 1_000_000 * 8 / 3) Mb/s"
+        }
+        write("cửa sổ nhỏ trên máy này: \(FloatingWindow.isSupported)")
         await test("yt-dlp bật được", seconds: 90) { try await YtDlp.shared.version() }
         await test("yt-dlp đọc archive.org", seconds: 120) {
             let films = try await YtDlp.shared.extract("https://archive.org/details/BigBuckBunny_124", referer: "", cookies: "")
@@ -128,6 +221,28 @@ private final class SelfTest {
         await test("yt-dlp cập nhật", seconds: 90) { try await YtDlp.shared.update() ?? "đang mới nhất" }
         old.save()
         write("XONG")
+    }
+
+    private func nas(_ server: NasServer) async throws -> String {
+        let connection = NasConnection(server)
+        guard let folder = try await connection.list("").first(where: { $0.name == "Phim bộ" }), folder.isFolder else { throw Wrong(text: "không thấy thư mục") }
+        let files = try await connection.list(folder.path)
+        guard let film = files.first(where: { $0.name == "Tập 2.mp4" }), film.size == 22_400_000 else { throw Wrong(text: files.map(\.name).joined(separator: ", ")) }
+        let got = try await NasDownload.run(try await connection.source(film.path), folder: try self.folder("nas"), meter: DownloadMeter())
+        let sum = SHA256.hash(data: try Data(contentsOf: got)).map { String(format: "%02x", $0) }.joined()
+        let whole = SHA256.hash(data: (0..<700_000).reduce(into: Data()) { out, _ in out.append(contentsOf: SHA256.hash(data: Data("x".utf8))) }).map { String(format: "%02x", $0) }.joined()
+        guard sum == whole else { throw Wrong(text: "nội dung tải về khác") }
+        // Đứt giữa chừng rồi tải tiếp (FTP).
+        if server.kind == .ftp {
+            let part = try self.folder("nas2")
+            try Data(contentsOf: got).prefix(9_000_001).write(to: part.appending(path: "file.part"))
+            try "22400000".write(to: part.appending(path: "ftp-size"), atomically: true, encoding: .utf8)
+            let again = try await NasDownload.run(try await connection.source(film.path), folder: part, meter: DownloadMeter())
+            guard try Data(contentsOf: again) == Data(contentsOf: got) else { throw Wrong(text: "tải tiếp bị sai") }
+        }
+        let model = NasModel()
+        let found = try await model.find("/srv/disk/data/Phim bộ/Tập 2.mp4", in: connection)
+        return "\(film.size) byte khớp, tìm ra “\(found.path)”"
     }
 
     private func browser() async throws -> String {

@@ -74,6 +74,11 @@ final class PlayerModel: NSObject, Identifiable {
     private(set) var subtitleTrack: Int32 = -1
     private(set) var speed: Float = 1
     private(set) var fit = PictureFit.fit
+    /// Giờ sẽ tự tắt.
+    private(set) var sleepAt: Date?
+    /// Phim đang chạy trong cửa sổ nhỏ.
+    private(set) var isFloating = false
+    private(set) var isPreparingFloat = false
     private var folder: [LibraryEntry]?
     let subtitles: SubtitleModel
 
@@ -91,6 +96,8 @@ final class PlayerModel: NSObject, Identifiable {
     @ObservationIgnored private var hintTask: Task<Void, Never>?
     @ObservationIgnored private var levelTask: Task<Void, Never>?
     @ObservationIgnored private var started = false
+    /// Đóng cửa sổ nhỏ bằng dấu X: về trình phát nhưng đứng yên.
+    @ObservationIgnored private var pausesOnStart = false
     @ObservationIgnored private var linkOpened = Date()
     @ObservationIgnored private var ticks = 0
     @ObservationIgnored private var lastTime: Int64 = -1
@@ -104,6 +111,8 @@ final class PlayerModel: NSObject, Identifiable {
     @ObservationIgnored private var shapeDecided = false
     @ObservationIgnored private var firstBrightness: CGFloat?
     @ObservationIgnored private var closed = false
+    @ObservationIgnored private var floating: FloatingWindow?
+    @ObservationIgnored private var warnedSleep = false
 
     init(item: PlayItem, folder: [LibraryEntry]?, history: WatchHistory, catalog: Catalog,
          subtitles: SubtitleModel) {
@@ -147,6 +156,8 @@ final class PlayerModel: NSObject, Identifiable {
         guard !closed else { return }
         closed = true
         save()
+        floating?.onEnd = nil
+        floating?.stop()
         opening?.cancel()
         ticker?.cancel()
         subtitles.close()
@@ -245,11 +256,78 @@ final class PlayerModel: NSObject, Identifiable {
         history.record(item, position: position, duration: duration)
     }
 
-    // MARK: - Theo dõi
+    // MARK: - Hẹn giờ tắt
+
+    /// `nil` là bỏ hẹn.
+    func sleep(after minutes: Int?) {
+        sleepAt = minutes.map { Date().addingTimeInterval(Double($0) * 60) }
+        warnedSleep = false
+        flash(minutes.map { "Tự tắt sau \($0) phút" } ?? "Đã bỏ hẹn giờ")
+    }
+
+    private func checkSleep(_ now: Date) -> Bool {
+        guard let sleepAt else { return false }
+        if now >= sleepAt {
+            close()
+            return true
+        }
+        if !warnedSleep && sleepAt.timeIntervalSince(now) < 60 {
+            warnedSleep = true
+            flash("Còn 1 phút nữa là tự tắt")
+        }
+        return false
+    }
+
+    // MARK: - Cửa sổ nhỏ
+
+    func float() {
+        guard !isFloating, !isPreparingFloat, started else { return }
+        isPreparingFloat = true
+        let window = FloatingWindow()
+        floating = window
+        window.onEnd = { [weak self] place, returns in self?.floatEnded(at: place, returns: returns) }
+        Task {
+            do {
+                let from = position
+                // Link đang phát đứng trước, các link khác (bản PikPak đã đổi sang MP4) để dự phòng.
+                let order = [links[linkIndex]] + links.enumerated().filter { $0.offset != linkIndex }.map(\.element)
+                try await window.start(order, at: from, rate: speed, over: surface)
+                guard !closed else { return window.stop() }
+                isFloating = true
+                save()
+                dropPlayer()
+            } catch {
+                floating = nil
+                flash(errorText(error) ?? "Chưa mở được cửa sổ nhỏ.", seconds: 4)
+            }
+            isPreparingFloat = false
+        }
+    }
+
+    func leaveFloat() { floating?.comeBack() }
+
+    private func floatEnded(at place: Int64, returns: Bool) {
+        floating = nil
+        let was = isFloating
+        isFloating = false
+        guard !closed, was else { return }
+        position = place > 0 ? place : position
+        isPlaying = true
+        isLoading = true
+        shapeDecided = false
+        startPlayer()
+        if !returns { pausesOnStart = true }
+    }
 
     private func tick() {
-        guard let p = player else { return }
         let now = Date()
+        if checkSleep(now) { return }
+        if isFloating, let floating {
+            position = max(floating.position, 0)
+            if now.timeIntervalSince(lastSave) > 10 { save() }
+            return
+        }
+        guard let p = player else { return }
         let length = Int64(p.media?.length.intValue ?? 0)
         if length > 0 && length != duration { duration = length }
 
@@ -261,6 +339,10 @@ final class PlayerModel: NSObject, Identifiable {
                 started = true
                 p.rate = speed
                 applyFit()
+                if pausesOnStart {
+                    pausesOnStart = false
+                    pause()
+                }
             }
             if let target = seekTarget, abs(time - target) < 3000 || now > seekDeadline { seekTarget = nil }
             if seekTarget == nil { position = time }
@@ -531,11 +613,11 @@ final class PlayerModel: NSObject, Identifiable {
         }
     }
 
-    func flash(_ text: String) {
+    func flash(_ text: String, seconds: Double = 1.2) {
         hint = text
         hintTask?.cancel()
         hintTask = Task {
-            try? await Task.sleep(for: .seconds(1.2))
+            try? await Task.sleep(for: .seconds(seconds))
             if !Task.isCancelled { hint = nil }
         }
     }

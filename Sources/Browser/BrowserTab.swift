@@ -92,6 +92,7 @@ final class BrowserTab: NSObject, Identifiable {
         config.userContentController.addUserScript(
             WKUserScript(source: CaptureScript.source, injectionTime: .atDocumentStart, forMainFrameOnly: false))
         config.userContentController.add(ScriptRelay(self), name: "media")
+        config.userContentController.add(ScriptRelay(self), name: "picker")
 
         let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 700), configuration: config)
         web.navigationDelegate = self
@@ -218,6 +219,41 @@ final class BrowserTab: NSObject, Identifiable {
         let controller = web.configuration.userContentController
         controller.removeAllContentRuleLists()
         wanted.forEach { controller.add($0) }
+    }
+
+    /// Thanh chọn phần tử đang hiện trên trang: nút nổi của app phải nhường chỗ.
+    private(set) var isPicking = false
+
+    func startPicking() {
+        guard let web, !showsStart else { return }
+        isPicking = true
+        web.evaluateJavaScript(PickerScript.source) { [weak self] _, error in
+            // Script không trả giá trị nên WebKit có thể báo lỗi kiểu; chỉ tắt khi thật sự không hiện được thanh chọn.
+            guard error != nil else { return }
+            web.evaluateJavaScript("!!window.__rpmPick") { on, _ in if on as? Bool != true { self?.isPicking = false } }
+        }
+    }
+
+    fileprivate func picked(_ body: Any) {
+        guard let info = body as? JSONMap else { return }
+        if info.flag("done") { isPicking = false }
+        let selector = info.text("hide")
+        let place = WebAddress.host(info.text("page")).lowercased()
+        // Trang tự gửi tin giả thì cùng lắm ẩn phần tử trên chính trang đó.
+        guard !selector.isEmpty, selector.count < 500, !selector.contains("\n"), !place.isEmpty, place == WebAddress.host(url).lowercased(),
+              let browser else { return }
+        Task {
+            await browser.blocker.addOwn(place + "##" + selector)
+            browser.refreshRules()
+            browser.notice = BrowserModel.Notice(text: browser.blocker.ownError ?? "Đã ẩn, lần sau trang này tự ẩn. Bấm để hoàn tác.") {
+                Task {
+                    let rest = browser.blocker.ownText.split(whereSeparator: \.isNewline).filter { $0 != place + "##" + selector }
+                    await browser.blocker.setOwn(rest.joined(separator: "\n"))
+                    browser.refreshRules()
+                    self.reload()
+                }
+            }
+        }
     }
 
     // MARK: - Bắt video
@@ -354,6 +390,7 @@ final class BrowserTab: NSObject, Identifiable {
     }
 
     private func forgetPage() {
+        isPicking = false
         readingNote = nil
         videos = []
         seen = []
@@ -370,7 +407,7 @@ private final class ScriptRelay: NSObject, WKScriptMessageHandler {
     init(_ tab: BrowserTab) { self.tab = tab }
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        tab?.received(message.body)
+        if message.name == "picker" { tab?.picked(message.body) } else { tab?.received(message.body) }
     }
 }
 

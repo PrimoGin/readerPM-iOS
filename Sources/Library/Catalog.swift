@@ -6,6 +6,8 @@ enum Folder: Hashable {
     case pikPak(id: String)
     case nas(server: String, path: String)
     case local(path: String)
+    /// Thư mục ngoài app, `id` là mã trong `LinkedFiles`.
+    case linked(id: String, path: String)
 }
 
 /// Thư mục kèm tên, dùng để chuyển màn.
@@ -40,6 +42,30 @@ struct LibraryEntry: Identifiable, Hashable {
         size = f.size
         modified = f.modified
         playItem = PlayItem(source: .pikPak, fileId: f.id, folderId: f.parentId, name: f.name)
+    }
+
+    /// Mục trong một thư mục ngoài app.
+    init(_ f: NasFile, link: String) {
+        var base = LibraryEntry(f, server: nil)
+        base = LibraryEntry(
+            id: link + "/" + f.path, name: base.name, detail: base.detail,
+            folder: f.isFolder ? .linked(id: link, path: f.path) : nil, isVideo: base.isVideo, isSubtitle: base.isSubtitle,
+            size: base.size, modified: base.modified,
+            playItem: PlayItem(source: .linked, server: link, fileId: f.path, folderId: NasPath.parent(f.path), name: f.name))
+        self = base
+    }
+
+    private init(id: String, name: String, detail: String, folder: Folder?, isVideo: Bool, isSubtitle: Bool,
+                 size: Int64, modified: String, playItem: PlayItem) {
+        self.id = id
+        self.name = name
+        self.detail = detail
+        self.folder = folder
+        self.isVideo = isVideo
+        self.isSubtitle = isSubtitle
+        self.size = size
+        self.modified = modified
+        self.playItem = playItem
     }
 
     /// `server` là `nil` với phim trên máy.
@@ -91,6 +117,8 @@ final class Catalog {
             entries = try await nas.list(server: server, path: path).map { LibraryEntry($0, server: server) }
         case let .local(path):
             entries = try await LocalFiles.list(path).map { LibraryEntry($0, server: nil) }
+        case let .linked(id, path):
+            entries = try await LocalFiles.list(path, in: LinkedFiles.shared.place(id)).map { LibraryEntry($0, link: id) }
         }
         return entries.sorted { a, b in
             if a.isFolder != b.isFolder { return a.isFolder }
@@ -106,6 +134,10 @@ final class Catalog {
         case .nas: folder = .nas(server: item.server ?? "", path: item.folderId)
         case .local: folder = .local(path: item.folderId)
         case .web: return []
+        case .linked:
+            // Mở một file lẻ thì iOS không cho xem các file nằm cạnh nó.
+            guard !item.fileId.isEmpty else { return [] }
+            folder = .linked(id: item.server ?? "", path: item.folderId)
         }
         return try await list(folder)
     }
@@ -119,6 +151,10 @@ final class Catalog {
             throw NasError("Phim trên web không có phụ đề cùng thư mục.")
         case .local:
             return try Data(contentsOf: LocalFiles.url(item.fileId))
+        case .linked:
+            let url = try LinkedFiles.shared.file(item.server ?? "", item.fileId)
+            try await LinkedFiles.fetchIfNeeded(url)
+            return try Data(contentsOf: url)
         case .nas:
             return try await nas.read(server: item.server ?? "", path: item.fileId, limit: limit)
         case .pikPak:
@@ -153,6 +189,10 @@ final class Catalog {
             let sound = LocalFiles.soundFile(for: url)
             let hasSound = FileManager.default.fileExists(atPath: sound.path)
             return [PlayLink(url: url, options: hasSound ? [":input-slave=" + sound.absoluteString] : [])]
+        case .linked:
+            let url = try LinkedFiles.shared.file(item.server ?? "", item.fileId)
+            try await LinkedFiles.fetchIfNeeded(url)
+            return [PlayLink(url: url)]
         case .nas:
             return [try await nas.link(server: item.server ?? "", path: item.fileId)]
         case .pikPak:

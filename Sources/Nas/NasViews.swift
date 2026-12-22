@@ -63,7 +63,7 @@ struct NasList: View {
     }
 }
 
-/// Thêm hoặc sửa một NAS, cùng các ô với readerPM (không có qBittorrent).
+/// Thêm hoặc sửa một NAS, cùng các ô với readerPM kể cả qBittorrent.
 struct NasForm: View {
     let isNew: Bool
 
@@ -71,6 +71,8 @@ struct NasForm: View {
     @Environment(\.dismiss) private var dismiss
     @State private var draft: NasServer
     @State private var portText: String
+    @State private var qbPort: String
+    @State private var qbNote: String?
     @State private var busy: String?
     @State private var error: String?
     @State private var found: [String]?
@@ -81,6 +83,7 @@ struct NasForm: View {
         self.isNew = isNew
         _draft = State(initialValue: server)
         _portText = State(initialValue: server.port > 0 ? "\(server.port)" : "")
+        _qbPort = State(initialValue: server.qbPort.map { "\($0)" } ?? "")
     }
 
     var body: some View {
@@ -113,6 +116,8 @@ struct NasForm: View {
                     if draft.kind == .webdav {
                         Toggle("Dùng HTTPS", isOn: $draft.https).tint(Palette.accentButton)
                     }
+
+                    torrentFields
 
                     if let error {
                         Text(error).font(.subheadline).foregroundStyle(Palette.tabActive)
@@ -161,6 +166,40 @@ struct NasForm: View {
             Button("Huỷ", role: .cancel) {}
         } message: {
             Text("Chỉ xoá thông tin trong app, phim trên NAS giữ nguyên.")
+        }
+    }
+
+    @ViewBuilder private var torrentFields: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("qBittorrent trên NAS").font(.headline)
+            Text("Không bắt buộc. Điền vào thì gửi được magnet về NAS tải và xem tiến độ ngay trong app.")
+                .font(.footnote)
+                .foregroundStyle(Palette.textMuted)
+            field("Cổng trang web qBittorrent (thường là 8080)", $qbPort, "", keyboard: .numberPad)
+            if !qbPort.isEmpty {
+                field("Tên đăng nhập qBittorrent", Binding(get: { draft.qbUser ?? "" }, set: { draft.qbUser = $0 }), "admin")
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Mật khẩu qBittorrent").font(.footnote.weight(.semibold))
+                    SecureField("", text: Binding(get: { draft.qbPassword ?? "" }, set: { draft.qbPassword = $0 })).modifier(FieldBox())
+                }
+                Button("Thử qBittorrent") { testTorrent() }
+                    .foregroundStyle(Palette.tabActive)
+                    .frame(minHeight: 44)
+                    .disabled(busy != nil)
+                if let qbNote { Text(qbNote).font(.subheadline) }
+            }
+        }
+        .padding(.top, 10)
+    }
+
+    private func testTorrent() {
+        error = nil
+        qbNote = nil
+        guard let server = checked() else { return }
+        busy = "Đang thử qBittorrent…"
+        work = Task {
+            do { qbNote = "Vào được qBittorrent " + (try await nas.testQBittorrent(server)) } catch { qbNote = errorText(error) }
+            busy = nil
         }
     }
 
@@ -222,6 +261,8 @@ struct NasForm: View {
         s.path = NasPath.trim(s.path.trimmingCharacters(in: .whitespacesAndNewlines))
         s.user = s.user.trimmingCharacters(in: .whitespacesAndNewlines)
         s.port = Int(portText) ?? 0
+        s.qbPort = Int(qbPort)
+        s.qbUser = s.qbUser?.trimmingCharacters(in: .whitespacesAndNewlines)
         if s.lan.isEmpty && s.tailscale.isEmpty {
             error = "Anh nhập địa chỉ trong nhà hoặc địa chỉ Tailscale nhé."
             return nil

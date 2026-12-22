@@ -10,6 +10,7 @@ final class NasModel {
     private(set) var routes: [String: String] = [:]
 
     @ObservationIgnored private var connections: [String: NasConnection] = [:]
+    @ObservationIgnored private var torrents: [String: QBittorrent] = [:]
 
     init() { servers = NasServer.loadAll() }
 
@@ -22,6 +23,43 @@ final class NasModel {
 
     func link(server id: String, path: String) async throws -> PlayLink {
         try await connection(id).link(path)
+    }
+
+    /// NAS đầu tiên có khai báo qBittorrent.
+    var torrentServer: NasServer? { servers.first(where: \.hasQBittorrent) }
+
+    func qbittorrent(_ server: NasServer) throws -> QBittorrent {
+        if let known = torrents[server.id] { return known }
+        let made = Self.client(server, (try? connection(server.id)) ?? NasConnection(server))
+        torrents[server.id] = made
+        return made
+    }
+
+    private static func client(_ server: NasServer, _ connection: NasConnection) -> QBittorrent {
+        QBittorrent(user: server.qbUser ?? "", password: server.qbPassword ?? "", port: server.qbPort ?? 0) { try await connection.address() }
+    }
+
+    /// Thử qBittorrent với thông tin vừa nhập, chưa lưu.
+    func testQBittorrent(_ server: NasServer) async throws -> String {
+        let connection = NasConnection(server)
+        let version = try await Self.client(server, connection).version()
+        await connection.reset()
+        return version
+    }
+
+    func space(server id: String) async throws -> (total: Int64, free: Int64)? { try await connection(id).space() }
+
+    /// File của qBittorrent ghi theo đường dẫn trên NAS; tìm nó trong thư mục chia sẻ bằng cách thử từng đoạn cuối.
+    func find(_ path: String, on id: String) async throws -> NasFile { try await find(path, in: connection(id)) }
+
+    func find(_ path: String, in connection: NasConnection) async throws -> NasFile {
+        let parts = NasPath.trim(path).split(separator: "/").map(String.init)
+        for start in parts.indices {
+            let tail = parts[start...].joined(separator: "/")
+            guard let list = try? await connection.list(NasPath.parent(tail)) else { continue }
+            if let file = list.first(where: { $0.name == parts.last }) { return file }
+        }
+        throw NasError("Không thấy file này trong thư mục chia sẻ. Thư mục tải của qBittorrent cần nằm trong thư mục chia sẻ của NAS.")
     }
 
     func source(server id: String, path: String) async throws -> NasSource {
@@ -60,6 +98,7 @@ final class NasModel {
 
     private func forget(_ id: String) {
         routes[id] = nil
+        torrents[id] = nil
         if let old = connections.removeValue(forKey: id) { Task { await old.reset() } }
     }
 

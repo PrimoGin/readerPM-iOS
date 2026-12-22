@@ -67,6 +67,10 @@ final class PikPakModel {
         try await run { try await $0.addOffline(link) }
     }
 
+    func quota() async throws -> (total: Int64, used: Int64) {
+        try await run { try await $0.quota() }
+    }
+
     func offlineTasks() async throws -> [PikPakTask] {
         try await run { try await $0.offlineTasks() }
     }

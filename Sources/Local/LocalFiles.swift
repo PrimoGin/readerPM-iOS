@@ -11,10 +11,10 @@ enum LocalFiles {
     }
 
     /// `path` tính từ thư mục readerPM. Chạy ngoài luồng chính.
-    static func list(_ path: String) async throws -> [NasFile] {
+    static func list(_ path: String, in base: URL? = nil) async throws -> [NasFile] {
         let keys: Set<URLResourceKey> = [.isDirectoryKey, .fileSizeKey, .contentModificationDateKey]
         let found = try FileManager.default.contentsOfDirectory(
-            at: url(path), includingPropertiesForKeys: Array(keys), options: [.skipsHiddenFiles])
+            at: base.map { path.isEmpty ? $0 : $0.appending(path: path) } ?? url(path), includingPropertiesForKeys: Array(keys), options: [.skipsHiddenFiles])
         return found.map { item in
             let info = try? item.resourceValues(forKeys: keys)
             let isFolder = info?.isDirectory ?? false

@@ -3,10 +3,10 @@ import Observation
 
 /// Một phim để phát, không phụ thuộc nguồn. Với NAS và phim trên máy, `fileId` và `folderId` là đường dẫn.
 struct PlayItem: Codable, Hashable, Identifiable, Sendable {
-    enum Source: String, Codable, Sendable { case pikPak, nas, local, web }
+    enum Source: String, Codable, Sendable { case pikPak, nas, local, web, linked }
 
     var source = Source.pikPak
-    /// Máy NAS chứa phim.
+    /// Máy NAS chứa phim, hoặc mã của mục trong `LinkedFiles`.
     var server: String?
     let fileId: String
     let folderId: String

@@ -46,5 +46,11 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
+        UIBackgroundModes: [audio] # để phim chạy tiếp trong cửa sổ nhỏ
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Video
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.movie, public.video, public.mpeg-4, public.mpeg-2-transport-stream, org.matroska.mkv, public.avi]
         NSLocalNetworkUsageDescription: readerPM cần vào mạng nhà để mở phim trên NAS.
         NSAppTransportSecurity: { NSAllowsArbitraryLoads: true }

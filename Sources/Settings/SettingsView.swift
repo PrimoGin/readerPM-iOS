@@ -35,6 +35,31 @@ struct SettingsView: View {
                         line
                         YtDlpRow()
                     }
+                    section("Riêng tư") {
+                        Toggle(isOn: Binding(get: { Privacy.shared.isOn }, set: { Privacy.shared.isOn = $0 })) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Chế độ kín đáo")
+                                Text("Làm mờ tên phim và ảnh bìa, che màn hình khi chuyển app").font(.footnote).foregroundStyle(Palette.textMuted)
+                            }
+                        }
+                        .tint(Palette.accentButton)
+                        .padding(.vertical, 12)
+                    }
+                    section("Thông tin phim") {
+                        Toggle(isOn: Binding(get: { MovieLibrary.shared.showsInLists }, set: { MovieLibrary.shared.showsInLists = $0 })) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Hiện ảnh bìa trong danh sách")
+                                Text("Tra theo mã trong tên file ở r18.dev và JavBus, dịch bằng Google").font(.footnote).foregroundStyle(Palette.textMuted)
+                            }
+                        }
+                        .tint(Palette.accentButton)
+                        .padding(.vertical, 12)
+                    }
+                    section("Công cụ") {
+                        link("Dung lượng") { StorageScreen() }
+                        line
+                        link("Đo tốc độ") { SpeedScreen() }
+                    }
                     Text("readerPM bản \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?")")
                         .font(.footnote)
                         .foregroundStyle(Palette.textMuted)
@@ -123,6 +148,19 @@ struct SettingsView: View {
         Button { editingKey = engine } label: {
             row("Khoá " + engine.rawValue, note: translators.hints[engine] ?? "Chưa nhập")
                 .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func link<Screen: View>(_ name: String, @ViewBuilder to screen: @escaping () -> Screen) -> some View {
+        NavigationLink(destination: screen) {
+            HStack {
+                Text(name)
+                Spacer()
+                Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Palette.textMuted)
+            }
+            .frame(minHeight: 56)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }

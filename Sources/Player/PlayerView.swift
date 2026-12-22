@@ -4,7 +4,7 @@ import SwiftUI
 struct PlayerView: View {
     let model: PlayerModel
 
-    private enum Panel { case speed, fit, audio, subtitle }
+    private enum Panel { case speed, fit, audio, subtitle, sleep }
 
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.verticalSizeClass) private var height
@@ -24,6 +24,8 @@ struct PlayerView: View {
 
             if let error = model.error {
                 failure(error)
+            } else if model.isFloating {
+                floatingNote
             } else {
                 SubtitleOverlay(subtitles: model.subtitles, lifted: showsControls && !locked)
                 if model.isLoading {
@@ -40,6 +42,7 @@ struct PlayerView: View {
         .animation(.easeOut(duration: 0.2), value: showsControls)
         .animation(.easeOut(duration: 0.2), value: showsUnlock)
         .animation(.easeOut(duration: 0.2), value: panel)
+        .overlay { if Privacy.shared.isOn && scenePhase != .active { PrivacyCover() } }
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
         .sheet(isPresented: $searchesSubtitles) {
@@ -50,7 +53,8 @@ struct PlayerView: View {
         .onAppear(perform: hideLater)
         .onChange(of: model.isPlaying) { showControls() }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .background { model.pause() }
+            // Đang có cửa sổ nhỏ thì ra ngoài vẫn xem tiếp.
+            if phase == .background && !model.isFloating { model.pause() }
         }
     }
 
@@ -128,7 +132,7 @@ struct PlayerView: View {
     private var topBar: some View {
         HStack(spacing: 2) {
             icon("chevron.left", "Đóng", size: 20) { model.close() }
-            Text(model.item.name)
+            Text(Privacy.shared.isOn ? "" : model.item.name)
                 .font(.callout.weight(.semibold))
                 .lineLimit(1)
                 .truncationMode(.middle)
@@ -147,6 +151,17 @@ struct PlayerView: View {
             icon("rotate.right", "Xoay màn hình", size: 19) { model.rotate(); hideLater() }
             icon("captions.bubble", "Phụ đề", size: 19) { panel = .subtitle }
             icon("speaker.wave.2", "Âm thanh", size: 19) { panel = .audio }
+            Menu {
+                Button("Cửa sổ nhỏ", systemImage: "pip.enter") { model.float() }
+                    .disabled(!FloatingWindow.isSupported)
+                Button(model.sleepAt == nil ? "Hẹn giờ tắt" : "Hẹn giờ tắt (đang hẹn)", systemImage: "moon.zzz") { panel = .sleep }
+            } label: {
+                Image(systemName: model.sleepAt == nil ? "ellipsis" : "moon.zzz.fill")
+                    .font(.system(size: 19, weight: .medium))
+                    .frame(width: 40, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("Thêm")
         }
     }
 
@@ -279,6 +294,30 @@ struct PlayerView: View {
             .background(.black.opacity(0.65), in: Capsule())
     }
 
+    private var floatingNote: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "pip").font(.system(size: 44)).foregroundStyle(Palette.textMuted)
+            Text("Phim đang chạy trong cửa sổ nhỏ. Anh về màn hình chính được, phim vẫn chạy. Cửa sổ nhỏ không hiện phụ đề rời.")
+                .font(.subheadline)
+                .multilineTextAlignment(.center)
+            HStack(spacing: 12) {
+                Button("Đóng phim") { model.close() }
+                    .padding(.horizontal, 22)
+                    .frame(minHeight: 48)
+                    .background(Palette.surfaceRaised, in: Capsule())
+                Button("Xem lại ở đây") { model.leaveFloat() }
+                    .padding(.horizontal, 22)
+                    .frame(minHeight: 48)
+                    .background(Palette.accentButton, in: Capsule())
+            }
+            .font(.body.weight(.semibold))
+            .buttonStyle(.plain)
+        }
+        .padding(30)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.black)
+    }
+
     private func failure(_ text: String) -> some View {
         VStack(spacing: 16) {
             Text(text).multilineTextAlignment(.center)
@@ -371,6 +410,7 @@ struct PlayerView: View {
         case .fit: return "Khung hình"
         case .audio: return "Âm thanh"
         case .subtitle: return "Phụ đề"
+        case .sleep: return "Hẹn giờ tắt"
         }
     }
 
@@ -392,6 +432,15 @@ struct PlayerView: View {
             }
         case .subtitle:
             return [] // SubtitlePanel lo riêng
+        case .sleep:
+            var list = [15, 30, 45, 60, 90].map { minutes in
+                Choice(id: "\(minutes)", title: "Sau \(minutes) phút", selected: false) { model.sleep(after: minutes) }
+            }
+            if let at = model.sleepAt {
+                let left = max(1, Int((at.timeIntervalSinceNow / 60).rounded(.up)))
+                list.insert(Choice(id: "off", title: "Bỏ hẹn (còn \(left) phút)", selected: true) { model.sleep(after: nil) }, at: 0)
+            }
+            return list
         }
     }
 

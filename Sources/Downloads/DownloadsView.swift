@@ -2,6 +2,7 @@ import SwiftUI
 
 /// Tab Tải về (minh hoạ số 3).
 struct DownloadsView: View {
+    @Environment(NasModel.self) private var nas
     @Environment(DownloadManager.self) private var downloads
     @Environment(Playback.self) private var playback
     @State private var link = ""
@@ -13,6 +14,19 @@ struct DownloadsView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     input
+                    if let server = nas.torrentServer {
+                        NavigationLink { TorrentScreen(server: server) } label: {
+                            HStack(spacing: 14) {
+                                Image(systemName: "externaldrive.connected.to.line.below").foregroundStyle(Palette.accent2)
+                                Text("qBittorrent trên " + server.name)
+                                Spacer()
+                                Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Palette.textMuted)
+                            }
+                            .padding(.horizontal, 16)
+                            .frame(minHeight: 56)
+                            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 18))
+                        }
+                    }
                     if !downloads.active.isEmpty {
                         Text("Đang tải").font(.headline)
                         VStack(spacing: 10) { ForEach(downloads.active) { job in running(job) } }
@@ -104,7 +118,7 @@ struct DownloadsView: View {
     private func running(_ job: DownloadJob) -> some View {
         HStack(spacing: 4) {
             VStack(alignment: .leading, spacing: 7) {
-                Text(job.name).lineLimit(2).truncationMode(.middle)
+                Text(job.name).lineLimit(2).truncationMode(.middle).secret()
                 ProgressView(value: job.progress).tint(job.state == .failed ? Palette.textMuted : Palette.accent)
                 Text(status(job))
                     .font(.footnote.monospacedDigit())
@@ -153,7 +167,7 @@ struct DownloadsView: View {
         let exists = job.saved.map { FileManager.default.fileExists(atPath: LocalFiles.url($0).path) } ?? false
         HStack(spacing: 4) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(job.saved ?? job.name).lineLimit(2).truncationMode(.middle)
+                Text(job.saved ?? job.name).lineLimit(2).truncationMode(.middle).secret()
                 Text(exists
                     ? PikPakFile.sizeText(job.size) + " · " + job.date.formatted(.relative(presentation: .named).locale(Locale(identifier: "vi")))
                     : "Đã xoá khỏi máy")

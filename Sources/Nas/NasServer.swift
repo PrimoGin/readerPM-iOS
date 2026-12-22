@@ -22,6 +22,12 @@ struct NasServer: Codable, Hashable, Identifiable, Sendable {
     var user = ""
     var password = ""
     var https = false
+    // Để tuỳ chọn: NAS đã lưu từ bản cũ không có ba mục này.
+    var qbPort: Int?
+    var qbUser: String?
+    var qbPassword: String?
+
+    var hasQBittorrent: Bool { (qbPort ?? 0) > 0 }
 
     var defaultPort: Int {
         switch kind {
