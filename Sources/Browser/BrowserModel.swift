@@ -113,6 +113,9 @@ final class BrowserModel {
     /// Tab Trình duyệt vừa hiện ra.
     func appeared() async {
         await WebTunnel.shared.apply()
+        #if DEBUG
+        if let page = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)["open"] as? String { go(page) }
+        #endif
         if !active.showsStart { active.wake() }
         await blocker.prepare()
         refreshRules()

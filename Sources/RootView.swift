@@ -8,6 +8,8 @@ struct RootView: View {
     @State private var playback: Playback
     @State private var downloads: DownloadManager
     @Environment(\.scenePhase) private var scenePhase
+    /// Bài thử tự động mở thẳng một tab bằng `-tab 2`.
+    @State private var tab = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)["tab"].flatMap { Int("\($0)") } ?? 0
 
     init() {
         let pikpak = PikPakModel()
@@ -23,15 +25,15 @@ struct RootView: View {
     }
 
     var body: some View {
-        TabView {
+        TabView(selection: $tab) {
             LibraryView()
-                .tabChrome("Thư viện", icon: "books.vertical")
+                .tabChrome("Thư viện", icon: "books.vertical").tag(0)
             BrowserView()
-                .tabChrome("Trình duyệt", icon: "globe")
+                .tabChrome("Trình duyệt", icon: "globe").tag(1)
             DownloadsView()
-                .tabChrome("Tải về", icon: "arrow.down.to.line")
+                .tabChrome("Tải về", icon: "arrow.down.to.line").tag(2)
             SettingsView()
-                .tabChrome("Cài đặt", icon: "slider.horizontal.3")
+                .tabChrome("Cài đặt", icon: "slider.horizontal.3").tag(3)
         }
         .tint(Palette.tabActive)
         .environment(pikpak)

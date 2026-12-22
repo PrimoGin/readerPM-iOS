@@ -35,9 +35,18 @@ jobs:
           echo "=== KẾT QUẢ"; grep -v '^\.\.\.' "$log" || true; tail -1 "$log"
           cp "$log" ra/ || true
           xcrun simctl terminate "$sim" $id || true
-          xcrun simctl launch "$sim" $id; sleep 6; xcrun simctl io "$sim" screenshot ra/man-chinh.png
-          cp ~/Library/Logs/DiagnosticReports/readerPM* ra/ 2>/dev/null || true
-          tail -30 ra/err.txt || true
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: ra, path: ra, retention-days: 3 }
+          chup() { # tên, thời gian chờ, tham số mở app
+            ten=$1; cho=$2; shift 2
+            xcrun simctl launch "$sim" $id "$@" >/dev/null; sleep "$cho"
+            xcrun simctl io "$sim" screenshot "ra/$ten.png" >/dev/null 2>&1
+            sips -s format jpeg -s formatOptions 60 -Z 1100 "ra/$ten.png" --out "ra/$ten.jpg" >/dev/null
+            echo "ANH $ten $(base64 -i "ra/$ten.jpg" | tr -d '\n')"; xcrun simctl terminate "$sim" $id || true
+          }
+          xcrun simctl launch "$sim" $id >/dev/null; sleep 5; xcrun simctl terminate "$sim" $id
+          chup thu-vien 6 -tab 0
+          chup trinh-duyet 20 -tab 1 -open https://www.w3schools.com/html/html5_video.asp
+          chup tai-ve 5 -tab 2
+          chup cai-dat 5 -tab 3
+          chup mang 5 --net
+          cat ~/Library/Logs/DiagnosticReports/readerPM* 2>/dev/null | head -80 || true
+          tail -20 ra/err.txt || true

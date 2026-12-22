@@ -85,6 +85,16 @@ private final class SelfTest {
                 try await self.through(.init(cuts: true, dns: dns.id, rescues: false), "https://example.com/")
             }
         }
+        await test("DNS đã chọn thật sự được dùng") {
+            let page = "https://doubleclick.net/"
+            _ = try await self.through(.init(cuts: true, dns: "cloudflare", rescues: false), "https://www.google.com/robots.txt")
+            WebTunnel.shared.change(.init(cuts: true, dns: "adguard", rescues: false))
+            let blocked = (try? await self.get(page)) == nil
+            WebTunnel.shared.change(.init(cuts: true, dns: "cloudflare", rescues: false))
+            let opened = (try? await self.get(page)) != nil
+            guard blocked, opened else { throw Wrong(text: "AdGuard chặn: \(blocked), Cloudflare mở: \(opened)") }
+            return "AdGuard chặn trang quảng cáo, Cloudflare thì mở"
+        }
         await test("tên miền không có thật thì báo lỗi") {
             do {
                 _ = try await self.through(.init(), "https://khong-co-that.invalid/")
