@@ -28,6 +28,7 @@ struct PikPakFile: Identifiable, Hashable, Sendable {
     let id: String
     let name: String
     let kind: String
+    let parentId: String
     let mimeType: String
     let category: String
     let fileExtension: String
@@ -65,6 +66,7 @@ struct PikPakFile: Identifiable, Hashable, Sendable {
         id = f.text("id")
         name = f.text("name")
         kind = f.text("kind")
+        parentId = f.text("parent_id")
         mimeType = f.text("mime_type")
         category = f.text("file_category")
         size = f.number("size")

@@ -4,17 +4,18 @@ Bàn giao cho phiên làm app iPhone. Viết 22/12/2026 11:30. **Đọc mục 0 
 Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ ghi tên secret.
 
 ## 0. Trạng thái
-- **Giai đoạn 1 bước 2 (PikPak) đã viết xong mã, CHƯA DỰNG, chưa chạy thử** (22/12). Chưa chạy CI lần nào, chưa có .ipa nào.
+- **Giai đoạn 1 bước 2 (PikPak) và bước 3 (trình phát VLC cơ bản) đã viết xong mã, CHƯA DỰNG, chưa chạy thử** (22/12). Chưa chạy CI lần nào, chưa có .ipa nào.
 - Trên Linux mới kiểm được: cú pháp Swift (tree-sitter), hằng số và SALTS khớp `PikPakApi.java`. **Chưa kiểm được:** kiểu dữ liệu, giao diện, đăng nhập thật, trang xác minh, Keychain khi ký bằng Apple ID miễn phí.
 - Các file trong `Sources/`:
   - `readerPMApp`, `RootView` (4 tab, tấm xác minh), `Theme` (màu), `Keychain`.
   - `PikPak/`: `PikPakAPI` (actor, gọi mạng), `PikPakSession` (phiên trong Keychain), `PikPakFile` (đọc JSON), `PikPakModel` (trạng thái cho giao diện), `CaptchaSheet`, `PikPakLoginForm`.
   - `Library/`: `LibraryView` (chọn nguồn), `FolderContent` (danh sách, thư mục con, sắp xếp). `Settings/SettingsView`.
+  - `Player/`: `PlayerModel` (điều khiển VLC), `PlayerView` (nút, bảng chọn), `PlayerGestures` (cử chỉ), `ScreenOrientation` (xoay), `WatchHistory` (chỗ xem dở, `PlayItem`), `Playback` (mở/đóng, nơi nối nguồn; NAS sẽ nối vào `PlaySource`).
   - `Assets.xcassets`: LaunchBg #15122B, AppIcon 1024×1024 nền kem #FFF3DC (con rồng giấy Sơn gửi).
 - Khung `project.yml`, `.github/workflows/build.yml` chưa dựng thử.
 - Sơn đã duyệt minh hoạ ("Minh họa đẹp, ok"), đã tạo repo này, máy là **iPhone 15 Pro** (chưa biết phiên bản iOS; máy ra đời với iOS 17 nên đặt tối thiểu iOS 17).
 - Phiên cũ giữ lại cho app Android; **app iOS làm ở phiên mới**.
-- **Việc kế tiếp:** bước 3, trình phát VLC cơ bản: bấm file video thì `PikPakModel.file(id:)` lấy link rồi phát; thẻ "Tiếp tục xem" (đã gỡ bản mẫu, chỉ hiện khi có phim xem dở). Xong thì xin Sơn cho dựng lần đầu.
+- **Việc kế tiếp:** Sơn nói "build" thì dựng lần đầu (commit không có `[skip ci]`), sửa lỗi biên dịch nếu có, rồi Sơn cài thử theo danh sách ở mục 8. Sau đó tới NAS.
 - Minh hoạ 6, 7, 8 (Đăng nhập, Xác minh, Cài đặt) Sơn đã duyệt 22/12 11:47.
 - Quyết định 22/12 (Sơn): bắt đầu bằng khung + màn Main; NAS làm SMB, FTP, WebDAV cùng lúc; icon do Sơn gửi, nền kem.
 - Sơn chốt thứ tự mới (22/12 11:42): PikPak → VLC cơ bản → **dựng lần đầu** (vẫn chờ Sơn nói build) → NAS → phụ đề và dịch. Đề xuất chưa làm đăng nhập bằng refresh token. Link chia sẻ PikPak và thêm link/magnet (máy chủ PikPak tự tải): làm cả hai bằng nút "+" ở Thư viện, **sau** bản dựng đầu.
@@ -61,7 +62,7 @@ Việc cụ thể khi mở giai đoạn 1:
 - [x] Viết app SwiftUI theo minh hoạ (bước 1: khung + màn Thư viện, dữ liệu mẫu). Xoá `Sources/.gitkeep`.
 - [x] Icon: AppIcon.png 1024×1024 nền kem #FFF3DC (Sơn gửi, đã đặt vào asset)
 - [x] (viết xong, chưa dựng) Bước 2: PikPak (đăng nhập, token, liệt kê, captcha).
-- [ ] Bước 3: trình phát VLC cơ bản (phát phim PikPak), rồi dựng lần đầu khi Sơn nói build.
+- [x] (viết xong, chưa dựng) Bước 3: trình phát VLC cơ bản (phát phim PikPak), rồi dựng lần đầu khi Sơn nói build.
 - [ ] Bước 4: NAS (SMB, FTP, WebDAV).
 - [ ] Bước 5: phụ đề, dịch Gemini/Groq.
 - Dựng lần đầu nên làm sớm (khi Sơn đồng ý) để biết VLC và SMB có biên dịch, liên kết được không.
@@ -116,3 +117,17 @@ Việc cụ thể khi mở giai đoạn 1:
 - Bundle id `com.sonhoang.readerpm.ios`.
 - Môi trường Linux của Claude không có trình dịch Swift, nên lỗi biên dịch chỉ biết khi CI chạy.
 - Commit: `git -c user.name="Claude" -c user.email="noreply@anthropic.com" commit`.
+
+## 8. Trình phát (bước 3) và việc cần thử trên máy
+**Sơn chốt 22/12 12:15:** chạm đúp hai bên tua 10 giây; vuốt dọc trái chỉnh sáng, phải chỉnh tiếng; tự xoay theo chiều của phim; có nút xoay như readerPM.
+
+- Xoay: luật của `PlayerRotate.java`. Chưa biết cỡ hình thì giữ nguyên, rồi phim cao đứng dọc, phim rộng nằm ngang (có tính góc xoay ghi trong file). Nút xoay ở thanh trên; đã bấm thì giữ theo tay cả khi sang tập kế, tới khi đóng trình phát. Ngoài trình phát app luôn đứng dọc.
+- Có thêm như readerPM: giữ màn hình phát 2x; chạm tiếp ngay sau khi tua thì tua tiếp.
+- Nhớ chỗ xem: luật của `Prefs.saveResume` (quá 15 giây mới nhớ; qua 90% và còn dưới 2 phút là xem xong). Xem tiếp bằng tuỳ chọn VLC `:start-time`.
+- Link: phát file gốc trước, VLC báo lỗi thì thử link phát của PikPak. Chưa có HlsProxy, chưa có trình phát dự phòng.
+- Âm lượng chỉnh qua thanh ẩn trong `MPVolumeView` (iOS không có API chính thức). Độ sáng trả lại như cũ khi đóng.
+- Ra màn hình chính hoặc khoá máy thì phim tạm dừng. Hết phim thì đóng, không tự sang tập kế.
+- Chưa làm: viên "AI · Groq", phụ đề rời, PiP, hẹn giờ tắt, kéo ngang để tua.
+- Tên hàm VLC đã đối chiếu header của đúng gói `vlckit-spm` 3.6.0. Gói tải về 778 MB nên lần dựng nào cũng tải lâu; dựng được rồi thì tính cache.
+
+**Thử lần đầu:** đăng nhập và xác minh; mở lại app còn đăng nhập không; vào thư mục con; phát mp4 và mkv; tua; đổi tiếng, phụ đề; phim dọc và ngang tự xoay, nút xoay; vuốt sáng/tiếng; khoá màn hình; đóng rồi "Tiếp tục xem"; tập kế; có cuộc gọi đến.

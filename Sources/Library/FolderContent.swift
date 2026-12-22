@@ -50,6 +50,7 @@ struct FolderContent: View {
     let loader: FolderLoader
 
     @Environment(PikPakModel.self) private var pikpak
+    @Environment(Playback.self) private var playback
     @AppStorage("pikpak.sort") private var sort = FolderSort.name
 
     var body: some View {
@@ -119,6 +120,13 @@ struct FolderContent: View {
                 if file.isFolder {
                     NavigationLink(value: file) { FileRow(file: file) }
                         .buttonStyle(.plain)
+                } else if file.isVideo {
+                    Button {
+                        playback.play(PlayItem(file), siblings: files.filter(\.isVideo).map { PlayItem($0) })
+                    } label: {
+                        FileRow(file: file, progress: playback.history.entries[PlayItem(file).id]?.progress)
+                    }
+                    .buttonStyle(.plain)
                 } else {
                     FileRow(file: file)
                 }
@@ -162,6 +170,7 @@ struct FolderScreen: View {
 
 private struct FileRow: View {
     let file: PikPakFile
+    var progress: Double?
 
     var body: some View {
         HStack(spacing: 14) {
@@ -177,6 +186,9 @@ private struct FileRow: View {
                 Text(file.detail)
                     .font(.footnote)
                     .foregroundStyle(Palette.textMuted)
+                if let progress {
+                    ProgressView(value: progress).tint(Palette.accent)
+                }
             }
             Spacer(minLength: 0)
 

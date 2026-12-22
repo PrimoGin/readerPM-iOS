@@ -1,0 +1,503 @@
+import AVFoundation
+import MediaPlayer
+import Observation
+import UIKit
+import VLCKitSPM
+
+/// Nơi lấy link phát và danh sách tập của một nguồn.
+struct PlaySource {
+    let links: @MainActor (PlayItem) async throws -> [URL]
+    let siblings: @MainActor (PlayItem) async throws -> [PlayItem]
+}
+
+enum PictureFit: String, CaseIterable, Identifiable {
+    case fit = "Vừa màn hình"
+    case fill = "Lấp đầy"
+    case stretch = "Kéo giãn"
+    case wide = "16:9"
+    case classic = "4:3"
+
+    var id: String { rawValue }
+}
+
+struct MediaTrack: Identifiable, Equatable {
+    let id: Int32
+    let name: String
+}
+
+/// Khung chứa hình của VLC, kèm thanh âm lượng hệ thống ẩn (iOS chỉ cho chỉnh âm lượng qua MPVolumeView).
+final class PlayerSurface: UIView {
+    var onResize: (() -> Void)?
+    private let volumeView = MPVolumeView(frame: CGRect(x: -2000, y: -2000, width: 100, height: 40))
+    private var lastSize = CGSize.zero
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .black
+        isUserInteractionEnabled = false
+        addSubview(volumeView)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) không dùng") }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        if bounds.size != lastSize {
+            lastSize = bounds.size
+            onResize?()
+        }
+    }
+
+    var volume: Float {
+        get { AVAudioSession.sharedInstance().outputVolume }
+        set { volumeView.subviews.compactMap { $0 as? UISlider }.first?.value = newValue }
+    }
+}
+
+/// Trình phát VLC: một phim đang mở, điều khiển, xoay màn hình, nhớ chỗ xem.
+@MainActor
+@Observable
+final class PlayerModel: NSObject, Identifiable {
+    enum Level { case brightness, volume }
+
+    static let speeds: [Float] = [0.5, 0.75, 1, 1.25, 1.5, 2]
+
+    private(set) var item: PlayItem
+    /// Ý muốn của người xem; nút đổi hình ngay, không chờ VLC.
+    private(set) var isPlaying = true
+    private(set) var isLoading = true
+    private(set) var position: Int64 = 0
+    private(set) var duration: Int64 = 0
+    private(set) var error: String?
+    private(set) var hint: String?
+    private(set) var level: (kind: Level, value: Float)?
+    private(set) var isHoldingFast = false
+    private(set) var audioTracks: [MediaTrack] = []
+    private(set) var subtitleTracks: [MediaTrack] = []
+    private(set) var audioTrack: Int32 = -1
+    private(set) var subtitleTrack: Int32 = -1
+    private(set) var speed: Float = 1
+    private(set) var fit = PictureFit.fit
+    private var siblings: [PlayItem]?
+
+    @ObservationIgnored var onClose: (() -> Void)?
+    @ObservationIgnored let surface = PlayerSurface(frame: .zero)
+
+    @ObservationIgnored private let source: PlaySource
+    @ObservationIgnored private let history: WatchHistory
+    @ObservationIgnored private var player: VLCMediaPlayer?
+    @ObservationIgnored private var picture: UIView?
+    @ObservationIgnored private var links: [URL] = []
+    @ObservationIgnored private var linkIndex = 0
+    @ObservationIgnored private var opening: Task<Void, Never>?
+    @ObservationIgnored private var ticker: Task<Void, Never>?
+    @ObservationIgnored private var hintTask: Task<Void, Never>?
+    @ObservationIgnored private var levelTask: Task<Void, Never>?
+    @ObservationIgnored private var started = false
+    @ObservationIgnored private var lastTime: Int64 = -1
+    @ObservationIgnored private var lastMove = Date.distantPast
+    @ObservationIgnored private var lastSave = Date()
+    @ObservationIgnored private var seekTarget: Int64?
+    @ObservationIgnored private var seekDeadline = Date.distantPast
+    @ObservationIgnored private var jumpSum: Int64 = 0
+    @ObservationIgnored private var lastJump = Date.distantPast
+    @ObservationIgnored private var turnedByHand = false
+    @ObservationIgnored private var shapeDecided = false
+    @ObservationIgnored private var firstBrightness: CGFloat?
+    @ObservationIgnored private var closed = false
+
+    init(item: PlayItem, siblings: [PlayItem]?, history: WatchHistory, source: PlaySource) {
+        self.item = item
+        self.siblings = siblings
+        self.history = history
+        self.source = source
+        super.init()
+        surface.onResize = { [weak self] in self?.applyFit() }
+    }
+
+    // MARK: - Mở, đóng
+
+    func begin() {
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+        try? AVAudioSession.sharedInstance().setActive(true)
+        UIApplication.shared.isIdleTimerDisabled = true
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(audioInterrupted(_:)),
+            name: AVAudioSession.interruptionNotification, object: nil)
+        ticker = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(500))
+                guard let self else { return }
+                self.tick()
+            }
+        }
+        if siblings == nil {
+            let first = item
+            Task { [weak self] in
+                guard let found = try? await self?.source.siblings(first) else { return }
+                self?.siblings = found
+            }
+        }
+        open(item, at: history.entries[item.id]?.position ?? 0)
+    }
+
+    func close() {
+        guard !closed else { return }
+        closed = true
+        save()
+        opening?.cancel()
+        ticker?.cancel()
+        dropPlayer()
+        NotificationCenter.default.removeObserver(self)
+        UIApplication.shared.isIdleTimerDisabled = false
+        if let firstBrightness { UIScreen.main.brightness = firstBrightness }
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        ScreenOrientation.set(.portrait)
+        onClose?()
+    }
+
+    private func open(_ next: PlayItem, at start: Int64) {
+        opening?.cancel()
+        dropPlayer()
+        item = next
+        error = nil
+        isPlaying = true
+        isLoading = true
+        position = start
+        duration = 0
+        audioTracks = []
+        subtitleTracks = []
+        shapeDecided = false
+        opening = Task {
+            do {
+                let found = try await source.links(next)
+                guard !Task.isCancelled, !closed else { return }
+                links = found
+                linkIndex = 0
+                startPlayer()
+                if start > 0 { flash("Tiếp tục từ " + clock(start)) }
+            } catch {
+                guard !Task.isCancelled, !closed else { return }
+                fail(errorText(error) ?? "Chưa mở được phim.")
+            }
+        }
+    }
+
+    private func startPlayer() {
+        dropPlayer()
+        let caching = 3000 // mili giây VLC đọc sẵn trước khi phát, như readerPM
+        let p = VLCMediaPlayer(options: [
+            "--http-reconnect", "--network-caching=\(caching)", "--audio-time-stretch", "--subsdec-encoding=UTF-8",
+        ])
+        // Mỗi lần phát một khung hình riêng, để VLC cũ dọn dẹp muộn không đụng khung mới.
+        let view = UIView(frame: surface.bounds)
+        view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        surface.addSubview(view)
+        picture = view
+
+        let media = VLCMedia(url: links[linkIndex])
+        media.addOption(":http-user-agent=" + PikPakAPI.userAgent)
+        media.addOption(":network-caching=\(caching)")
+        if position > 0 { media.addOption(String(format: ":start-time=%.3f", Double(position) / 1000)) }
+        p.drawable = view
+        p.delegate = self
+        p.media = media
+        started = false
+        lastTime = -1
+        lastMove = .distantPast
+        seekTarget = nil
+        player = p
+        p.play()
+    }
+
+    private func dropPlayer() {
+        player?.delegate = nil
+        player?.stop()
+        player = nil
+        picture?.removeFromSuperview()
+        picture = nil
+    }
+
+    private func fail(_ text: String) {
+        save()
+        dropPlayer()
+        isLoading = false
+        isPlaying = false
+        error = text
+    }
+
+    func retry() { open(item, at: position) }
+
+    private func save() {
+        guard started else { return }
+        lastSave = Date()
+        history.record(item, position: position, duration: duration)
+    }
+
+    // MARK: - Theo dõi
+
+    private func tick() {
+        guard let p = player else { return }
+        let now = Date()
+        let length = Int64(p.media?.length.intValue ?? 0)
+        if length > 0 { duration = length }
+
+        let time = Int64(p.time.intValue)
+        if time > 0 && time != lastTime {
+            lastTime = time
+            lastMove = now
+            if !started {
+                started = true
+                p.rate = speed
+                applyFit()
+            }
+            if let target = seekTarget, abs(time - target) < 3000 || now > seekDeadline { seekTarget = nil }
+            if seekTarget == nil { position = time }
+        }
+        // VLC báo "đang đệm" cả lúc phát êm, nên nhìn đồng hồ phim có chạy không.
+        isLoading = isPlaying && now.timeIntervalSince(lastMove) > 1.2
+        if started {
+            refreshTracks(p)
+            checkShape(p)
+            if now.timeIntervalSince(lastSave) > 10 { save() }
+        }
+    }
+
+    private func stateChanged(from sender: ObjectIdentifier?) {
+        guard let p = player, sender == nil || sender == ObjectIdentifier(p) else { return }
+        switch p.state {
+        case .error:
+            tryNextLink()
+        case .ended:
+            if duration > 0 && position > duration / 10 * 9 {
+                history.remove(item.id)
+                started = false // xem hết rồi, đừng lưu lại chỗ dở
+                close()
+            } else if started {
+                fail("Phim dừng giữa chừng, có thể do mạng.")
+            } else {
+                tryNextLink()
+            }
+        default:
+            break
+        }
+    }
+
+    private func tryNextLink() {
+        if linkIndex + 1 < links.count {
+            linkIndex += 1
+            startPlayer()
+        } else {
+            fail("VLC không phát được phim này.")
+        }
+    }
+
+    @objc nonisolated private func audioInterrupted(_ note: Notification) {
+        let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+        guard raw == AVAudioSession.InterruptionType.began.rawValue else { return }
+        Task { @MainActor in self.pause() }
+    }
+
+    // MARK: - Điều khiển
+
+    func togglePlay() {
+        if isPlaying { pause() } else { resume() }
+    }
+
+    func pause() {
+        guard let player, isPlaying else { return }
+        isPlaying = false
+        isLoading = false
+        player.pause()
+        save()
+    }
+
+    private func resume() {
+        guard let player else { return }
+        isPlaying = true
+        lastMove = Date()
+        try? AVAudioSession.sharedInstance().setActive(true)
+        player.play()
+    }
+
+    func seek(to target: Int64) {
+        guard let player, started else { return }
+        var t = max(0, target)
+        if duration > 0 { t = min(t, max(0, duration - 1000)) }
+        position = t
+        seekTarget = t
+        seekDeadline = Date().addingTimeInterval(4)
+        lastMove = Date()
+        player.time = VLCTime(int: Int32(clamping: t))
+    }
+
+    /// Tua 10 giây; bấm liền tay thì số giây hiện ra cộng dồn.
+    func jump(_ direction: Int64) {
+        guard started else { return }
+        if Date().timeIntervalSince(lastJump) > 1 || jumpSum.signum() != direction { jumpSum = 0 }
+        jumpSum += direction * 10
+        lastJump = Date()
+        seek(to: position + direction * 10_000)
+        flash("\(direction > 0 ? "+" : "−")\(abs(jumpSum)) giây · \(clock(position))")
+    }
+
+    /// Vừa tua bằng chạm đúp xong: chạm tiếp vẫn là tua, không phải ẩn hiện nút.
+    var isJumping: Bool { Date().timeIntervalSince(lastJump) < 0.9 }
+
+    func setSpeed(_ value: Float) {
+        speed = value
+        if !isHoldingFast { player?.rate = value }
+    }
+
+    /// Giữ màn hình: phát 2x tới khi thả tay.
+    func holdFast(_ on: Bool) {
+        guard on != isHoldingFast, !on || (isPlaying && started) else { return }
+        isHoldingFast = on
+        player?.rate = on ? 2 : speed
+        if on { UIImpactFeedbackGenerator(style: .medium).impactOccurred() }
+    }
+
+    func setFit(_ value: PictureFit) {
+        fit = value
+        applyFit()
+    }
+
+    private func applyFit() {
+        guard let player, started else { return }
+        let size = surface.bounds.size
+        guard size.width > 0, size.height > 0 else { return }
+        let screen = "\(Int(size.width)):\(Int(size.height))"
+        var aspect: String?
+        var crop: String?
+        switch fit {
+        case .fit: break
+        case .fill: crop = screen
+        case .stretch: aspect = screen
+        case .wide: aspect = "16:9"
+        case .classic: aspect = "4:3"
+        }
+        Self.withCString(aspect) { player.videoAspectRatio = $0 }
+        Self.withCString(crop) { player.videoCropGeometry = $0 }
+    }
+
+    /// VLC chép lại chuỗi ngay khi nhận nên giải phóng liền được.
+    private static func withCString(_ text: String?, _ use: (UnsafeMutablePointer<CChar>?) -> Void) {
+        guard let text else { return use(nil) }
+        let copy = strdup(text)
+        use(copy)
+        free(copy)
+    }
+
+    // MARK: - Tập kế
+
+    var nextItem: PlayItem? {
+        guard let siblings, let i = siblings.firstIndex(where: { $0.id == item.id }), i + 1 < siblings.count else {
+            return nil
+        }
+        return siblings[i + 1]
+    }
+
+    func playNext() {
+        guard let next = nextItem else { return }
+        save()
+        open(next, at: history.entries[next.id]?.position ?? 0)
+    }
+
+    // MARK: - Tiếng và phụ đề có sẵn
+
+    private func refreshTracks(_ p: VLCMediaPlayer) {
+        let audio = Self.tracks(p.audioTrackNames, p.audioTrackIndexes)
+        let subtitles = Self.tracks(p.videoSubTitlesNames, p.videoSubTitlesIndexes)
+        if audio != audioTracks { audioTracks = audio }
+        if subtitles != subtitleTracks { subtitleTracks = subtitles }
+        if audioTrack != p.currentAudioTrackIndex { audioTrack = p.currentAudioTrackIndex }
+        if subtitleTrack != p.currentVideoSubTitleIndex { subtitleTrack = p.currentVideoSubTitleIndex }
+    }
+
+    private static func tracks(_ names: [Any], _ ids: [Any]) -> [MediaTrack] {
+        zip(names, ids).compactMap { name, id in
+            guard let id = (id as? NSNumber)?.int32Value else { return nil }
+            return MediaTrack(id: id, name: id == -1 ? "Tắt" : (name as? String ?? "Rãnh \(id)"))
+        }
+    }
+
+    func selectAudio(_ id: Int32) {
+        player?.currentAudioTrackIndex = id
+        audioTrack = id
+    }
+
+    func selectSubtitle(_ id: Int32) {
+        player?.currentVideoSubTitleIndex = id
+        subtitleTrack = id
+    }
+
+    // MARK: - Xoay màn hình (cùng luật với PlayerRotate của readerPM)
+
+    /// Biết cỡ hình rồi thì phim cao đứng dọc, phim rộng nằm ngang; đã bấm nút xoay thì theo người xem.
+    private func checkShape(_ p: VLCMediaPlayer) {
+        guard !turnedByHand, !shapeDecided, let size = Self.pictureSize(p) else { return }
+        shapeDecided = true
+        ScreenOrientation.set(size.height > size.width ? .portrait : .landscape)
+    }
+
+    func rotate() {
+        turnedByHand = true
+        let toUpright = !ScreenOrientation.isUpright
+        ScreenOrientation.set(toUpright ? .portrait : .landscape)
+        flash(toUpright ? "Xem dọc" : "Xem ngang")
+    }
+
+    /// Cỡ hình sau khi tính góc xoay ghi trong file (clip quay bằng điện thoại).
+    private static func pictureSize(_ p: VLCMediaPlayer) -> CGSize? {
+        for case let track as [String: Any] in p.media?.tracksInformation ?? [] {
+            guard track[VLCMediaTracksInformationType] as? String == VLCMediaTracksInformationTypeVideo,
+                  let w = (track[VLCMediaTracksInformationVideoWidth] as? NSNumber)?.doubleValue,
+                  let h = (track[VLCMediaTracksInformationVideoHeight] as? NSNumber)?.doubleValue,
+                  w > 0, h > 0 else { continue }
+            let turn = (track[VLCMediaTracksInformationVideoOrientation] as? NSNumber)?.uintValue ?? 0
+            let sideways = turn >= VLCMediaOrientation.leftTop.rawValue
+            return sideways ? CGSize(width: h, height: w) : CGSize(width: w, height: h)
+        }
+        let size = p.videoSize
+        return size.width > 0 && size.height > 0 ? size : nil
+    }
+
+    // MARK: - Độ sáng, âm lượng, dòng nhắc
+
+    func currentLevel(_ kind: Level) -> Float {
+        kind == .brightness ? Float(UIScreen.main.brightness) : surface.volume
+    }
+
+    func setLevel(_ kind: Level, _ value: Float) {
+        let v = min(1, max(0, value))
+        switch kind {
+        case .brightness:
+            if firstBrightness == nil { firstBrightness = UIScreen.main.brightness }
+            UIScreen.main.brightness = CGFloat(max(0.01, v))
+        case .volume:
+            surface.volume = v
+        }
+        level = (kind, v)
+        levelTask?.cancel()
+        levelTask = Task {
+            try? await Task.sleep(for: .seconds(0.9))
+            if !Task.isCancelled { level = nil }
+        }
+    }
+
+    func flash(_ text: String) {
+        hint = text
+        hintTask?.cancel()
+        hintTask = Task {
+            try? await Task.sleep(for: .seconds(1.2))
+            if !Task.isCancelled { hint = nil }
+        }
+    }
+}
+
+extension PlayerModel: VLCMediaPlayerDelegate {
+    nonisolated func mediaPlayerStateChanged(_ aNotification: Notification) {
+        let sender = (aNotification.object as? VLCMediaPlayer).map { ObjectIdentifier($0) }
+        Task { @MainActor in self.stateChanged(from: sender) }
+    }
+}

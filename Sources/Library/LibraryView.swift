@@ -12,6 +12,7 @@ enum LibrarySource: String, CaseIterable, Identifiable {
 
 struct LibraryView: View {
     @Environment(PikPakModel.self) private var pikpak
+    @Environment(Playback.self) private var playback
     @AppStorage("library.source") private var source = LibrarySource.pikPak
     @State private var path: [PikPakFile] = []
     @State private var root = FolderLoader(folderId: "")
@@ -52,6 +53,7 @@ struct LibraryView: View {
                         .padding(.horizontal, 20)
                         .padding(.top, 14)
                 }
+                if let entry = playback.history.latest { ContinueCard(entry: entry) }
                 FolderContent(title: "Thư mục của anh", loader: root)
             } else {
                 PikPakLoginForm()
@@ -93,5 +95,46 @@ struct LibraryView: View {
         .background(Palette.surface, in: RoundedRectangle(cornerRadius: 16))
         .padding(.horizontal, 16)
         .padding(.top, 14)
+    }
+}
+
+/// Thẻ "Tiếp tục xem": phim xem dở gần nhất. Giữ tay vào thẻ để bỏ.
+private struct ContinueCard: View {
+    let entry: WatchHistory.Entry
+    @Environment(Playback.self) private var playback
+
+    var body: some View {
+        Button {
+            playback.play(entry.item)
+        } label: {
+            HStack(spacing: 14) {
+                Image(systemName: "play.fill")
+                    .font(.system(size: 22))
+                    .frame(width: 88, height: 66)
+                    .background(Palette.thumb, in: RoundedRectangle(cornerRadius: 12))
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Tiếp tục xem").font(.caption).foregroundStyle(Palette.textMuted)
+                    Text(entry.item.name).font(.headline).lineLimit(1).truncationMode(.middle)
+                    if entry.duration > entry.position {
+                        Text("Còn " + PikPakFile.durationText((entry.duration - entry.position) / 1000))
+                            .font(.caption)
+                            .foregroundStyle(Palette.textMuted)
+                    }
+                    ProgressView(value: entry.progress).tint(Palette.accent).padding(.top, 4)
+                }
+            }
+            .foregroundStyle(Palette.text)
+            .padding(14)
+            .background(Palette.surfaceRaised, in: RoundedRectangle(cornerRadius: 20))
+            .contentShape(RoundedRectangle(cornerRadius: 20))
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            Button("Bỏ khỏi Tiếp tục xem", systemImage: "xmark", role: .destructive) {
+                playback.history.remove(entry.id)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 18)
     }
 }

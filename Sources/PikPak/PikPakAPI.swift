@@ -25,7 +25,7 @@ actor PikPakAPI {
     private static let clientSecret = "dbw2OtmVEeuUvIptb1Coyg"
     private static let clientVersion = "2.0.0"
     private static let packageName = "mypikpak.com"
-    private static let userAgent =
+    static let userAgent =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:129.0) Gecko/20100101 Firefox/129.0"
     private static let userHost = "https://user.mypikpak.com"
     private static let driveHost = "https://api-drive.mypikpak.com"
