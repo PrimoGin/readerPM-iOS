@@ -41,6 +41,6 @@ enum MovieCode {
     static func contentId(_ code: String) -> String {
         let parts = code.lowercased().split(separator: "-")
         guard parts.count == 2 else { return code.lowercased() }
-        return parts[0] + String(repeating: "0", count: max(0, 5 - parts[1].count)) + parts[1]
+        return "\(parts[0])" + String(repeating: "0", count: max(0, 5 - parts[1].count)) + "\(parts[1])"
     }
 }
