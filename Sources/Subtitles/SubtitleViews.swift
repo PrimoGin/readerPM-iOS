@@ -41,6 +41,7 @@ struct SubtitleOverlay: View {
 /// Nội dung bảng "Phụ đề" trong trình phát.
 struct SubtitlePanel: View {
     let model: PlayerModel
+    let search: () -> Void
     let done: () -> Void
 
     var body: some View {
@@ -53,11 +54,18 @@ struct SubtitlePanel: View {
                 }
 
                 if !subtitles.choices.isEmpty {
-                    header("File phụ đề cùng thư mục")
+                    header("File phụ đề rời")
                     ForEach(subtitles.choices) { choice in
-                        row(choice.entry.name, selected: subtitles.selected == choice.id) {
+                        row(choice.name, selected: subtitles.selected == choice.id) {
                             subtitles.select(choice.id)
                             done()
+                        }
+                        .contextMenu {
+                            if choice.savedFile != nil {
+                                Button("Xoá phụ đề này", systemImage: "trash", role: .destructive) {
+                                    subtitles.removeSaved(choice)
+                                }
+                            }
                         }
                     }
                 }
@@ -79,6 +87,14 @@ struct SubtitlePanel: View {
                         .foregroundStyle(Palette.textMuted)
                         .padding(.vertical, 8)
                 }
+
+                Button(action: search) {
+                    Label("Tìm trên SubtitleCat", systemImage: "magnifyingglass")
+                        .foregroundStyle(Palette.tabActive)
+                        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
 
                 header("Dịch")
                 if subtitles.canTranslate {

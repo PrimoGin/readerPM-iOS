@@ -21,7 +21,7 @@ Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ gh
 - Đã đổi workflow sang đánh số bản và giữ 3 bản (mục 7), **chưa chạy thử**; dựng lần tới xem kỹ hai bước "Đánh số bản" và "Phát hành".
 - **Việc kế tiếp:**
   1. Sơn cài bản `test`, thử theo mục 8, 9, 10, 11; gom lỗi sửa một lượt rồi mới dựng.
-  2. Việc nhỏ còn để dành: SubtitleCat.
+  2. (Giai đoạn 1 không còn việc nào để dành.)
   3. Giai đoạn 2: trình duyệt bắt link, tải về, thử yt-dlp (mục 6). Bàn trước.
   4. Giai đoạn 3: phụ đề AI SenseVoice, Moonshine. Giai đoạn 4: Telegram.
 - Minh hoạ 6, 7, 8 (Đăng nhập, Xác minh, Cài đặt) Sơn đã duyệt 22/12 11:47.
@@ -74,7 +74,7 @@ Việc cụ thể khi mở giai đoạn 1:
 - [x] (đã dựng, chưa thử máy) Bước 4: NAS (SMB, FTP, WebDAV).
 - [x] (đã dựng, chưa thử máy) Bước 5: phụ đề rời, dịch Groq/Gemini.
 - [x] (đã dựng, chưa thử máy) Nút "+", tìm kiếm, tab "Trên máy".
-- [ ] Để sau: tìm phụ đề trên SubtitleCat.
+- [x] (chưa thử máy) Tìm phụ đề trên SubtitleCat.
 - Dựng lần đầu nên làm sớm (khi Sơn đồng ý) để biết VLC và SMB có biên dịch, liên kết được không.
 
 ## 4. Mã Android để chuyển sang (không dùng lại trực tiếp được)
@@ -164,6 +164,7 @@ Việc cụ thể khi mở giai đoạn 1:
 - Groq bắt chờ quá 8 giây thì mẻ đó sang Gemini, để chữ kịp phim.
 - Lời dặn mô hình giữ như Android, trừ câu "do máy nghe ra" chỉ dùng cho phụ đề AI (`heard: true`, giai đoạn 3).
 - Khoá: Keychain `groq.key`, `gemini.key`; số lượt trong UserDefaults.
+- **SubtitleCat** (`SubtitleCat.swift`, `SubtitleSearchSheet`): mở từ bảng Phụ đề, từ khoá gợi ý lấy từ tên file, chọn bản rồi chọn tiếng. File tải về cất ở Application Support/subtitles theo từng phim, lần sau mở lại tự bật; giữ tay vào dòng phụ đề để xoá. Không có bản tiếng Việt thì tải tiếng khác rồi dịch bằng Groq/Gemini (bỏ Google dịch của Android). Đã xem trang thật 22/12: link `/subs/<số>/<tên>.html` và `...-vi.srt` vẫn đúng; đọc HTML bằng regex, chưa thử trên máy.
 - **Cần thử:** srt/ass/vtt, phụ đề tiếng Trung bảng mã cũ, tua rồi phụ đề có khớp không, nút Thử khoá, hết lượt Groq có sang Gemini không, mở lại phim có dùng bản dịch cũ không.
 
 ## 11. Nút "+", tìm kiếm, "Trên máy"

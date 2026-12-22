@@ -60,6 +60,7 @@ struct LibraryView: View {
                 Task { await root.load(from: catalog) }
             }
         }
+        .onChange(of: catalog.nas.servers) { index.stop() }
         .onChange(of: pikpak.isLoggedIn) {
             path = NavigationPath()
             adds = false

@@ -170,7 +170,7 @@ final class PlayerModel: NSObject, Identifiable {
         shapeDecided = false
         subtitles.close()
         subtitles.show(at: start)
-        if let folder { subtitles.open(for: next, folder: folder) }
+        subtitles.open(for: next, folder: folder ?? [])
         opening = Task {
             do {
                 let found = try await catalog.links(for: next)

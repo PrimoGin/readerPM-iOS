@@ -159,7 +159,8 @@ struct SearchScreen: View {
                     prompt: "Tên phim, gõ không dấu cũng được")
         .autocorrectionDisabled()
         .textInputAutocapitalization(.never)
-        .onAppear { index.build(source, catalog: catalog) }
+        // Phim trên máy đọc rất nhanh nên lần nào cũng đọc lại, khỏi sót phim vừa chép vào.
+        .onAppear { index.build(source, catalog: catalog, again: source == .local) }
     }
 
     private var status: String {

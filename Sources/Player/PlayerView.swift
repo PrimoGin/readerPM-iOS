@@ -13,6 +13,8 @@ struct PlayerView: View {
     @State private var showsUnlock = false
     @State private var panel: Panel?
     @State private var scrub: Double?
+    @State private var searchesSubtitles = false
+    @State private var resumesAfterSearch = false
     @State private var hideTask: Task<Void, Never>?
 
     var body: some View {
@@ -40,6 +42,11 @@ struct PlayerView: View {
         .animation(.easeOut(duration: 0.2), value: panel)
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
+        .sheet(isPresented: $searchesSubtitles) {
+            if resumesAfterSearch && !model.isPlaying { model.togglePlay() }
+        } content: {
+            SubtitleSearchSheet(model: model)
+        }
         .onAppear(perform: hideLater)
         .onChange(of: model.isPlaying) { showControls() }
         .onChange(of: scenePhase) { _, phase in
@@ -309,7 +316,12 @@ struct PlayerView: View {
                     icon("xmark", "Đóng bảng", size: 16) { self.panel = nil; hideLater() }
                 }
                 if panel == .subtitle {
-                    SubtitlePanel(model: model) { self.panel = nil; hideLater() }
+                    SubtitlePanel(model: model, search: {
+                        self.panel = nil
+                        resumesAfterSearch = model.isPlaying
+                        model.pause()
+                        searchesSubtitles = true
+                    }, done: { self.panel = nil; hideLater() })
                 } else if choices.isEmpty {
                     Text("Chưa đọc được rãnh tiếng.")
                         .font(.subheadline)

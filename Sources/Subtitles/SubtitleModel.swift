@@ -7,10 +7,33 @@ import Observation
 @Observable
 final class SubtitleModel {
     struct Choice: Identifiable {
-        let entry: LibraryEntry
+        enum Source {
+            case entry(LibraryEntry)
+            /// Đã tải từ SubtitleCat, cất trên máy.
+            case saved(URL)
+        }
+
+        let id: String
+        let name: String
+        let source: Source
         /// Tên khớp với phim, không phải chỉ nằm cùng thư mục.
         let belongs: Bool
-        var id: String { entry.id }
+
+        var savedFile: URL? { if case let .saved(file) = source { return file } else { return nil } }
+
+        init(_ entry: LibraryEntry, belongs: Bool) {
+            id = entry.id
+            name = entry.name
+            source = .entry(entry)
+            self.belongs = belongs
+        }
+
+        init(saved file: URL) {
+            id = "saved:" + file.lastPathComponent
+            name = file.deletingPathExtension().lastPathComponent
+            source = .saved(file)
+            belongs = true
+        }
     }
 
     private(set) var choices: [Choice] = []
@@ -56,16 +79,33 @@ final class SubtitleModel {
 
     // MARK: - Tìm và bật
 
-    /// `folder`: mọi mục cùng thư mục với phim. Có file trùng tên thì bật luôn, tiếng Việt trước.
+    /// `folder`: mọi mục cùng thư mục với phim. Phụ đề đã tải cho phim này đứng đầu, rồi tới file trùng tên
+    /// (tiếng Việt trước); có thì bật luôn.
     func open(for item: PlayItem, folder: [LibraryEntry]) {
         close()
         let onlyFilm = folder.filter(\.isVideo).count == 1
         let found = folder.filter(\.isSubtitle).map {
-            Choice(entry: $0, belongs: onlyFilm || SubtitleMatch.belongs($0.name, to: item.name))
+            Choice($0, belongs: onlyFilm || SubtitleMatch.belongs($0.name, to: item.name))
         }
-        choices = found.filter(\.belongs).sorted { SubtitleMatch.rank($0.entry.name) < SubtitleMatch.rank($1.entry.name) }
+        choices = SavedSubtitles.list(item).map { Choice(saved: $0) }
+            + found.filter(\.belongs).sorted { SubtitleMatch.rank($0.name) < SubtitleMatch.rank($1.name) }
             + found.filter { !$0.belongs }
         if let first = choices.first, first.belongs { select(first.id) }
+    }
+
+    /// Phụ đề vừa tải: cất cho phim này rồi bật luôn.
+    func add(_ data: Data, name: String, for item: PlayItem) throws {
+        let choice = Choice(saved: try SavedSubtitles.save(data, name: name, for: item))
+        choices.removeAll { $0.id == choice.id }
+        choices.insert(choice, at: 0)
+        select(choice.id)
+    }
+
+    func removeSaved(_ choice: Choice) {
+        guard let file = choice.savedFile else { return }
+        SavedSubtitles.remove(file)
+        if selected == choice.id { select(nil) }
+        choices.removeAll { $0.id == choice.id }
     }
 
     func close() {
@@ -88,11 +128,15 @@ final class SubtitleModel {
         translated = ""
         cacheFile = nil
         isLoading = false
-        guard let entry = choices.first(where: { $0.id == id })?.entry else { return }
+        guard let source = choices.first(where: { $0.id == id })?.source else { return }
         isLoading = true
         loading = Task {
             do {
-                let data = try await catalog.data(of: entry, limit: SubtitleFile.maxBytes)
+                let data: Data
+                switch source {
+                case let .entry(entry): data = try await catalog.data(of: entry, limit: SubtitleFile.maxBytes)
+                case let .saved(file): data = try Data(contentsOf: file)
+                }
                 let (read, spoken) = await SubtitleFile.read(data)
                 guard !Task.isCancelled else { return }
                 isLoading = false
