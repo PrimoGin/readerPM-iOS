@@ -51,7 +51,8 @@ struct BrowserView: View {
         }
         .onDisappear {
             ScreenOrientation.setBase(.portrait)
-            browser.active.web?.pauseAllMediaPlayback()
+            // Đang xem cửa sổ nhỏ thì cứ để phát tiếp khi sang tab khác.
+            if browser.active.film?.isFloating != true { browser.active.web?.pauseAllMediaPlayback() }
         }
         .onChange(of: scenePhase) { if scenePhase == .background { browser.remember() } }
         .onChange(of: typing) { if typing { text = tab.showsStart ? "" : tab.url } }
@@ -64,7 +65,7 @@ struct BrowserView: View {
         .sheet(item: $sheet) { which in
             switch which {
             case .videos: VideosSheet(tab: tab, play: { play($0, tab) }, download: { download($0, $1, tab) },
-                                      downloadChoice: { download($0, $1, tab) })
+                                      downloadChoice: { download($0, $1, tab) }, onPage: { onPage($0, tab) })
             case .history: HistorySheet(browser: browser)
             case .blocker: BlockerSheet(browser: browser)
             }
@@ -214,17 +215,29 @@ struct BrowserView: View {
 
     @ViewBuilder private func overlays(_ tab: BrowserTab) -> some View {
         VStack(alignment: .trailing, spacing: 10) {
-            if !tab.videos.isEmpty && !tab.showsStart {
-                Button { sheet = .videos } label: {
-                    Label("\(tab.videos.count) video", systemImage: "play.fill")
-                        .font(.body.weight(.semibold))
-                        .padding(.horizontal, 20)
-                        .frame(minHeight: 48)
-                        .background(Palette.accentButton, in: Capsule())
-                        .foregroundStyle(.white)
-                        .shadow(color: .black.opacity(0.4), radius: 8, y: 3)
+            if (!tab.videos.isEmpty || tab.film != nil) && !tab.showsStart {
+                HStack(spacing: 10) {
+                    if tab.film?.canFull == true {
+                        Button { onPage("full", tab) } label: {
+                            Image(systemName: "arrow.up.left.and.arrow.down.right")
+                                .font(.body.weight(.semibold))
+                                .frame(width: 48, height: 48)
+                                .background(Palette.surfaceRaised, in: Circle())
+                                .shadow(color: .black.opacity(0.4), radius: 8, y: 3)
+                        }
+                        .accessibilityLabel("Xem toàn màn hình")
+                    }
+                    Button { sheet = .videos } label: {
+                        Label(tab.videos.isEmpty ? "Phim" : "\(tab.videos.count) video", systemImage: "play.fill")
+                            .font(.body.weight(.semibold))
+                            .padding(.horizontal, 20)
+                            .frame(minHeight: 48)
+                            .background(Palette.accentButton, in: Capsule())
+                            .shadow(color: .black.opacity(0.4), radius: 8, y: 3)
+                    }
+                    .accessibilityLabel(tab.videos.isEmpty ? "Điều khiển phim trên trang" : "Tìm thấy \(tab.videos.count) video")
                 }
-                .accessibilityLabel("Tìm thấy \(tab.videos.count) video")
+                .foregroundStyle(.white)
             }
             if let notice = browser.notice {
                 HStack(spacing: 4) {
@@ -290,6 +303,18 @@ struct BrowserView: View {
                                   url: link, audio: URL(string: choice.audio), headers: choice.headers, size: choice.size))
         sheet = nil
         browser.notice = BrowserModel.Notice(text: "Đã thêm vào tab Tải về.")
+    }
+
+    /// Phóng to hoặc thu nhỏ bằng trình phát của trang.
+    private func onPage(_ command: String, _ tab: BrowserTab) {
+        let waits = sheet != nil
+        sheet = nil
+        Task {
+            if waits { try? await Task.sleep(for: .seconds(0.6)) }
+            if await !tab.send(command) {
+                browser.notice = BrowserModel.Notice(text: "Trang chưa cho làm việc này. Anh bấm phát phim trên trang rồi thử lại.")
+            }
+        }
     }
 
     private func play(_ video: FoundVideo, _ tab: BrowserTab) {
@@ -532,11 +557,15 @@ private struct VideosSheet: View {
     let play: (FoundVideo) -> Void
     let download: (FoundVideo, HLSPlaylist.Variant?) -> Void
     let downloadChoice: (FoundVideo, YtDlp.Choice) -> Void
+    let onPage: (String) -> Void
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                Text(tab.videos.isEmpty ? "Chưa thấy video" : "Tìm thấy \(tab.videos.count) video").font(.title3.bold())
+                if let film = tab.film {
+                    PageFilmCard(tab: tab, film: film, goFull: { onPage("full") }, goFloating: { onPage("float") })
+                }
+                Text(tab.videos.isEmpty ? "Chưa thấy link video" : "Tìm thấy \(tab.videos.count) video").font(.title3.bold())
                 ForEach(tab.videos) { video in card(video) }
                 Button { Task { await tab.readWithYtDlp() } } label: {
                     HStack(spacing: 10) {
@@ -571,13 +600,20 @@ private struct VideosSheet: View {
                     Text(video.detail).font(.footnote).foregroundStyle(Palette.textMuted)
                 }
             }
-            HStack(spacing: 10) {
-                Button { play(video) } label: { button("Xem ngay", Palette.accentButton) }
-                    .disabled(video.isProtected)
-                    .opacity(video.isProtected ? 0.4 : 1)
-                downloadButton(video)
-                    .disabled(!canDownload(video))
-                    .opacity(canDownload(video) ? 1 : 0.4)
+            if let status = video.refused {
+                Text("Chỉ xem được trong trang. Máy chủ không cho mở link này từ ngoài (mã \(status)), nên không tải về hay xem bằng VLC được. "
+                    + (tab.film == nil ? "Anh bấm phát phim trên trang rồi mở lại bảng này để có nút toàn màn hình." : "Anh dùng bộ nút ở trên để xem."))
+                    .font(.footnote)
+                    .foregroundStyle(Palette.tabActive)
+            } else {
+                HStack(spacing: 10) {
+                    Button { play(video) } label: { button("Xem ngay", Palette.accentButton) }
+                        .disabled(video.isProtected)
+                        .opacity(video.isProtected ? 0.4 : 1)
+                    downloadButton(video)
+                        .disabled(!canDownload(video))
+                        .opacity(canDownload(video) ? 1 : 0.4)
+                }
             }
         }
         .padding(14)

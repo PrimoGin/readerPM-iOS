@@ -121,7 +121,7 @@ enum DownloadNet {
     static func refusal(_ status: Int) -> DownloadRefused {
         switch status {
         case 401, 403, 410: return DownloadRefused("Máy chủ không cho tải (\(status)). Link có thể đã hết hạn.")
-        case 404: return DownloadRefused("Không còn file ở link này (404).")
+        case 404: return DownloadRefused("Máy chủ báo không có file ở link này (404). Link đã hết hạn, hoặc chỉ mở được ngay trong trang.")
         default: return DownloadRefused("Máy chủ trả lỗi \(status).")
         }
     }

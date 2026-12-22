@@ -14,6 +14,8 @@ struct FoundVideo: Identifiable, Equatable {
     var title: String
     var detail = ""
     var isProtected = false
+    /// Mã lỗi khi hỏi thử link từ ngoài trang: tải về hay mở bằng VLC cũng sẽ bị từ chối như vậy.
+    var refused: Int?
     var playlist: HLSPlaylist?
     /// Bản chép danh sách trên máy, dùng thay link gốc khi link gốc không đủ.
     var copy: URL?
@@ -50,6 +52,8 @@ final class BrowserTab: NSObject, Identifiable {
     private(set) var canGoForward = false
     private(set) var failure: String?
     private(set) var videos: [FoundVideo] = []
+    /// Phim trang đang phát bằng trình phát của nó.
+    private(set) var film: PageFilm?
     private(set) var isDesktop = false
     private(set) var blockedPopups = 0
     private(set) var blockedJumps = 0
@@ -66,6 +70,7 @@ final class BrowserTab: NSObject, Identifiable {
     @ObservationIgnored private var inner = Set<URL>()
     /// Chữ của các danh sách HLS trang đã nhận.
     @ObservationIgnored private var known: [URL: String] = [:]
+    @ObservationIgnored private var filmFrame: WKFrameInfo?
     @ObservationIgnored private var rulesInUse: [ObjectIdentifier] = []
 
     init(browser: BrowserModel, url: String = "", title: String = "") {
@@ -92,6 +97,10 @@ final class BrowserTab: NSObject, Identifiable {
         config.userContentController.addUserScript(
             WKUserScript(source: CaptureScript.source, injectionTime: .atDocumentStart, forMainFrameOnly: false))
         config.userContentController.add(ScriptRelay(self), name: "media")
+        config.userContentController.addUserScript(
+            WKUserScript(source: PagePlayerScript.source, injectionTime: .atDocumentStart, forMainFrameOnly: false,
+                         in: PagePlayerScript.world))
+        config.userContentController.add(ScriptRelay(self), contentWorld: PagePlayerScript.world, name: "film")
         config.userContentController.add(ScriptRelay(self), name: "picker")
 
         let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 700), configuration: config)
@@ -131,6 +140,8 @@ final class BrowserTab: NSObject, Identifiable {
         web.uiDelegate = nil
         web.removeFromSuperview()
         self.web = nil
+        film = nil
+        filmFrame = nil
     }
 
     private func sync() {
@@ -336,6 +347,10 @@ final class BrowserTab: NSObject, Identifiable {
                 return await probe(result)
             }
             let size = head.size ?? head.response.expectedContentLength
+            if [401, 403, 404, 410].contains(head.status) {
+                result.refused = head.status
+                break
+            }
             if size > 0 { result.detail = PikPakFile.sizeText(size) }
             if head.isNotFilm || (size > 0 && size < 500_000) { result.detail += " · có thể không phải phim" }
         case .dash:
@@ -343,6 +358,53 @@ final class BrowserTab: NSObject, Identifiable {
         }
         // Trong lúc hỏi, dòng này có thể vừa được sửa thành HLS: đừng ghi đè.
         if let i = videos.firstIndex(where: { $0.url == video.url }), videos[i].kind == result.kind { videos[i] = result }
+    }
+
+    // MARK: - Trình phát của trang
+
+    fileprivate func filmMoved(_ message: WKScriptMessage) {
+        guard let new = PageFilm(message.body) else { return }
+        let frame = message.frameInfo
+        // Khung khác báo phim ngắn hơn: thường là quảng cáo xen giữa, chỉ nhận khi phim cũ không còn.
+        if let film, let old = filmFrame, new.weight < film.weight {
+            Task {
+                let still = await askFilm("state", 0, old)
+                self.film = still ?? new
+                if still == nil { filmFrame = frame }
+            }
+            return
+        }
+        film = new
+        filmFrame = frame
+    }
+
+    /// Bấm hộ một nút của trình phát trên trang.
+    func command(_ name: String, _ value: Double = 0) {
+        Task { await send(name, value) }
+    }
+
+    @discardableResult
+    func send(_ name: String, _ value: Double = 0) async -> Bool {
+        guard let frame = filmFrame, let new = await askFilm(name, value, frame) else { return false }
+        film = new
+        return true
+    }
+
+    func refreshFilm() async {
+        guard let frame = filmFrame else { return }
+        let new = await askFilm("state", 0, frame)
+        guard filmFrame === frame else { return }
+        film = new
+        if new == nil { filmFrame = nil }
+    }
+
+    private func askFilm(_ name: String, _ value: Double, _ frame: WKFrameInfo) async -> PageFilm? {
+        guard let web else { return nil }
+        return await withCheckedContinuation { done in
+            web.evaluateJavaScript(PagePlayerScript.command(name, value), in: frame, in: PagePlayerScript.world) { result in
+                done.resume(returning: PageFilm(try? result.get()))
+            }
+        }
     }
 
     /// Đang nhờ yt-dlp đọc trang.
@@ -393,6 +455,8 @@ final class BrowserTab: NSObject, Identifiable {
         isPicking = false
         readingNote = nil
         videos = []
+        film = nil
+        filmFrame = nil
         seen = []
         inner = []
         known = [:]
@@ -407,7 +471,11 @@ private final class ScriptRelay: NSObject, WKScriptMessageHandler {
     init(_ tab: BrowserTab) { self.tab = tab }
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        if message.name == "picker" { tab?.picked(message.body) } else { tab?.received(message.body) }
+        switch message.name {
+        case "picker": tab?.picked(message.body)
+        case "film": tab?.filmMoved(message)
+        default: tab?.received(message.body)
+        }
     }
 }
 

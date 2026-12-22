@@ -125,6 +125,7 @@ private final class SelfTest {
         await test("HLS ra MP4", seconds: 120) { try await self.hls(disguised: false) }
         await test("HLS giấu trong ảnh ra MP4", seconds: 120) { try await self.hls(disguised: true) }
         await test("xem ngay HLS giấu trong ảnh", seconds: 90) { try await self.watch() }
+        await test("điều khiển trình phát của trang", seconds: 120) { try await self.pageFilm() }
         await test("mã phim trong tên file") {
             let cases: [(String, String?)] = [
                 ("trang.com@ABC-123.mp4", "ABC-123"), ("abc00123 1080p x265.mkv", "ABC-123"), ("1abc00045.mp4", "ABC-045"), ("FC2 PPV 1234567.mp4", "FC2-PPV-1234567"),
@@ -318,6 +319,42 @@ private final class SelfTest {
             throw Wrong(text: "phim \(seconds) giây, rãnh \(tracks)")
         }
         return String(format: "%.1f giây, ", seconds) + tracks.joined(separator: "+")
+    }
+
+    /// Trang có khung khác máy chủ chứa phim, kèm một link mà máy chủ từ chối.
+    private func pageFilm() async throws -> String {
+        let url = try await playlist(disguised: false)
+        let film = try Data(contentsOf: try await HLSDownload.run(url, audio: nil, headers: [:], folder: try folder("trang"), meter: DownloadMeter()).file)
+        let server = LocalServer { path in
+            switch path {
+            case "/trang": return LocalServer.Answer(type: "text/html", body: Data(#"<title>Thử</title><script>fetch('/mat.mp4').catch(function(){})</script><iframe width=300 height=200 src="/khung"></iframe>"#.utf8))
+            case "/khung": return LocalServer.Answer(type: "text/html", body: Data(#"<video src="/phim.mp4" muted autoplay playsinline width=280></video>"#.utf8))
+            case "/phim.mp4": return LocalServer.Answer(type: "video/mp4", body: film)
+            default: return LocalServer.Answer(status: 404)
+            }
+        }
+        let port = try await server.start()
+        let model = BrowserModel()
+        let tab = BrowserTab(browser: model)
+        guard let page = URL(string: "http://127.0.0.1:\(port)/trang") else { return "" }
+        tab.open(page)
+        let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.windows.first }.first
+        if let web = tab.web { window?.addSubview(web) }
+        defer { tab.sleep() }
+        while tab.film == nil || tab.film?.isPaused == true { try await Task.sleep(for: .milliseconds(200)) }
+        guard let first = tab.film, first.length > 35 else { throw Wrong(text: "độ dài \(tab.film?.length ?? 0)") }
+        guard await tab.send("skip", 10), await tab.send("skip", 10), await tab.send("rate", 1.5) else { throw Wrong(text: "không ra lệnh được") }
+        try await Task.sleep(for: .seconds(2))
+        await tab.refreshFilm()
+        guard let then = tab.film, then.time > 20, then.rate == 1.5 else { throw Wrong(text: "tua ra \(tab.film?.time ?? -1), tốc độ \(tab.film?.rate ?? -1)") }
+        await tab.send("full")
+        try await Task.sleep(for: .seconds(3))
+        await tab.refreshFilm()
+        let full = tab.film?.isFull == true
+        while tab.videos.first(where: { $0.url.lastPathComponent == "mat.mp4" })?.refused == nil { try await Task.sleep(for: .milliseconds(200)) }
+        let good = tab.videos.first { $0.url.lastPathComponent == "phim.mp4" }
+        guard good != nil, good?.refused == nil else { throw Wrong(text: "link tốt bị báo nhầm") }
+        return "tua tới \(Int(then.time)) giây, 1,5x, toàn màn hình: \(full), cửa sổ nhỏ: \(then.canFloat), link 404 nhận đúng"
     }
 
     private func watch() async throws -> String {
