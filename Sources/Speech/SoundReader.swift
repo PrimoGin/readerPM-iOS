@@ -15,8 +15,6 @@ final class SoundReader: @unchecked Sendable {
     private let lock = NSLock()
     private var stopped = false
     private var ended = false
-    private var gotSound = false
-    private var hasSound: Bool { lock.withLock { gotSound } }
 
     /// Gọi ở luồng chính.
     @MainActor
@@ -39,32 +37,19 @@ final class SoundReader: @unchecked Sendable {
         media.addOption(String(cString: text))
         media.addOption(":no-sout-all") // chỉ một rãnh tiếng, không trộn hai tiếng
         if let track, track >= 0 { media.addOption(":audio-track-id=\(track)") }
-        if start.seek > 0 {
-            media.addOption(String(format: ":start-time=%.3f", start.seek))
-            // Mở ở thế đứng yên cho VLC nhảy xong đã, không thì nó nhả vài mẩu tiếng đầu phim trước khi nhảy.
-            media.addOption(":start-paused")
-        }
+        if start.seek > 0 { media.addOption(String(format: ":start-time=%.3f", start.seek)) }
         player.media = media
         self.player = player
         player.play()
-        guard start.seek > 0 else { return }
-        Task { @MainActor [weak self] in
-            // Bảo chạy tới khi có tiếng: lệnh tới sớm quá, lúc VLC chưa mở xong link, thì bị bỏ qua.
-            for _ in 0..<200 {
-                try? await Task.sleep(for: .milliseconds(300))
-                guard let self, let player = self.player, !self.hasSound, !self.isOver else { return }
-                player.play()
-            }
-        }
     }
 
     /// Chờ tối đa 0,3 giây. Không có gì thì trả 0.
     func read(_ out: inout [Int16]) -> (count: Int, at: Int64) {
         var at: Int64 = 0
         let n = Int(pcm_tap_read(tap, &out, Int32(out.count), 300, &at))
-        // Vẫn lọt tiếng đầu phim thì giờ nhảy vọt đúng bằng `base`: từ đó giờ của VLC chính là giờ trong phim.
+        // VLC đôi khi nhả vài mẩu tiếng đầu phim rồi mới nhảy. Khi đó giờ của nó vọt lên đúng bằng `base`, và từ đó
+        // giờ của VLC chính là giờ trong phim.
         if n > 0 && !settled {
-            lock.withLock { gotSound = true }
             if at - lastAt > 1000 && abs(at - base) < 3000 { shift = -base }
             settled = at > 8000
             lastAt = at
