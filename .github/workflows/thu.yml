@@ -1,11 +1,14 @@
 name: Thử trên iPhone giả lập
 # Chạy Sources/SelfTest.swift và chụp màn hình. Không phát hành gì. Tốn phút máy macOS, chỉ chạy khi cần.
-on: { workflow_dispatch: {} }
+on:
+  workflow_dispatch:
+    inputs:
+      may: { description: "macos-15 (chip Apple) hoặc macos-15-intel khi máy kia hết chỗ", default: macos-15 }
 permissions: { contents: read }
-concurrency: { group: thu, cancel-in-progress: true }
+concurrency: { group: "thu-${{ inputs.may }}", cancel-in-progress: true }
 jobs:
   thu:
-    runs-on: macos-15
+    runs-on: ${{ inputs.may }}
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
@@ -19,7 +22,7 @@ jobs:
           xcodegen generate
           set -o pipefail
           xcodebuild -project readerPM.xcodeproj -scheme readerPM -configuration Debug -sdk iphonesimulator \
-            -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=NO \
             CODE_SIGN_IDENTITY=- build > build.log 2>&1 || { grep -E "error:|Undefined|ld: " build.log | sort -u | head -60; exit 1; }
       - name: Chạy
         run: |
