@@ -4,12 +4,6 @@ import Observation
 import UIKit
 import VLCKitSPM
 
-/// Nơi lấy link phát và danh sách tập của một nguồn.
-struct PlaySource {
-    let links: @MainActor (PlayItem) async throws -> [URL]
-    let siblings: @MainActor (PlayItem) async throws -> [PlayItem]
-}
-
 enum PictureFit: String, CaseIterable, Identifiable {
     case fit = "Vừa màn hình"
     case fill = "Lấp đầy"
@@ -83,11 +77,11 @@ final class PlayerModel: NSObject, Identifiable {
     @ObservationIgnored var onClose: (() -> Void)?
     @ObservationIgnored let surface = PlayerSurface(frame: .zero)
 
-    @ObservationIgnored private let source: PlaySource
+    @ObservationIgnored private let catalog: Catalog
     @ObservationIgnored private let history: WatchHistory
     @ObservationIgnored private var player: VLCMediaPlayer?
     @ObservationIgnored private var picture: UIView?
-    @ObservationIgnored private var links: [URL] = []
+    @ObservationIgnored private var links: [PlayLink] = []
     @ObservationIgnored private var linkIndex = 0
     @ObservationIgnored private var opening: Task<Void, Never>?
     @ObservationIgnored private var ticker: Task<Void, Never>?
@@ -106,11 +100,11 @@ final class PlayerModel: NSObject, Identifiable {
     @ObservationIgnored private var firstBrightness: CGFloat?
     @ObservationIgnored private var closed = false
 
-    init(item: PlayItem, siblings: [PlayItem]?, history: WatchHistory, source: PlaySource) {
+    init(item: PlayItem, siblings: [PlayItem]?, history: WatchHistory, catalog: Catalog) {
         self.item = item
         self.siblings = siblings
         self.history = history
-        self.source = source
+        self.catalog = catalog
         super.init()
         surface.onResize = { [weak self] in self?.applyFit() }
     }
@@ -134,7 +128,7 @@ final class PlayerModel: NSObject, Identifiable {
         if siblings == nil {
             let first = item
             Task { [weak self] in
-                guard let found = try? await self?.source.siblings(first) else { return }
+                guard let found = try? await self?.catalog.siblings(of: first) else { return }
                 self?.siblings = found
             }
         }
@@ -170,7 +164,7 @@ final class PlayerModel: NSObject, Identifiable {
         shapeDecided = false
         opening = Task {
             do {
-                let found = try await source.links(next)
+                let found = try await catalog.links(for: next)
                 guard !Task.isCancelled, !closed else { return }
                 links = found
                 linkIndex = 0
@@ -195,8 +189,8 @@ final class PlayerModel: NSObject, Identifiable {
         surface.addSubview(view)
         picture = view
 
-        let media = VLCMedia(url: links[linkIndex])
-        media.addOption(":http-user-agent=" + PikPakAPI.userAgent)
+        let media = VLCMedia(url: links[linkIndex].url)
+        for option in links[linkIndex].options { media.addOption(option) }
         media.addOption(":network-caching=\(caching)")
         if position > 0 { media.addOption(String(format: ":start-time=%.3f", Double(position) / 1000)) }
         p.drawable = view

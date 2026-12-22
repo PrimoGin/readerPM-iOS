@@ -1,22 +1,18 @@
 import Foundation
 import Observation
 
-/// Một phim để phát, không phụ thuộc nguồn (sau này NAS dùng chung).
+/// Một phim để phát, không phụ thuộc nguồn. Với NAS, `fileId` và `folderId` là đường dẫn.
 struct PlayItem: Codable, Hashable, Identifiable, Sendable {
-    enum Source: String, Codable, Sendable { case pikPak }
+    enum Source: String, Codable, Sendable { case pikPak, nas }
 
     var source = Source.pikPak
+    /// Máy NAS chứa phim.
+    var server: String?
     let fileId: String
     let folderId: String
     let name: String
 
-    var id: String { source.rawValue + ":" + fileId }
-}
-
-extension PlayItem {
-    init(_ file: PikPakFile) {
-        self.init(fileId: file.id, folderId: file.parentId, name: file.name)
-    }
+    var id: String { [source.rawValue, server, fileId].compactMap { $0 }.joined(separator: ":") }
 }
 
 /// Chỗ đang xem dở của từng phim. Thời gian tính bằng mili giây.
@@ -44,7 +40,9 @@ final class WatchHistory {
         entries = saved ?? [:]
     }
 
-    var latest: Entry? { entries.values.max { $0.updated < $1.updated } }
+    func latest(_ source: PlayItem.Source) -> Entry? {
+        entries.values.filter { $0.item.source == source }.max { $0.updated < $1.updated }
+    }
 
     /// Cùng luật với readerPM: dưới 15 giây thì chưa nhớ; qua 90% và còn dưới 2 phút thì coi như xem xong.
     func record(_ item: PlayItem, position: Int64, duration: Int64) {

@@ -133,12 +133,13 @@ struct PikPakLoginForm: View {
     }
 }
 
-private struct FieldBox: ViewModifier {
+struct FieldBox: ViewModifier {
     var trailing: CGFloat = 16
+    var capitalization = TextInputAutocapitalization.never
 
     func body(content: Content) -> some View {
         content
-            .textInputAutocapitalization(.never)
+            .textInputAutocapitalization(capitalization)
             .autocorrectionDisabled()
             .padding(.leading, 16)
             .padding(.trailing, trailing)

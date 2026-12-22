@@ -10,12 +10,14 @@ Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ gh
 - Các file trong `Sources/`:
   - `readerPMApp`, `RootView` (4 tab, tấm xác minh), `Theme` (màu), `Keychain`.
   - `PikPak/`: `PikPakAPI` (actor, gọi mạng), `PikPakSession` (phiên trong Keychain), `PikPakFile` (đọc JSON), `PikPakModel` (trạng thái cho giao diện), `CaptchaSheet`, `PikPakLoginForm`.
-  - `Library/`: `LibraryView` (chọn nguồn), `FolderContent` (danh sách, thư mục con, sắp xếp). `Settings/SettingsView`.
-  - `Player/`: `PlayerModel` (điều khiển VLC), `PlayerView` (nút, bảng chọn), `PlayerGestures` (cử chỉ), `ScreenOrientation` (xoay), `WatchHistory` (chỗ xem dở, `PlayItem`), `Playback` (mở/đóng, nơi nối nguồn; NAS sẽ nối vào `PlaySource`).
+  - `Nas/`: `NasServer` (cấu hình, Keychain), `NasConnection` (dò đường, liệt kê, link phát), `TCPLink`, `FTPClient`, `WebDAVClient`, `NasModel` (danh sách máy, quét wifi), `NasViews` (danh sách, màn thêm/sửa).
+  - `Library/`: `LibraryView` (chọn nguồn), `Catalog` (cổng chung mọi nguồn: liệt kê, link phát, tập cùng thư mục), `FolderContent` (danh sách, thư mục con, sắp xếp). `Settings/SettingsView`.
+  - `Player/`: `PlayerModel` (điều khiển VLC), `PlayerView` (nút, bảng chọn), `PlayerGestures` (cử chỉ), `ScreenOrientation` (xoay), `WatchHistory` (chỗ xem dở, `PlayItem`), `Playback` (mở/đóng).
   - `Assets.xcassets`: LaunchBg #15122B, AppIcon 1024×1024 nền kem #FFF3DC (con rồng giấy Sơn gửi).
 - Sơn đã duyệt minh hoạ ("Minh họa đẹp, ok"), đã tạo repo này, máy là **iPhone 15 Pro** (chưa biết phiên bản iOS; máy ra đời với iOS 17 nên đặt tối thiểu iOS 17).
 - Phiên cũ giữ lại cho app Android; **app iOS làm ở phiên mới**.
-- **Việc kế tiếp:** Sơn cài thử theo danh sách ở mục 8, sửa lỗi gặp phải (gom lại rồi mới dựng). Sau đó tới NAS.
+- **Bước 4 (NAS) đã viết xong mã, CHƯA DỰNG** (22/12, sau bản `3e1460c`). Sơn chưa thử máy được nên bảo làm tiếp; bản .ipa ở release `test` là `3e1460c`, chưa có NAS.
+- **Việc kế tiếp:** bàn với Sơn bước 5 (phụ đề rời, dịch Gemini/Groq) rồi viết. Khi Sơn nói "build" thì dựng cả NAS; sửa lỗi Sơn gặp trên máy theo danh sách mục 8.
 - Minh hoạ 6, 7, 8 (Đăng nhập, Xác minh, Cài đặt) Sơn đã duyệt 22/12 11:47.
 - Quyết định 22/12 (Sơn): bắt đầu bằng khung + màn Main; NAS làm SMB, FTP, WebDAV cùng lúc; icon do Sơn gửi, nền kem.
 - Sơn chốt thứ tự mới (22/12 11:42): PikPak → VLC cơ bản → **dựng lần đầu** (vẫn chờ Sơn nói build) → NAS → phụ đề và dịch. Đề xuất chưa làm đăng nhập bằng refresh token. Link chia sẻ PikPak và thêm link/magnet (máy chủ PikPak tự tải): làm cả hai bằng nút "+" ở Thư viện, **sau** bản dựng đầu.
@@ -63,7 +65,7 @@ Việc cụ thể khi mở giai đoạn 1:
 - [x] Icon: AppIcon.png 1024×1024 nền kem #FFF3DC (Sơn gửi, đã đặt vào asset)
 - [x] (đã dựng, chưa thử máy) Bước 2: PikPak (đăng nhập, token, liệt kê, captcha).
 - [x] (đã dựng, chưa thử máy) Bước 3: trình phát VLC cơ bản (phát phim PikPak), rồi dựng lần đầu khi Sơn nói build.
-- [ ] Bước 4: NAS (SMB, FTP, WebDAV).
+- [x] (viết xong, chưa dựng) Bước 4: NAS (SMB, FTP, WebDAV).
 - [ ] Bước 5: phụ đề, dịch Gemini/Groq.
 - Dựng lần đầu nên làm sớm (khi Sơn đồng ý) để biết VLC và SMB có biên dịch, liên kết được không.
 
@@ -131,5 +133,14 @@ Việc cụ thể khi mở giai đoạn 1:
 - Tên hàm VLC đã đối chiếu header của đúng gói `vlckit-spm` 3.6.0.
 
 **Thử lần đầu:** đăng nhập và xác minh; mở lại app còn đăng nhập không; vào thư mục con; phát mp4 và mkv; tua; đổi tiếng, phụ đề; phim dọc và ngang tự xoay, nút xoay; vuốt sáng/tiếng; khoá màn hình; đóng rồi "Tiếp tục xem"; tập kế; có cuộc gọi đến.
+
+## 9. NAS (bước 4)
+- Liệt kê: SMB bằng AMSMB2, WebDAV bằng PROPFIND, FTP tự viết trên Network.framework (EPSV/PASV, MLSD rồi LIST). **Phát: VLC nối thẳng tới NAS** (`smb://`, `ftp://`, `http(s)://`), không qua máy chủ trung gian như Android. Gói VLC có sẵn libsmb2, dsm, ftp, http.
+- Tên và mật khẩu đưa cho VLC bằng `:smb-user`/`:smb-pwd`, `:ftp-user`/`:ftp-pwd`; WebDAV thì nằm trong địa chỉ. Không ghi địa chỉ này ra log.
+- Đường đi: luật của `Nas.java` (wifi nhà 1,5 giây, rồi Tailscale 6 giây, nhớ hai phút). Lỗi giữa chừng thì dò lại một lần. Lúc bấm "Kiểm tra và lưu" chờ lâu hơn vì iPhone có thể đang hỏi quyền mạng cục bộ.
+- Cả danh sách NAS nằm trong Keychain (`nas.servers`). Không có qBittorrent (torrent đã bỏ).
+- Chưa có minh hoạ riêng cho NAS: danh sách ở tab NAS của Thư viện và ở Cài đặt, màn thêm/sửa theo các ô của `NasEditActivity`.
+- Thư mục FTP tính từ thư mục đăng nhập (không thêm "/" ở đầu) để khớp cách VLC hiểu `ftp://`.
+- **Cần thử:** quyền mạng cục bộ lần đầu; "Tìm NAS trong wifi nhà"; ba giao thức; tên thư mục có dấu; mật khẩu có ký tự lạ; ở ngoài qua Tailscale; tua phim nặng trên SMB; Tập kế và Tiếp tục xem với phim NAS.
 
 **Dựng từ phiên Claude:** `gh workflow run build.yml` để chạy; xem release bằng `gh api repos/PrimoGin/readerPM-iOS/releases/tags/test` (`gh release` dùng GraphQL nên bị chặn). Dựng xong phải mở .ipa kiểm tra trước khi báo Sơn.

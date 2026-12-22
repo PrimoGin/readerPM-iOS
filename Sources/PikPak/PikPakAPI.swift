@@ -244,7 +244,7 @@ actor PikPakAPI {
 
     // MARK: - Kho
 
-    /// Mọi mục trong thư mục ("" là gốc). Thư mục trước, rồi theo tên, "Tập 2" trước "Tập 10".
+    /// Mọi mục trong thư mục ("" là gốc); xếp thứ tự ở `Catalog`.
     func list(folder: String) async throws -> [PikPakFile] {
         var out: [PikPakFile] = []
         var page = ""
@@ -262,10 +262,7 @@ actor PikPakAPI {
             page = res.text("next_page_token")
             if page.isEmpty || files.isEmpty { break }
         }
-        return out.sorted { a, b in
-            if a.isFolder != b.isFolder { return a.isFolder }
-            return a.name.localizedStandardCompare(b.name) == .orderedAscending
-        }
+        return out
     }
 
     /// Một file kèm link tải và link phát còn mới.

@@ -1,0 +1,110 @@
+import Foundation
+import Observation
+
+/// Một thư mục ở bất cứ nguồn nào.
+enum Folder: Hashable {
+    case pikPak(id: String)
+    case nas(server: String, path: String)
+}
+
+/// Thư mục kèm tên, dùng để chuyển màn.
+struct FolderPlace: Hashable {
+    let folder: Folder
+    let name: String
+}
+
+/// Một dòng trong danh sách, không phụ thuộc nguồn.
+struct LibraryEntry: Identifiable, Hashable {
+    let id: String
+    let name: String
+    let detail: String
+    /// Có giá trị khi là thư mục.
+    let folder: Folder?
+    let isVideo: Bool
+    let isSubtitle: Bool
+    /// Chỉ so sánh được trong cùng một thư mục.
+    let modified: String
+    let playItem: PlayItem
+
+    var isFolder: Bool { folder != nil }
+
+    init(_ f: PikPakFile) {
+        id = f.id
+        name = f.name
+        detail = f.detail
+        folder = f.isFolder ? .pikPak(id: f.id) : nil
+        isVideo = !f.isFolder && f.isVideo
+        isSubtitle = f.isSubtitle
+        modified = f.modified
+        playItem = PlayItem(source: .pikPak, fileId: f.id, folderId: f.parentId, name: f.name)
+    }
+
+    init(_ f: NasFile, server: String) {
+        let ext = (f.name as NSString).pathExtension.lowercased()
+        id = f.path
+        name = f.name
+        detail = f.isFolder ? "Thư mục" : f.size > 0 ? PikPakFile.sizeText(f.size) : ext.uppercased()
+        folder = f.isFolder ? .nas(server: server, path: f.path) : nil
+        isVideo = !f.isFolder && PikPakFile.videoExtensions.contains(ext)
+        isSubtitle = PikPakFile.subtitleExtensions.contains(ext)
+        modified = f.modified.map { String(format: "%014.0f", $0.timeIntervalSince1970) } ?? ""
+        playItem = PlayItem(source: .nas, server: server, fileId: f.path, folderId: NasPath.parent(f.path), name: f.name)
+    }
+}
+
+/// Link cho VLC, kèm tuỳ chọn riêng của nguồn (tên đăng nhập NAS...). Không ghi ra log.
+struct PlayLink: Equatable, Sendable {
+    let url: URL
+    var options: [String] = []
+}
+
+/// Cổng chung tới mọi nguồn: liệt kê thư mục, lấy link phát, tìm các tập cùng thư mục.
+@MainActor
+@Observable
+final class Catalog {
+    let pikpak: PikPakModel
+    let nas: NasModel
+
+    init(pikpak: PikPakModel, nas: NasModel) {
+        self.pikpak = pikpak
+        self.nas = nas
+    }
+
+    /// Thư mục trước, rồi theo tên, "Tập 2" trước "Tập 10".
+    func list(_ folder: Folder) async throws -> [LibraryEntry] {
+        let entries: [LibraryEntry]
+        switch folder {
+        case let .pikPak(id):
+            entries = try await pikpak.list(folder: id).map { LibraryEntry($0) }
+        case let .nas(server, path):
+            entries = try await nas.list(server: server, path: path).map { LibraryEntry($0, server: server) }
+        }
+        return entries.sorted { a, b in
+            if a.isFolder != b.isFolder { return a.isFolder }
+            return a.name.localizedStandardCompare(b.name) == .orderedAscending
+        }
+    }
+
+    func siblings(of item: PlayItem) async throws -> [PlayItem] {
+        let folder: Folder = item.source == .pikPak
+            ? .pikPak(id: item.folderId) : .nas(server: item.server ?? "", path: item.folderId)
+        return try await list(folder).filter(\.isVideo).map(\.playItem)
+    }
+
+    func links(for item: PlayItem) async throws -> [PlayLink] {
+        switch item.source {
+        case .nas:
+            return [try await nas.link(server: item.server ?? "", path: item.fileId)]
+        case .pikPak:
+            let file = try await pikpak.file(id: item.fileId)
+            var links: [PlayLink] = []
+            for text in [file.originalLink, file.mediaLink] where !text.isEmpty {
+                guard let url = URL(string: text) else { continue }
+                let link = PlayLink(url: url, options: [":http-user-agent=" + PikPakAPI.userAgent])
+                if !links.contains(link) { links.append(link) }
+            }
+            if links.isEmpty { throw PikPakError.message("PikPak không trả link cho phim này.") }
+            return links
+        }
+    }
+}

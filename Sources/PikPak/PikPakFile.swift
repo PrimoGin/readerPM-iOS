@@ -49,9 +49,11 @@ struct PikPakFile: Identifiable, Hashable, Sendable {
             || Self.videoExtensions.contains(fileExtension)
     }
 
-    var isSubtitle: Bool { ["srt", "ass", "ssa", "vtt", "sub"].contains(fileExtension) }
+    var isSubtitle: Bool { Self.subtitleExtensions.contains(fileExtension) }
 
-    private static let videoExtensions: Set<String> = [
+    static let subtitleExtensions: Set<String> = ["srt", "ass", "ssa", "vtt", "sub"]
+
+    static let videoExtensions: Set<String> = [
         "mp4", "mkv", "avi", "mov", "wmv", "flv", "webm", "m4v", "ts", "m2ts", "3gp", "rmvb", "mpg", "mpeg",
     ]
 

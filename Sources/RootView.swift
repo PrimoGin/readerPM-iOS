@@ -2,12 +2,18 @@ import SwiftUI
 
 struct RootView: View {
     @State private var pikpak: PikPakModel
+    @State private var nas: NasModel
+    @State private var catalog: Catalog
     @State private var playback: Playback
 
     init() {
         let pikpak = PikPakModel()
         _pikpak = State(initialValue: pikpak)
-        _playback = State(initialValue: Playback(pikpak: pikpak))
+        let nas = NasModel()
+        let catalog = Catalog(pikpak: pikpak, nas: nas)
+        _nas = State(initialValue: nas)
+        _catalog = State(initialValue: catalog)
+        _playback = State(initialValue: Playback(catalog: catalog))
     }
 
     var body: some View {
@@ -23,6 +29,8 @@ struct RootView: View {
         }
         .tint(Palette.tabActive)
         .environment(pikpak)
+        .environment(nas)
+        .environment(catalog)
         .environment(playback)
         // Đang mở phim thì tấm xác minh phải hiện từ trình phát, không hiện được từ màn nằm dưới.
         .captchaSheet(pikpak, active: playback.current == nil)

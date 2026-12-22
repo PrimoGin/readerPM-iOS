@@ -8,25 +8,25 @@ enum FolderSort: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
-/// Tải và giữ danh sách của một thư mục PikPak.
+/// Tải và giữ danh sách của một thư mục.
 @MainActor
 @Observable
 final class FolderLoader {
-    let folderId: String
-    private(set) var files: [PikPakFile]?
+    let folder: Folder
+    private(set) var files: [LibraryEntry]?
     private(set) var error: String?
     private(set) var loading = false
     @ObservationIgnored private var generation = 0
 
-    init(folderId: String) { self.folderId = folderId }
+    init(_ folder: Folder) { self.folder = folder }
 
-    func load(from pikpak: PikPakModel) async {
+    func load(from catalog: Catalog) async {
         generation += 1
         let mine = generation
         loading = true
         error = nil
         do {
-            let result = try await pikpak.list(folder: folderId)
+            let result = try await catalog.list(folder)
             guard mine == generation else { return }
             files = result
         } catch {
@@ -49,7 +49,7 @@ struct FolderContent: View {
     let title: String
     let loader: FolderLoader
 
-    @Environment(PikPakModel.self) private var pikpak
+    @Environment(Catalog.self) private var catalog
     @Environment(Playback.self) private var playback
     @AppStorage("pikpak.sort") private var sort = FolderSort.name
 
@@ -77,7 +77,7 @@ struct FolderContent: View {
                     Text(error)
                         .font(.subheadline)
                         .multilineTextAlignment(.center)
-                    Button("Thử lại") { Task { await loader.load(from: pikpak) } }
+                    Button("Thử lại") { Task { await loader.load(from: catalog) } }
                         .font(.body.weight(.semibold))
                         .frame(minHeight: 44)
                         .foregroundStyle(Palette.tabActive)
@@ -102,11 +102,11 @@ struct FolderContent: View {
             }
         }
         .task {
-            if loader.files == nil && !loader.loading { await loader.load(from: pikpak) }
+            if loader.files == nil && !loader.loading { await loader.load(from: catalog) }
         }
     }
 
-    private func sorted(_ files: [PikPakFile]) -> [PikPakFile] {
+    private func sorted(_ files: [LibraryEntry]) -> [LibraryEntry] {
         guard sort == .newest else { return files }
         return files.sorted { a, b in
             if a.isFolder != b.isFolder { return a.isFolder }
@@ -114,17 +114,17 @@ struct FolderContent: View {
         }
     }
 
-    private func rows(_ files: [PikPakFile]) -> some View {
+    private func rows(_ files: [LibraryEntry]) -> some View {
         LazyVStack(spacing: 0) {
             ForEach(files) { file in
-                if file.isFolder {
-                    NavigationLink(value: file) { FileRow(file: file) }
+                if let folder = file.folder {
+                    NavigationLink(value: FolderPlace(folder: folder, name: file.name)) { FileRow(file: file) }
                         .buttonStyle(.plain)
                 } else if file.isVideo {
                     Button {
-                        playback.play(PlayItem(file), siblings: files.filter(\.isVideo).map { PlayItem($0) })
+                        playback.play(file.playItem, siblings: files.filter(\.isVideo).map(\.playItem))
                     } label: {
-                        FileRow(file: file, progress: playback.history.entries[PlayItem(file).id]?.progress)
+                        FileRow(file: file, progress: playback.history.entries[file.playItem.id]?.progress)
                     }
                     .buttonStyle(.plain)
                 } else {
@@ -142,16 +142,16 @@ struct FolderContent: View {
     }
 }
 
-/// Màn một thư mục con.
+/// Màn một thư mục con, hoặc gốc của một NAS.
 struct FolderScreen: View {
-    let folder: PikPakFile
+    let place: FolderPlace
 
-    @Environment(PikPakModel.self) private var pikpak
+    @Environment(Catalog.self) private var catalog
     @State private var loader: FolderLoader
 
-    init(folder: PikPakFile) {
-        self.folder = folder
-        _loader = State(initialValue: FolderLoader(folderId: folder.id))
+    init(place: FolderPlace) {
+        self.place = place
+        _loader = State(initialValue: FolderLoader(place.folder))
     }
 
     var body: some View {
@@ -160,16 +160,16 @@ struct FolderScreen: View {
                 .padding(.bottom, 24)
         }
         // Task riêng: danh sách vẽ lại giữa chừng không làm huỷ lần tải.
-        .refreshable { await Task { await loader.load(from: pikpak) }.value }
+        .refreshable { await Task { await loader.load(from: catalog) }.value }
         .background(Palette.background.ignoresSafeArea())
-        .navigationTitle(folder.name)
+        .navigationTitle(place.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(Palette.background, for: .navigationBar)
     }
 }
 
 private struct FileRow: View {
-    let file: PikPakFile
+    let file: LibraryEntry
     var progress: Double?
 
     var body: some View {

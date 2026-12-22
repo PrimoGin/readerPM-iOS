@@ -12,10 +12,11 @@ enum LibrarySource: String, CaseIterable, Identifiable {
 
 struct LibraryView: View {
     @Environment(PikPakModel.self) private var pikpak
+    @Environment(Catalog.self) private var catalog
     @Environment(Playback.self) private var playback
     @AppStorage("library.source") private var source = LibrarySource.pikPak
-    @State private var path: [PikPakFile] = []
-    @State private var root = FolderLoader(folderId: "")
+    @State private var path: [FolderPlace] = []
+    @State private var root = FolderLoader(.pikPak(id: ""))
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -29,12 +30,12 @@ struct LibraryView: View {
             .scrollDismissesKeyboard(.interactively)
             .refreshable {
                 guard source == .pikPak, pikpak.isLoggedIn else { return }
-                await Task { await root.load(from: pikpak) }.value
+                await Task { await root.load(from: catalog) }.value
             }
             .background(Palette.background.ignoresSafeArea())
             .navigationTitle("Thư viện")
             .toolbarBackground(Palette.background, for: .navigationBar)
-            .navigationDestination(for: PikPakFile.self) { FolderScreen(folder: $0) }
+            .navigationDestination(for: FolderPlace.self) { FolderScreen(place: $0) }
         }
         .onChange(of: pikpak.isLoggedIn) {
             path = []
@@ -53,12 +54,19 @@ struct LibraryView: View {
                         .padding(.horizontal, 20)
                         .padding(.top, 14)
                 }
-                if let entry = playback.history.latest { ContinueCard(entry: entry) }
+                if let entry = playback.history.latest(.pikPak) { ContinueCard(entry: entry) }
                 FolderContent(title: "Thư mục của anh", loader: root)
             } else {
                 PikPakLoginForm()
             }
-        case .nas, .telegram, .local:
+        case .nas:
+            if let entry = playback.history.latest(.nas) { ContinueCard(entry: entry) }
+            NasList(opens: true)
+                .padding(.horizontal, 16)
+                .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20))
+                .padding(.horizontal, 16)
+                .padding(.top, 18)
+        case .telegram, .local:
             ContentUnavailableView(
                 "Chưa có",
                 systemImage: "externaldrive",

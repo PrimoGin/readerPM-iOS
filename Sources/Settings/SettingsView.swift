@@ -14,11 +14,8 @@ struct SettingsView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     section("PikPak") { account }
-                    section("Nguồn khác") {
-                        later("NAS")
-                        line
-                        later("Telegram")
-                    }
+                    section("NAS") { NasList(opens: false) }
+                    section("Nguồn khác") { later("Telegram") }
                     section("Dịch phụ đề") {
                         later("Khoá Groq")
                         line
