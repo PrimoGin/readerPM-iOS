@@ -74,6 +74,7 @@ enum DownloadNet {
     /// Tải trọn một mẩu; mạng chập chờn thì thử lại vài lần, mỗi lần chờ lâu hơn.
     static func piece(_ url: URL, _ headers: [String: String], range: ClosedRange<Int64>? = nil) async throws -> Data {
         var last: Error = URLError(.unknown)
+        var headers = headers
         for attempt in 0..<5 {
             try Task.checkCancellation()
             if attempt > 0 { try await Task.sleep(for: .seconds(Double(attempt) * 1.5)) }
@@ -90,6 +91,12 @@ enum DownloadNet {
                 return data
             } catch let error as DownloadRefused {
                 last = error
+                // Kho ảnh hay từ chối yêu cầu có ghi tên trang khác: thử lại một lần không ghi.
+                if error.text.contains("403"), headers["Referer"] != nil || headers["Origin"] != nil {
+                    headers["Referer"] = nil
+                    headers["Origin"] = nil
+                    continue
+                }
                 // 403, 404, 410 thường là link hết hạn; các mã khác có khi chỉ do máy chủ bận.
                 if error.text.contains("403") || error.text.contains("404") || error.text.contains("410") { throw error }
             } catch is CancellationError {

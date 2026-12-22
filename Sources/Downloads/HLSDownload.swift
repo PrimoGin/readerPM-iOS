@@ -289,13 +289,20 @@ enum HLSDownload {
     }
 
     /// Có trang đặt đầu file ảnh trước mỗi mẩu MPEG-TS; bỏ phần đó, bắt đầu từ byte đồng bộ 0x47 thật.
+    /// Đầu là ảnh thật (PNG, JPEG, GIF, WebP) thì ảnh có thể to, tìm xa hơn.
     static func clean(_ data: Data) -> Data {
-        let d = [UInt8](data.prefix(64 * 1024 + 377))
-        guard d.count > 376 else { return data }
-        for i in 0..<(d.count - 376) where d[i] == 0x47 && d[i + 188] == 0x47 && d[i + 376] == 0x47 {
-            return i == 0 ? data : Data(data.dropFirst(i))
+        let start = [UInt8](data.prefix(4))
+        let isPicture = [[0x89, 0x50, 0x4E, 0x47], [0xFF, 0xD8, 0xFF], [0x47, 0x49, 0x46, 0x38], [0x52, 0x49, 0x46, 0x46]]
+            .contains { (mark: [UInt8]) in start.starts(with: mark) }
+        let reach = min(data.count - 376, isPicture ? 4 * 1024 * 1024 : 64 * 1024)
+        guard reach > 0 else { return data }
+        let found = data.withUnsafeBytes { (d: UnsafeRawBufferPointer) -> Int? in
+            (0..<reach).first { i in
+                d[i] == 0x47 && d[i + 188] == 0x47 && d[i + 376] == 0x47 && (i + 564 >= d.count || d[i + 564] == 0x47)
+            }
         }
-        return data
+        guard let found, found > 0 else { return data }
+        return Data(data.dropFirst(found))
     }
 
     /// Ghép hình và tiếng fMP4 bằng bộ của Apple, không nén lại.
