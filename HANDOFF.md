@@ -4,7 +4,7 @@ Bàn giao cho phiên làm app iPhone. Viết 22/12/2026 11:30. **Đọc mục 0 
 Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ ghi tên secret.
 
 ## 0. Trạng thái
-- **Giai đoạn 1 đủ mã (PikPak, VLC, NAS, phụ đề rời và dịch), đã biên dịch được** (22/12 13:18, commit `2583b53`, Xcode 16.4, khoảng 1,5 phút một lần dựng). Bản .ipa ở release `test` là bản này. **Chưa chạy thử trên máy lần nào.**
+- **Giai đoạn 1 đủ mã (PikPak, VLC, NAS, phụ đề rời và dịch, nút "+", tìm kiếm, Trên máy), đã biên dịch được** (22/12 14:34, commit `6181c5b`, Xcode 16.4, khoảng 1,5 phút một lần dựng). Bản .ipa ở release `test` là bản này. **Chưa chạy thử trên máy lần nào.**
 - Lần dựng đầu (`f9148c4`) thiếu `AMSMB2.framework` trong gói, mở là văng: **đừng cài bản đó**. Đã thêm `embed: true` và bước kiểm thư viện động trong workflow.
 - Hằng số và SALTS khớp `PikPakApi.java`. **Chưa kiểm được:** giao diện, đăng nhập thật, trang xác minh, Keychain khi ký bằng Apple ID miễn phí.
 - Các file trong `Sources/`:
@@ -18,9 +18,8 @@ Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ gh
   - `Assets.xcassets`: LaunchBg #15122B, AppIcon 1024×1024 nền kem #FFF3DC (con rồng giấy Sơn gửi).
 - Sơn đã duyệt minh hoạ ("Minh họa đẹp, ok"), đã tạo repo này, máy là **iPhone 15 Pro** (chưa biết phiên bản iOS; máy ra đời với iOS 17 nên đặt tối thiểu iOS 17).
 - Phiên cũ giữ lại cho app Android; **app iOS làm ở phiên mới**.
-- **Sau bản `2583b53`, viết thêm và CHƯA DỰNG** (22/12): nút "+", tìm kiếm, tab "Trên máy" (mục 11).
 - **Việc kế tiếp:**
-  1. Sơn cài bản `test`, thử theo mục 8, 9, 10; gom lỗi sửa một lượt rồi mới dựng.
+  1. Sơn cài bản `test`, thử theo mục 8, 9, 10, 11; gom lỗi sửa một lượt rồi mới dựng.
   2. Việc nhỏ còn để dành: SubtitleCat.
   3. Giai đoạn 2: trình duyệt bắt link, tải về, thử yt-dlp (mục 6). Bàn trước.
   4. Giai đoạn 3: phụ đề AI SenseVoice, Moonshine. Giai đoạn 4: Telegram.
@@ -73,7 +72,7 @@ Việc cụ thể khi mở giai đoạn 1:
 - [x] (đã dựng, chưa thử máy) Bước 3: trình phát VLC cơ bản (phát phim PikPak), rồi dựng lần đầu khi Sơn nói build.
 - [x] (đã dựng, chưa thử máy) Bước 4: NAS (SMB, FTP, WebDAV).
 - [x] (đã dựng, chưa thử máy) Bước 5: phụ đề rời, dịch Groq/Gemini.
-- [x] (viết xong, chưa dựng) Nút "+", tìm kiếm, tab "Trên máy".
+- [x] (đã dựng, chưa thử máy) Nút "+", tìm kiếm, tab "Trên máy".
 - [ ] Để sau: tìm phụ đề trên SubtitleCat.
 - Dựng lần đầu nên làm sớm (khi Sơn đồng ý) để biết VLC và SMB có biên dịch, liên kết được không.
 
