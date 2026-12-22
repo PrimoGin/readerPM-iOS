@@ -4,11 +4,13 @@ Bàn giao cho phiên làm app iPhone. Viết 22/12/2026 11:30. **Đọc mục 0 
 Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ ghi tên secret.
 
 ## 0. Trạng thái
-- **Chưa có mã app.** Chưa chạy CI lần nào, chưa có .ipa nào.
+- **Đã có mã app bước 1 của giai đoạn 1** (22/12, chưa dựng): `Sources/` gồm `readerPMApp.swift`, `Theme.swift` (bảng màu lấy từ minh hoạ), `RootView.swift` (4 tab), `Models.swift`, `LibraryView.swift` (màn Thư viện, dữ liệu mẫu), `Assets.xcassets` (LaunchBg #15122B; **AppIcon chưa có ảnh**, chờ Sơn gửi). Chưa chạy CI lần nào, chưa có .ipa nào.
+- Mã Swift viết trên Linux, **chưa biên dịch thử**; lỗi chỉ biết khi dựng.
 - Đã có: khung `project.yml` (XcodeGen), `.github/workflows/build.yml`, bản thử bắt link và minh hoạ trong `research/`. Khung mới chỉ kiểm tra đúng cú pháp YAML, **chưa dựng thử**.
 - Sơn đã duyệt minh hoạ ("Minh họa đẹp, ok"), đã tạo repo này, máy là **iPhone 15 Pro** (chưa biết phiên bản iOS; máy ra đời với iOS 17 nên đặt tối thiểu iOS 17).
 - Phiên cũ giữ lại cho app Android; **app iOS làm ở phiên mới**.
-- **Việc kế tiếp:** giai đoạn 1 (mục 3).
+- **Việc kế tiếp:** giai đoạn 1 bước 2 (PikPak: đăng nhập, token, liệt kê, captcha). Chờ Sơn gửi ảnh icon.
+- Quyết định 22/12 (Sơn): bắt đầu bằng khung + màn Main; NAS làm SMB, FTP, WebDAV cùng lúc (bước 3); icon do Sơn gửi.
 
 **Câu mở đầu Sơn dán vào phiên mới:**
 > Anh làm app readerPM cho iPhone. Repo private PrimoGin/readerPM-iOS, nhánh main. Em đọc HANDOFF.md rồi làm tiếp với anh từ giai đoạn 1. Mã Android để tham khảo ở PrimoGin/readerPM, nhánh claude/project-thread-4u05yu. Nhớ: viết tiếng Việt, bàn với anh trước, chỉ dựng khi anh nói build; commit chưa dựng thêm [skip ci]; làm đến đâu viết HANDOFF đến đấy.
@@ -48,8 +50,11 @@ Minh hoạ đã duyệt: https://claude.ai/artifact/UnrRBgVAYFknGXtbrC4Tty (riê
 4. Telegram (TDLib).
 
 Việc cụ thể khi mở giai đoạn 1:
-- Thêm `Sources/Assets.xcassets` có **AppIcon** và màu **LaunchBg** (#15122B): `project.yml` đã nhắc tới, hiện chưa có.
-- Viết app SwiftUI theo minh hoạ, xoá `Sources/.gitkeep`.
+- [x] Thêm `Sources/Assets.xcassets` có màu **LaunchBg** (#15122B). **AppIcon**: khung đã có, chờ ảnh.
+- [x] Viết app SwiftUI theo minh hoạ (bước 1: khung + màn Thư viện, dữ liệu mẫu). Xoá `Sources/.gitkeep`.
+- [ ] Bước 2: PikPak (đăng nhập, token, liệt kê, captcha).
+- [ ] Bước 3: NAS (SMB, FTP, WebDAV).
+- [ ] Bước 4: trình phát VLC, phụ đề, dịch Gemini/Groq.
 - Dựng lần đầu nên làm sớm (khi Sơn đồng ý) để biết VLC và SMB có biên dịch, liên kết được không.
 
 ## 4. Mã Android để chuyển sang (không dùng lại trực tiếp được)
