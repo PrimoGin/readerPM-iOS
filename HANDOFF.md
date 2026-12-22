@@ -12,6 +12,7 @@ Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ gh
   - `PikPak/`: `PikPakAPI` (actor, gọi mạng), `PikPakSession` (phiên trong Keychain), `PikPakFile` (đọc JSON), `PikPakModel` (trạng thái cho giao diện), `CaptchaSheet`, `PikPakLoginForm`.
   - `Nas/`: `NasServer` (cấu hình, Keychain), `NasConnection` (dò đường, liệt kê, link phát), `TCPLink`, `FTPClient`, `WebDAVClient`, `NasModel` (danh sách máy, quét wifi), `NasViews` (danh sách, màn thêm/sửa).
   - `Local/`: `LocalFiles` (thư mục Documents, chép vào, xoá), `LocalView`. `PikPak/PikPakLinks` + `AddLinksSheet`: nút "+". `Library/SearchScreen`: tìm kiếm.
+  - `Browser/`: `BrowserModel` (thẻ, lời nhắc), `BrowserTab` (WKWebView, luật mở trang, bắt video), `CaptureScript`, `HLSPlaylist`, `AdBlocker` + `FilterConverter`, `BrowserStore` (ghim, lịch sử), `BrowserView`.
   - `Subtitles/`: `SubtitleFile` (đọc srt/vtt/ass, đoán bảng mã, tiếng, khớp tên), `SubtitleModel` (tự bật, dịch trước, đưa câu lên hình), `TranslateFormat` (lời dặn, JSON, `parse`), `GroqClient`, `GeminiClient`, `Translators` (Groq trước), `SubtitleViews` (chữ trên hình, bảng Phụ đề, màn nhập khoá).
   - `Library/`: `LibraryView` (chọn nguồn), `Catalog` (cổng chung mọi nguồn: liệt kê, link phát, tập cùng thư mục), `FolderContent` (danh sách, thư mục con, sắp xếp). `Settings/SettingsView`.
   - `Player/`: `PlayerModel` (điều khiển VLC), `PlayerView` (nút, bảng chọn), `PlayerGestures` (cử chỉ), `ScreenOrientation` (xoay), `WatchHistory` (chỗ xem dở, `PlayItem`), `Playback` (mở/đóng).
@@ -19,10 +20,11 @@ Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ gh
 - Sơn đã duyệt minh hoạ ("Minh họa đẹp, ok"), đã tạo repo này, máy là **iPhone 15 Pro** (chưa biết phiên bản iOS; máy ra đời với iOS 17 nên đặt tối thiểu iOS 17).
 - Phiên cũ giữ lại cho app Android; **app iOS làm ở phiên mới**.
 - Đánh số bản và ghi chú tự động đã chạy đúng ở Bản 2. Phần xoá bản cũ nhất mới thử bằng dữ liệu giả, xem lại khi dựng Bản 4.
+- **Giai đoạn 2 phần 1 (trình duyệt) đã viết xong mã, CHƯA DỰNG** (22/12, sau Bản 2; mục 12). Sơn chưa thử Bản 2.
 - **Việc kế tiếp:**
   1. Sơn cài Bản 2, thử theo mục 8, 9, 10, 11; gom lỗi sửa một lượt rồi mới dựng.
   2. (Giai đoạn 1 không còn việc nào để dành.)
-  3. Giai đoạn 2: trình duyệt bắt link, tải về, thử yt-dlp (mục 6). Bàn trước.
+  3. Giai đoạn 2 phần 2: Tải về; phần 3: thử yt-dlp (mục 6). Bàn trước.
   4. Giai đoạn 3: phụ đề AI SenseVoice, Moonshine. Giai đoạn 4: Telegram.
 - Minh hoạ 6, 7, 8 (Đăng nhập, Xác minh, Cài đặt) Sơn đã duyệt 22/12 11:47.
 - Quyết định 22/12 (Sơn): bắt đầu bằng khung + màn Main; NAS làm SMB, FTP, WebDAV cùng lúc; icon do Sơn gửi, nền kem.
@@ -47,7 +49,7 @@ Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ gh
 | PikPak, NAS, lõi VLC, phụ đề | Torrent |
 | Dịch bằng API Gemini và Groq | Dịch trên máy (Hy-MT3) |
 | Phụ đề AI bằng mô hình nhẹ (SenseVoice, Moonshine) | Mô hình nặng (Qwen3, Haas, Parakeet) |
-| Trình duyệt bắt link, tải video | Tải nền |
+| Trình duyệt bắt link, tải video | |
 | Thử gắn Python + yt-dlp | Tự cập nhật trong app |
 | Telegram | |
 
@@ -173,5 +175,16 @@ Việc cụ thể khi mở giai đoạn 1:
 - **Trên máy:** thư mục Documents của app, thấy được trong app Tệp. Chọn từ Tệp hoặc Ảnh là chép vào (tốn thêm chỗ). Giữ tay vào phim để xoá.
 - Trang xác minh: tấm "Thêm link" tự hiện (`captchaInSheet`), RootView nhường.
 - **Cần thử:** link chia sẻ có và không có mật khẩu; magnet; tìm trong kho lớn có bị PikPak chặn không; chép phim nặng từ Tệp, clip từ Ảnh; xoá phim.
+
+## 12. Trình duyệt (giai đoạn 2, phần 1)
+**Sơn chốt 22/12 15:37:** làm trình duyệt trước; làm như bên readerPM. **Tải nền thì Sơn không muốn bỏ hẳn:** phần Tải về phải giữ màn hình sáng khi đang tải, mở lại app thì tải tiếp. Trang Sơn hay xem là trang phim hoạt hình 3D; vẫn theo ranh giới mục 1: bắt link chung cho mọi trang, không viết riêng cho trang nào, không ghim sẵn.
+
+- **Có:** nhiều thẻ (giữ 5 trang trong bộ nhớ, mở lại app còn thẻ), trang đầu với ô ghim và trang vừa xem, lịch sử, thanh địa chỉ có gợi ý, tìm trong trang, trang cho máy tính, giữ link để mở thẻ mới, chia sẻ, mở bằng Safari, chặn quảng cáo, giữ cửa sổ bật lên và chuyển trang lạ (bấm lời nhắc để mở), link chia sẻ PikPak/magnet/ed2k mở tấm "Thêm vào PikPak".
+- **Khác readerPM, iPhone không làm được hoặc chưa làm:** không có scriptlet và luật `:has-text` của uBlock, không đếm được số mục đã chặn, chưa có chọn phần tử để ẩn, chưa nhận diện banner tự chế của trang, không có DNS riêng và tách gói.
+- **Chặn quảng cáo:** tải EasyList, ABPVN, uBlock, Peter Lowe (EasyPrivacy tắt sẵn vì nặng), đổi sang `WKContentRuleList`, 25.000 quy tắc một danh sách, danh sách hỏng thì chia đôi. Bản nháp Python thử trên danh sách thật ra khoảng 60.000 quy tắc chặn, 12.500 ẩn; **bản Swift và việc WebKit có nhận hay không thì chưa thử**. Mỗi tuần tự làm mới.
+- **Bắt video:** `capture.js` (chuỗi trong `CaptureScript.swift` phải giống `research/capture/capture.js`, thêm `ua`). Chạy lại bài thử Chromium 7/7. App đọc trước HLS để hiện chất lượng, độ dài; luồng có khoá bản quyền thì không cho phát.
+- **Phát:** VLC, gửi kèm Referer và User-Agent. VLC 3 không nhận cookie nên trang đòi cookie có thể không phát được. Đoạn HLS có "đầu giả" chưa làm sạch (làm chung với phần Tải về). Phim web không lưu vào Tiếp tục xem.
+- Tab Trình duyệt được xoay ngang (`ScreenOrientation.base`), các tab khác đứng dọc.
+- **Cần thử:** bộ lọc nạp lần đầu mất bao lâu; trang có bị nhận ra không phải Safari không; bắt link; Xem ngay; đăng nhập trang; video toàn màn hình; mở lại app còn thẻ.
 
 **Dựng từ phiên Claude:** `gh workflow run build.yml` để chạy; xem release bằng `gh api repos/PrimoGin/readerPM-iOS/releases` (`gh release` dùng GraphQL nên bị chặn). Dựng xong phải mở .ipa kiểm tra trước khi báo Sơn.

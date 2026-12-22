@@ -1,0 +1,139 @@
+import Foundation
+import Observation
+import UIKit
+
+/// Trình duyệt: các thẻ, trang ghim, lịch sử, chặn quảng cáo và lời nhắc trên trang.
+@MainActor
+@Observable
+final class BrowserModel {
+    struct Notice: Identifiable {
+        let id = UUID()
+        let text: String
+        var action: (@MainActor () -> Void)?
+    }
+
+    struct PikPakLink: Identifiable {
+        let text: String
+        var id: String { text }
+    }
+
+    private(set) var tabs: [BrowserTab] = []
+    private(set) var activeId = UUID()
+    let store = BrowserStore()
+    let blocker = AdBlocker()
+    var notice: Notice?
+    /// Link chia sẻ hoặc magnet vừa bấm, chờ gửi sang PikPak.
+    var pikpakLink: PikPakLink?
+
+    var guardsJumps = UserDefaults.standard.object(forKey: "browser.guard") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(guardsJumps, forKey: "browser.guard") }
+    }
+
+    /// Số trang giữ trong bộ nhớ cùng lúc; thẻ cũ hơn thì ngủ, chọn lại sẽ tải lại.
+    private static let liveLimit = 5
+
+    init() {
+        let saved = UserDefaults.standard.data(forKey: "browser.tabs")
+            .flatMap { try? JSONDecoder().decode([WebPage].self, from: $0) } ?? []
+        tabs = saved.map { BrowserTab(browser: self, url: $0.url, title: $0.title) }
+        if tabs.isEmpty { tabs = [BrowserTab(browser: self)] }
+        let index = UserDefaults.standard.integer(forKey: "browser.active")
+        activeId = tabs[tabs.indices.contains(index) ? index : 0].id
+    }
+
+    var active: BrowserTab { tabs.first { $0.id == activeId } ?? tabs[0] }
+
+    // MARK: - Thẻ
+
+    func newTab(_ address: String? = nil, inBackground: Bool = false) {
+        let tab = BrowserTab(browser: self)
+        let place = tabs.firstIndex { $0.id == activeId }.map { $0 + 1 } ?? tabs.count
+        tabs.insert(tab, at: address == nil ? tabs.count : place)
+        if let url = address.flatMap({ URL(string: $0) }) { tab.open(url) }
+        if inBackground { notice = Notice(text: "Đã mở thẻ mới ở nền") } else { select(tab) }
+        trim()
+        remember()
+    }
+
+    func select(_ tab: BrowserTab) {
+        if tab.id != activeId { active.web?.pauseAllMediaPlayback() }
+        activeId = tab.id
+        if !tab.showsStart { tab.wake() }
+        tab.lastUsed = Date()
+        trim()
+        remember()
+    }
+
+    func close(_ tab: BrowserTab) {
+        guard let i = tabs.firstIndex(where: { $0.id == tab.id }) else { return }
+        tab.sleep()
+        tabs.remove(at: i)
+        if tabs.isEmpty { tabs = [BrowserTab(browser: self)] }
+        if tab.id == activeId { select(tabs[min(i, tabs.count - 1)]) }
+        remember()
+    }
+
+    func closeAll() {
+        tabs.forEach { $0.sleep() }
+        tabs = [BrowserTab(browser: self)]
+        activeId = tabs[0].id
+        remember()
+    }
+
+    private func trim() {
+        let live = tabs.filter { $0.web != nil && $0.id != activeId }.sorted { $0.lastUsed > $1.lastUsed }
+        live.dropFirst(Self.liveLimit - 1).forEach { $0.sleep() }
+    }
+
+    func remember() {
+        let pages = tabs.map { WebPage(url: $0.showsStart ? "" : $0.url, title: $0.title) }
+        UserDefaults.standard.set(try? JSONEncoder().encode(pages), forKey: "browser.tabs")
+        UserDefaults.standard.set(tabs.firstIndex { $0.id == activeId } ?? 0, forKey: "browser.active")
+    }
+
+    // MARK: - Mở trang
+
+    func go(_ typed: String) {
+        let text = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        if Self.isPikPakLink(text) {
+            sendToPikPak(text)
+        } else if let url = WebAddress.url(from: text) {
+            active.open(url)
+            remember()
+        }
+    }
+
+    func visited(_ tab: BrowserTab) {
+        store.visit(tab.url, title: tab.title)
+        remember()
+    }
+
+    /// Tab Trình duyệt vừa hiện ra.
+    func appeared() async {
+        if !active.showsStart { active.wake() }
+        await blocker.prepare()
+        refreshRules()
+    }
+
+    /// Bộ lọc hoặc công tắc vừa đổi: gắn lại cho các thẻ đang mở. Trang đang xem cần tải lại mới thấy.
+    func refreshRules() { tabs.forEach { $0.applyRules(for: $0.url) } }
+
+    // MARK: - Lời nhắc
+
+    static func isPikPakLink(_ address: String) -> Bool {
+        let low = address.lowercased()
+        return low.hasPrefix("magnet:") || low.hasPrefix("ed2k:") || low.contains("mypikpak.com/s/")
+    }
+
+    func sendToPikPak(_ address: String) { pikpakLink = PikPakLink(text: address) }
+
+    /// Trang muốn đi nơi khác: giữ lại, anh bấm vào lời nhắc mới mở.
+    func askToLeave(_ address: String, from tab: BrowserTab) {
+        guard tab.id == activeId, let url = URL(string: address) else { return }
+        let isWeb = address.lowercased().hasPrefix("http")
+        let place = isWeb ? WebAddress.host(address) : "một app khác"
+        notice = Notice(text: "Đã giữ lại: trang muốn mở \(place). Bấm để mở.") { [weak self] in
+            if isWeb { self?.newTab(address) } else { UIApplication.shared.open(url) }
+        }
+    }
+}

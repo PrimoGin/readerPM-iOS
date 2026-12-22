@@ -1,0 +1,650 @@
+import SwiftUI
+import WebKit
+
+/// Tab Trình duyệt (minh hoạ số 2).
+struct BrowserView: View {
+    @Environment(PikPakModel.self) private var pikpak
+    @Environment(Playback.self) private var playback
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var browser = BrowserModel()
+    @State private var text = ""
+    @State private var sheet: Sheet?
+    @State private var showsTabs = false
+    @FocusState private var typing: Bool
+
+    private enum Sheet: String, Identifiable {
+        case videos, history, blocker
+        var id: String { rawValue }
+    }
+
+    var body: some View {
+        let tab = browser.active
+        VStack(spacing: 0) {
+            bar(tab)
+            ZStack(alignment: .bottom) {
+                Palette.background
+                if let web = tab.web, !tab.showsStart {
+                    WebContainer(web: web).ignoresSafeArea(.keyboard, edges: .bottom)
+                }
+                if tab.showsStart { StartPage(browser: browser) }
+                if let failure = tab.failure, !tab.showsStart { failed(failure, tab) }
+                if typing { AddressSuggestions(browser: browser, text: text, choose: go) }
+                if !typing { overlays(tab) }
+            }
+        }
+        .background(Palette.tabBar.ignoresSafeArea(edges: .top))
+        .task { await browser.appeared() }
+        .onAppear { ScreenOrientation.setBase(.allButUpsideDown) }
+        .onDisappear {
+            ScreenOrientation.setBase(.portrait)
+            browser.active.web?.pauseAllMediaPlayback()
+        }
+        .onChange(of: scenePhase) { if scenePhase == .background { browser.remember() } }
+        .onChange(of: typing) { if typing { text = tab.showsStart ? "" : tab.url } }
+        .onChange(of: browser.blocker.rules) { browser.refreshRules() }
+        .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)) { note in
+            // Bấm vào thanh địa chỉ là chọn hết, gõ đè luôn.
+            guard typing, let field = note.object as? UITextField else { return }
+            Task { @MainActor in field.selectAll(nil) }
+        }
+        .sheet(item: $sheet) { which in
+            switch which {
+            case .videos: VideosSheet(tab: tab) { play($0, tab) }
+            case .history: HistorySheet(browser: browser)
+            case .blocker: BlockerSheet(browser: browser)
+            }
+        }
+        .sheet(item: $browser.pikpakLink) { link in
+            if pikpak.isLoggedIn {
+                AddLinksSheet(initial: link.text) {}
+            } else {
+                ContentUnavailableView("Chưa đăng nhập PikPak", systemImage: "person.crop.circle.badge.xmark",
+                                       description: Text("Anh đăng nhập ở tab Thư viện rồi bấm lại link này nhé."))
+                    .presentationDetents([.medium])
+            }
+        }
+        .fullScreenCover(isPresented: $showsTabs) { TabsGrid(browser: browser) }
+    }
+
+    // MARK: - Thanh địa chỉ
+
+    private func bar(_ tab: BrowserTab) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 4) {
+                if !typing {
+                    icon("chevron.left", "Quay lại") { tab.back() }
+                        .disabled(tab.showsStart)
+                }
+                HStack(spacing: 4) {
+                    TextField("", text: $text, prompt: Text("Tìm hoặc nhập địa chỉ").foregroundStyle(Palette.textMuted))
+                        .focused($typing)
+                        .keyboardType(.webSearch)
+                        .submitLabel(.go)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .onSubmit { go(text) }
+                        .opacity(typing || tab.showsStart ? 1 : 0)
+                        .overlay(alignment: .leading) {
+                            if !typing && !tab.showsStart {
+                                Text(WebAddress.host(tab.url)).lineLimit(1).allowsHitTesting(false)
+                            }
+                        }
+                        .accessibilityLabel("Địa chỉ trang")
+                    if !typing && !tab.showsStart {
+                        let pinned = browser.store.isPinned(tab.url)
+                        Button { browser.store.togglePin(tab.url, title: tab.title) } label: {
+                            Image(systemName: pinned ? "star.fill" : "star")
+                                .foregroundStyle(pinned ? Palette.tabActive : Palette.textMuted)
+                                .frame(width: 36, height: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .accessibilityLabel(pinned ? "Bỏ ghim trang" : "Ghim trang")
+                    }
+                }
+                .padding(.leading, 14)
+                .padding(.trailing, 4)
+                .frame(height: 44)
+                .background(Palette.surface, in: RoundedRectangle(cornerRadius: 14))
+                if typing {
+                    Button("Huỷ") { typing = false }.frame(minHeight: 44).padding(.horizontal, 8)
+                } else {
+                    Button {
+                        Task {
+                            await tab.takePicture()
+                            showsTabs = true
+                        }
+                    } label: {
+                        Text("\(browser.tabs.count)")
+                            .font(.footnote.weight(.bold))
+                            .frame(width: 24, height: 24)
+                            .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(lineWidth: 1.8))
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityLabel("Các thẻ, đang mở \(browser.tabs.count)")
+                    menu(tab)
+                }
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 8)
+            ProgressView(value: min(1, max(0, tab.progress)))
+                .progressViewStyle(.linear)
+                .tint(Palette.accent)
+                .opacity(tab.isLoading && !tab.showsStart ? 1 : 0)
+                .frame(height: 2)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(Palette.text)
+        .background(Palette.tabBar)
+    }
+
+    private func menu(_ tab: BrowserTab) -> some View {
+        let page = !tab.showsStart
+        return Menu {
+            if page {
+                Button("Tải lại", systemImage: "arrow.clockwise") { tab.reload() }
+            }
+            Button("Tiến", systemImage: "chevron.right") { tab.forward() }
+                .disabled(page ? !tab.canGoForward : tab.url.isEmpty)
+            if page {
+                Button("Tìm trong trang", systemImage: "magnifyingglass") { tab.find() }
+                Toggle("Trang cho máy tính", systemImage: "desktopcomputer",
+                       isOn: Binding(get: { tab.isDesktop }, set: { tab.setDesktop($0) }))
+                if let url = URL(string: tab.url) {
+                    ShareLink(item: url) { Label("Chia sẻ", systemImage: "square.and.arrow.up") }
+                    Button("Mở bằng Safari", systemImage: "safari") { UIApplication.shared.open(url) }
+                }
+                Divider()
+                Button("Trang đầu", systemImage: "house") { tab.goHome() }
+            }
+            Button("Thẻ mới", systemImage: "plus") { browser.newTab() }
+            Button("Lịch sử", systemImage: "clock") { sheet = .history }
+            Button("Chặn quảng cáo", systemImage: "shield") { sheet = .blocker }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 19, weight: .medium))
+                .frame(width: 40, height: 44)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel("Thêm")
+    }
+
+    private func icon(_ name: String, _ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: name)
+                .font(.system(size: 19, weight: .medium))
+                .frame(width: 40, height: 44)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel(label)
+    }
+
+    private func go(_ typed: String) {
+        typing = false
+        browser.go(typed)
+    }
+
+    // MARK: - Trên trang
+
+    @ViewBuilder private func overlays(_ tab: BrowserTab) -> some View {
+        VStack(alignment: .trailing, spacing: 10) {
+            if !tab.videos.isEmpty && !tab.showsStart {
+                Button { sheet = .videos } label: {
+                    Label("\(tab.videos.count) video", systemImage: "play.fill")
+                        .font(.body.weight(.semibold))
+                        .padding(.horizontal, 20)
+                        .frame(minHeight: 48)
+                        .background(Palette.accentButton, in: Capsule())
+                        .foregroundStyle(.white)
+                        .shadow(color: .black.opacity(0.4), radius: 8, y: 3)
+                }
+                .accessibilityLabel("Tìm thấy \(tab.videos.count) video")
+            }
+            if let notice = browser.notice {
+                HStack(spacing: 4) {
+                    Button {
+                        browser.notice = nil
+                        notice.action?()
+                    } label: {
+                        Text(notice.text)
+                            .font(.subheadline)
+                            .multilineTextAlignment(.leading)
+                            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                    icon("xmark", "Đóng lời nhắc") { browser.notice = nil }
+                }
+                .padding(.leading, 16)
+                .foregroundStyle(Palette.text)
+                .background(Palette.surfaceRaised, in: RoundedRectangle(cornerRadius: 16))
+                .shadow(color: .black.opacity(0.4), radius: 8, y: 3)
+                .task(id: notice.id) {
+                    try? await Task.sleep(for: .seconds(7))
+                    if !Task.isCancelled && browser.notice?.id == notice.id { browser.notice = nil }
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+
+    private func failed(_ text: String, _ tab: BrowserTab) -> some View {
+        VStack(spacing: 14) {
+            Text("Chưa mở được trang").font(.headline)
+            Text(text).font(.subheadline).foregroundStyle(Palette.textMuted).multilineTextAlignment(.center)
+            Button("Tải lại") { tab.reload() }
+                .font(.body.weight(.semibold))
+                .padding(.horizontal, 26)
+                .frame(minHeight: 48)
+                .background(Palette.accentButton, in: Capsule())
+                .buttonStyle(.plain)
+        }
+        .foregroundStyle(Palette.text)
+        .padding(30)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Palette.background)
+    }
+
+    private func play(_ video: FoundVideo, _ tab: BrowserTab) {
+        sheet = nil
+        tab.web?.pauseAllMediaPlayback()
+        let name = tab.title.isEmpty ? WebAddress.host(tab.url) : tab.title
+        Task {
+            // Chờ tấm này trượt xuống xong mới mở trình phát, mở chồng thì iOS bỏ qua.
+            try? await Task.sleep(for: .seconds(0.6))
+            playback.play(PlayItem(source: .web, fileId: video.url.absoluteString, folderId: "", name: name,
+                                   headers: video.headers), folder: [])
+        }
+    }
+}
+
+/// Đặt trang của thẻ đang chọn vào màn hình; đổi thẻ thì tráo trang, không tải lại.
+private struct WebContainer: UIViewRepresentable {
+    let web: WKWebView
+
+    func makeUIView(context: Context) -> UIView { UIView() }
+
+    func updateUIView(_ box: UIView, context: Context) {
+        // Trang đang phóng to toàn màn hình thì WebKit giữ nó ở cửa sổ khác, đừng giành lại.
+        guard web.superview !== box, web.fullscreenState == .notInFullscreen else { return }
+        box.subviews.forEach { $0.removeFromSuperview() }
+        web.frame = box.bounds
+        web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        box.addSubview(web)
+    }
+}
+
+/// Trang đầu: các ô đã ghim và trang vừa xem.
+private struct StartPage: View {
+    let browser: BrowserModel
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                if browser.store.pins.isEmpty {
+                    Text("Gõ địa chỉ hoặc từ khoá vào thanh trên cùng. Bấm ngôi sao để ghim trang vào đây.")
+                        .foregroundStyle(Palette.textMuted)
+                } else {
+                    Text("Đã ghim").font(.headline)
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 16) {
+                        ForEach(browser.store.pins) { page in pin(page) }
+                    }
+                }
+                if !browser.store.history.isEmpty {
+                    Text("Vừa xem").font(.headline)
+                    VStack(spacing: 0) {
+                        ForEach(browser.store.history.prefix(8)) { page in
+                            Button { browser.go(page.url) } label: { PageRow(page: page) }
+                        }
+                    }
+                }
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Palette.text)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(20)
+        }
+        .background(Palette.background)
+    }
+
+    private func pin(_ page: WebPage) -> some View {
+        Button { browser.go(page.url) } label: {
+            VStack(spacing: 6) {
+                Text(page.host.prefix(1).uppercased())
+                    .font(.title2.bold())
+                    .frame(width: 52, height: 52)
+                    .background(Palette.thumb, in: RoundedRectangle(cornerRadius: 16))
+                Text(page.name).font(.caption).lineLimit(2).multilineTextAlignment(.center)
+            }
+            .frame(maxWidth: .infinity, alignment: .top)
+            .contentShape(Rectangle())
+        }
+        .contextMenu {
+            Button("Bỏ ghim", systemImage: "star.slash", role: .destructive) {
+                browser.store.togglePin(page.url, title: page.title)
+            }
+        }
+    }
+}
+
+private struct PageRow: View {
+    let page: WebPage
+    var symbol = "clock"
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol).foregroundStyle(Palette.textMuted).frame(width: 24)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(page.name).lineLimit(1)
+                Text(page.host).font(.footnote).foregroundStyle(Palette.textMuted).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(minHeight: 54)
+        .contentShape(Rectangle())
+    }
+}
+
+/// Gợi ý khi đang gõ: thẻ đang mở, trang ghim, lịch sử, tìm trên Google.
+private struct AddressSuggestions: View {
+    let browser: BrowserModel
+    let text: String
+    let choose: (String) -> Void
+
+    @State private var ideas: [String] = []
+
+    private var query: String {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return t == browser.active.url ? "" : t
+    }
+
+    var body: some View {
+        let q = query
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                if !q.isEmpty {
+                    line("Tìm “\(q)” trên Google", "magnifyingglass") { search(q) }
+                    ForEach(ideas, id: \.self) { idea in line(idea, "magnifyingglass") { search(idea) } }
+                }
+                ForEach(browser.tabs.filter { !$0.showsStart && $0.id != browser.activeId && fits(q, $0.title, $0.url) }.prefix(3)) { tab in
+                    Button { choose(""); browser.select(tab) } label: {
+                        PageRow(page: WebPage(url: tab.url, title: tab.title), symbol: "square.on.square")
+                    }
+                }
+                ForEach(browser.store.pins.filter { fits(q, $0.title, $0.url) }.prefix(6)) { page in
+                    Button { choose(page.url) } label: { PageRow(page: page, symbol: "star") }
+                }
+                ForEach(browser.store.history.filter { fits(q, $0.title, $0.url) }.prefix(12)) { page in
+                    Button { choose(page.url) } label: { PageRow(page: page) }
+                }
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Palette.text)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 8)
+        }
+        .scrollDismissesKeyboard(.never)
+        .background(Palette.background)
+        .task(id: q) {
+            ideas = []
+            guard q.count > 1, !q.contains("://") else { return }
+            try? await Task.sleep(for: .milliseconds(250))
+            guard !Task.isCancelled else { return }
+            let found = await WebAddress.suggestions(q)
+            if !Task.isCancelled { ideas = found }
+        }
+    }
+
+    private func search(_ words: String) { choose(WebAddress.search(words)?.absoluteString ?? words) }
+
+    private func fits(_ q: String, _ title: String, _ url: String) -> Bool {
+        q.isEmpty || SearchIndex.fold(title).contains(SearchIndex.fold(q)) || url.lowercased().contains(q.lowercased())
+    }
+
+    private func line(_ text: String, _ symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: symbol).foregroundStyle(Palette.textMuted).frame(width: 24)
+                Text(text).lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .frame(minHeight: 48)
+            .contentShape(Rectangle())
+        }
+    }
+}
+
+/// Lưới các thẻ đang mở.
+private struct TabsGrid: View {
+    let browser: BrowserModel
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 14)], spacing: 14) {
+                    ForEach(browser.tabs) { tab in card(tab) }
+                }
+                .padding(16)
+            }
+            .background(Palette.background.ignoresSafeArea())
+            .navigationTitle("\(browser.tabs.count) thẻ")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) { Button("Đóng hết") { browser.closeAll(); dismiss() } }
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button("Thẻ mới", systemImage: "plus") { browser.newTab(); dismiss() }
+                    Button("Xong") { dismiss() }
+                }
+            }
+        }
+        .tint(Palette.tabActive)
+    }
+
+    private func card(_ tab: BrowserTab) -> some View {
+        let name = tab.showsStart ? "Trang đầu" : tab.title.isEmpty ? WebAddress.host(tab.url) : tab.title
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 0) {
+                Text(name).font(.footnote.weight(.semibold)).lineLimit(1)
+                Spacer(minLength: 0)
+                Button { browser.close(tab) } label: {
+                    Image(systemName: "xmark").font(.footnote.bold()).frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .accessibilityLabel("Đóng thẻ \(name)")
+            }
+            .padding(.leading, 12)
+            Button { browser.select(tab); dismiss() } label: {
+                ZStack {
+                    Palette.surface
+                    if let picture = tab.picture, !tab.showsStart {
+                        Image(uiImage: picture).resizable().scaledToFill()
+                    } else {
+                        Image(systemName: tab.showsStart ? "house" : "globe").font(.largeTitle).foregroundStyle(Palette.textMuted)
+                    }
+                }
+                .frame(height: 190, alignment: .top)
+                .frame(maxWidth: .infinity)
+                .clipped()
+                .contentShape(Rectangle())
+            }
+            .accessibilityLabel("Mở thẻ \(name)")
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(Palette.text)
+        .background(Palette.surfaceRaised)
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16)
+            .strokeBorder(tab.id == browser.activeId ? Palette.accent : .clear, lineWidth: 2))
+    }
+}
+
+/// Bảng "Tìm thấy N video".
+private struct VideosSheet: View {
+    let tab: BrowserTab
+    let play: (FoundVideo) -> Void
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Tìm thấy \(tab.videos.count) video").font(.title3.bold())
+                ForEach(tab.videos) { video in card(video) }
+                Text("Có nhiều link thì phim thường là link dài nhất. Chưa thấy phim thì anh bấm phát trên trang rồi mở lại bảng này.")
+                    .font(.footnote)
+                    .foregroundStyle(Palette.textMuted)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Palette.text)
+            .padding(20)
+            .padding(.top, 8)
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+        .presentationBackground(Palette.surface)
+    }
+
+    private func card(_ video: FoundVideo) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(video.title).font(.body.weight(.semibold))
+                if !video.detail.isEmpty {
+                    Text(video.detail).font(.footnote).foregroundStyle(Palette.textMuted)
+                }
+            }
+            HStack(spacing: 10) {
+                Button { play(video) } label: { button("Xem ngay", Palette.accentButton) }
+                    .disabled(video.isProtected)
+                    .opacity(video.isProtected ? 0.4 : 1)
+                Button { UIPasteboard.general.url = video.url } label: { button("Chép link", Palette.thumb) }
+            }
+        }
+        .padding(14)
+        .background(Palette.surfaceRaised, in: RoundedRectangle(cornerRadius: 16))
+    }
+
+    private func button(_ text: String, _ color: Color) -> some View {
+        Text(text)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background(color, in: RoundedRectangle(cornerRadius: 12))
+    }
+}
+
+private struct HistorySheet: View {
+    let browser: BrowserModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var confirms = false
+
+    var body: some View {
+        NavigationStack {
+            List {
+                ForEach(browser.store.history) { page in
+                    Button { browser.go(page.url); dismiss() } label: {
+                        HStack {
+                            PageRow(page: page)
+                            Text(Calendar.current.isDateInToday(page.date)
+                                ? page.date.formatted(date: .omitted, time: .shortened)
+                                : page.date.formatted(date: .numeric, time: .omitted))
+                                .font(.footnote)
+                                .foregroundStyle(Palette.textMuted)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .listRowBackground(Palette.surface)
+                    .swipeActions { Button("Xoá", role: .destructive) { browser.store.forget(page.url) } }
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background(Palette.background.ignoresSafeArea())
+            .overlay {
+                if browser.store.history.isEmpty {
+                    Text("Chưa có trang nào").foregroundStyle(Palette.textMuted)
+                }
+            }
+            .navigationTitle("Lịch sử")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Xoá hết") { confirms = true }.disabled(browser.store.history.isEmpty)
+                }
+                ToolbarItem(placement: .topBarTrailing) { Button("Xong") { dismiss() } }
+            }
+            .confirmationDialog("Xoá toàn bộ lịch sử?", isPresented: $confirms, titleVisibility: .visible) {
+                Button("Xoá hết", role: .destructive) { browser.store.clearHistory() }
+                Button("Huỷ", role: .cancel) {}
+            }
+        }
+        .tint(Palette.tabActive)
+    }
+}
+
+private struct BlockerSheet: View {
+    let browser: BrowserModel
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        @Bindable var blocker = browser.blocker
+        @Bindable var model = browser
+        let tab = browser.active
+        NavigationStack {
+            List {
+                Section {
+                    Toggle("Chặn quảng cáo", isOn: $blocker.isOn)
+                    if !tab.showsStart && blocker.isOn {
+                        Toggle("Chặn trên \(tab.site)", isOn: Binding(
+                            get: { !blocker.allowedSites.contains(tab.site) },
+                            set: { blocker.setAllowed(!$0, site: tab.site); reload(tab) }))
+                    }
+                    Toggle("Chặn cửa sổ bật lên và chuyển trang lạ", isOn: $model.guardsJumps)
+                } footer: {
+                    if !tab.showsStart && tab.blockedPopups + tab.blockedJumps > 0 {
+                        Text("Trang này: đã giữ \(tab.blockedPopups) cửa sổ và \(tab.blockedJumps) lần chuyển trang.")
+                    }
+                }
+                Section {
+                    ForEach(AdBlocker.sources) { source in
+                        Toggle(isOn: Binding(get: { blocker.picked.contains(source.id) },
+                                             set: { blocker.setPicked($0, source.id) })) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(source.name)
+                                Text(source.note).font(.footnote).foregroundStyle(Palette.textMuted)
+                            }
+                        }
+                    }
+                    Button { Task { await blocker.update() } } label: {
+                        HStack {
+                            Text(blocker.busy ?? "Cập nhật bộ lọc")
+                            Spacer()
+                            if blocker.busy != nil { ProgressView() }
+                        }
+                    }
+                    .disabled(blocker.busy != nil)
+                } header: {
+                    Text("Bộ lọc")
+                } footer: {
+                    VStack(alignment: .leading, spacing: 6) {
+                        if let error = blocker.error { Text(error).foregroundStyle(Palette.tabActive) }
+                        if let date = blocker.updated, !blocker.rules.isEmpty {
+                            Text("\(blocker.count) quy tắc, cập nhật \(date.formatted(date: .numeric, time: .shortened)). App tự làm mới mỗi tuần.")
+                        }
+                        Text("Đổi danh sách xong thì bấm Cập nhật bộ lọc.")
+                    }
+                }
+            }
+            .tint(Palette.accentButton)
+            .scrollContentBackground(.hidden)
+            .background(Palette.background.ignoresSafeArea())
+            .navigationTitle("Chặn quảng cáo")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Xong") { dismiss() } } }
+        }
+        .tint(Palette.tabActive)
+        .onChange(of: blocker.isOn) { reload(tab) }
+    }
+
+    private func reload(_ tab: BrowserTab) {
+        browser.refreshRules()
+        if !tab.showsStart { tab.reload() }
+    }
+}

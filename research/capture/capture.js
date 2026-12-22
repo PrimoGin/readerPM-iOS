@@ -3,7 +3,7 @@ if(window.__rpm)return;window.__rpm=1;
 var seen={},EXT=/\.(m3u8|mpd|mp4|m4v|webm|mov|mkv)(?:[?#]|$)/i,CT=/mpegurl|dash\+xml|^video\/(?!mp2t|iso\.segment)/i;
 function send(u,how,type){try{u=new URL(u,location.href).href;}catch(e){return;}
  if(!/^https?:/.test(u)||seen[u])return;seen[u]=1;
- window.webkit.messageHandlers.media.postMessage({url:u,how:how,type:type||'',page:location.href,top:window===top});}
+ window.webkit.messageHandlers.media.postMessage({url:u,how:how,type:type||'',page:location.href,ua:navigator.userAgent,top:window===top});}
 function look(u,how){if(typeof u==='string'&&EXT.test(u))send(u,how);}
 var f=window.fetch;if(f)window.fetch=function(a){var u=a&&a.url||String(a);look(u,'fetch');var p=f.apply(this,arguments);
  p.then(function(r){var t=r.headers.get('content-type')||'';if(CT.test(t))send(r.url||u,'fetch-type',t);},function(){});return p;};

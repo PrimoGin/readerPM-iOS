@@ -105,6 +105,7 @@ final class Catalog {
         case .pikPak: folder = .pikPak(id: item.folderId)
         case .nas: folder = .nas(server: item.server ?? "", path: item.folderId)
         case .local: folder = .local(path: item.folderId)
+        case .web: return []
         }
         return try await list(folder)
     }
@@ -114,6 +115,8 @@ final class Catalog {
         guard entry.size <= Int64(limit) else { throw NasError("file quá lớn") }
         let item = entry.playItem
         switch item.source {
+        case .web:
+            throw NasError("Phim trên web không có phụ đề cùng thư mục.")
         case .local:
             return try Data(contentsOf: LocalFiles.url(item.fileId))
         case .nas:
@@ -132,6 +135,12 @@ final class Catalog {
 
     func links(for item: PlayItem) async throws -> [PlayLink] {
         switch item.source {
+        case .web:
+            guard let url = URL(string: item.fileId) else { throw NasError("Link phim không hợp lệ.") }
+            var options: [String] = []
+            if let agent = item.headers?["User-Agent"] { options.append(":http-user-agent=" + agent) }
+            if let page = item.headers?["Referer"] { options.append(":http-referrer=" + page) }
+            return [PlayLink(url: url, options: options)]
         case .local:
             let url = LocalFiles.url(item.fileId)
             guard FileManager.default.fileExists(atPath: url.path) else { throw NasError("Phim này không còn trên máy.") }

@@ -1,0 +1,433 @@
+import Observation
+import UIKit
+import WebKit
+
+/// Một video bắt được trên trang.
+struct FoundVideo: Identifiable, Equatable {
+    enum Kind { case hls, dash, file }
+
+    let url: URL
+    let kind: Kind
+    /// Trang (hoặc khung) chứa video và tên trình duyệt: máy chủ phim hay đòi đúng hai thứ này.
+    let page: String
+    let agent: String
+    var title: String
+    var detail: String
+    var isProtected = false
+
+    var id: URL { url }
+    var headers: [String: String] { ["Referer": page, "User-Agent": agent].filter { !$0.value.isEmpty } }
+}
+
+/// Một thẻ của trình duyệt.
+@MainActor
+@Observable
+final class BrowserTab: NSObject, Identifiable {
+    let id = UUID()
+    private(set) var web: WKWebView?
+    private(set) var url: String
+    private(set) var title: String
+    /// Đang ở trang đầu (ô ghim), không hiện trang web.
+    private(set) var showsStart: Bool
+    private(set) var progress = 0.0
+    private(set) var isLoading = false
+    private(set) var canGoBack = false
+    private(set) var canGoForward = false
+    private(set) var failure: String?
+    private(set) var videos: [FoundVideo] = []
+    private(set) var isDesktop = false
+    private(set) var blockedPopups = 0
+    private(set) var blockedJumps = 0
+    var picture: UIImage?
+
+    @ObservationIgnored weak var browser: BrowserModel?
+    @ObservationIgnored var lastUsed = Date()
+    @ObservationIgnored private var state: Any?
+    @ObservationIgnored private var watchers: [NSKeyValueObservation] = []
+    /// Đang trong lượt mở trang do người dùng gây ra; các bước chuyển tiếp của máy chủ được đi qua.
+    @ObservationIgnored private var expected = false
+    @ObservationIgnored private var seen = Set<URL>()
+    /// Link từng chất lượng của một danh sách đã có, khỏi hiện trùng.
+    @ObservationIgnored private var inner = Set<URL>()
+    @ObservationIgnored private var rulesInUse: [ObjectIdentifier] = []
+
+    init(browser: BrowserModel, url: String = "", title: String = "") {
+        self.browser = browser
+        self.url = url
+        self.title = title
+        showsStart = url.isEmpty
+    }
+
+    var site: String { WebAddress.site(url) }
+
+    // MARK: - Thức, ngủ
+
+    func wake() {
+        lastUsed = Date()
+        guard web == nil else { return }
+        let config = WKWebViewConfiguration()
+        config.allowsInlineMediaPlayback = true
+        config.mediaTypesRequiringUserActionForPlayback = .audio
+        config.preferences.isElementFullscreenEnabled = true
+        config.preferences.javaScriptCanOpenWindowsAutomatically = false
+        // Không có phần này nhiều trang nhận ra đây không phải Safari và từ chối phát.
+        config.applicationNameForUserAgent = "Version/18.0 Mobile/15E148 Safari/604.1"
+        config.userContentController.addUserScript(
+            WKUserScript(source: CaptureScript.source, injectionTime: .atDocumentStart, forMainFrameOnly: false))
+        config.userContentController.add(ScriptRelay(self), name: "media")
+
+        let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 700), configuration: config)
+        web.navigationDelegate = self
+        web.uiDelegate = self
+        web.allowsBackForwardNavigationGestures = true
+        web.isFindInteractionEnabled = true
+        self.web = web
+        rulesInUse = []
+        let sync: @Sendable () -> Void = { [weak self] in Task { @MainActor in self?.sync() } }
+        watchers = [
+            web.observe(\.title) { _, _ in sync() },
+            web.observe(\.url) { _, _ in sync() },
+            web.observe(\.estimatedProgress) { _, _ in sync() },
+            web.observe(\.isLoading) { _, _ in sync() },
+            web.observe(\.canGoBack) { _, _ in sync() },
+            web.observe(\.canGoForward) { _, _ in sync() },
+        ]
+        if let state {
+            expected = true
+            applyRules(for: url)
+            web.interactionState = state
+            self.state = nil
+        } else if !showsStart, let address = URL(string: url) {
+            load(address)
+        }
+    }
+
+    /// Bỏ trang khỏi bộ nhớ, giữ địa chỉ và đường quay lại.
+    func sleep() {
+        guard let web else { return }
+        state = web.interactionState
+        watchers = []
+        web.stopLoading()
+        web.configuration.userContentController.removeAllScriptMessageHandlers()
+        web.navigationDelegate = nil
+        web.uiDelegate = nil
+        web.removeFromSuperview()
+        self.web = nil
+    }
+
+    private func sync() {
+        guard let web else { return }
+        if progress != web.estimatedProgress { progress = web.estimatedProgress }
+        if isLoading != web.isLoading { isLoading = web.isLoading }
+        if canGoBack != web.canGoBack { canGoBack = web.canGoBack }
+        if canGoForward != web.canGoForward { canGoForward = web.canGoForward }
+        if let name = web.title, !name.isEmpty, name != title { title = name }
+        if let address = web.url?.absoluteString, address != url, address != "about:blank" {
+            url = address
+            // Trang tự đổi địa chỉ bằng script (không tải lại) cũng tính là đã xem.
+            if !web.isLoading { browser?.visited(self) }
+        }
+    }
+
+    // MARK: - Đi lại
+
+    func open(_ address: URL) {
+        showsStart = false
+        url = address.absoluteString
+        title = ""
+        state = nil
+        if web == nil { wake() } else { load(address) }
+    }
+
+    private func load(_ address: URL) {
+        failure = nil
+        expected = true
+        web?.load(URLRequest(url: address))
+    }
+
+    func back() {
+        failure = nil
+        if canGoBack {
+            expected = true
+            web?.goBack()
+        } else {
+            showsStart = true
+        }
+    }
+
+    func forward() {
+        if showsStart && !url.isEmpty {
+            showsStart = false
+        } else {
+            expected = true
+            web?.goForward()
+        }
+    }
+
+    func reload() {
+        expected = true
+        failure = nil
+        if web?.url == nil, let address = URL(string: url) { load(address) } else { web?.reload() }
+    }
+
+    func goHome() {
+        web?.pauseAllMediaPlayback()
+        showsStart = true
+    }
+
+    func setDesktop(_ on: Bool) {
+        isDesktop = on
+        reload()
+    }
+
+    func find() { web?.findInteraction?.presentFindNavigator(showingReplace: false) }
+
+    func takePicture() async {
+        guard let web, !showsStart else { return }
+        let settings = WKSnapshotConfiguration()
+        settings.snapshotWidth = 300
+        if let image = try? await web.takeSnapshot(configuration: settings) { picture = image }
+    }
+
+    // MARK: - Chặn quảng cáo
+
+    /// Quy tắc gắn theo từng trang: trang được cho phép thì gỡ hết.
+    func applyRules(for address: String) {
+        guard let web, let blocker = browser?.blocker else { return }
+        let wanted = blocker.isActive(on: WebAddress.site(address)) ? blocker.rules : []
+        let ids = wanted.map { ObjectIdentifier($0) }
+        guard ids != rulesInUse else { return }
+        rulesInUse = ids
+        let controller = web.configuration.userContentController
+        controller.removeAllContentRuleLists()
+        wanted.forEach { controller.add($0) }
+    }
+
+    // MARK: - Bắt video
+
+    fileprivate func received(_ body: Any) {
+        guard let info = body as? JSONMap, videos.count < 20, let address = URL(string: info.text("url")),
+              !seen.contains(address), !inner.contains(address) else { return }
+        // YouTube tải phim từng mẩu nhỏ, không phải một file.
+        guard address.host?.hasSuffix("googlevideo.com") != true else { return }
+        seen.insert(address)
+        let path = address.path.lowercased()
+        let type = info.text("type").lowercased()
+        let kind: FoundVideo.Kind
+        if type.contains("mpegurl") || path.hasSuffix(".m3u8") || address.absoluteString.lowercased().contains(".m3u8") {
+            kind = .hls
+        } else if type.contains("dash") || path.hasSuffix(".mpd") {
+            kind = .dash
+        } else {
+            kind = .file
+        }
+        let ext = address.pathExtension.uppercased()
+        let name = kind == .hls ? "HLS" : kind == .dash ? "DASH" : (ext.isEmpty || ext.count > 4 ? "Video" : ext)
+        let page = info.text("page")
+        let video = FoundVideo(url: address, kind: kind, page: page.hasPrefix("http") ? page : url,
+                               agent: info.text("ua"), title: name, detail: address.host ?? "")
+        videos.insert(video, at: 0)
+        Task { await probe(video) }
+    }
+
+    /// Đọc trước chất lượng, độ dài, dung lượng để anh biết link nào là phim.
+    private func probe(_ video: FoundVideo) async {
+        var headers = video.headers
+        if let cookie = await cookies(for: video.url) { headers["Cookie"] = cookie }
+        var result = video
+        switch video.kind {
+        case .hls:
+            do {
+                let list = try await HLSPlaylist.read(video.url, headers: headers)
+                result.title = list.title
+                result.detail = list.detail
+                result.isProtected = list.isProtected
+                let own = Set(list.variants.map(\.url))
+                inner.formUnion(own)
+                videos.removeAll { own.contains($0.url) && $0.url != video.url }
+            } catch {
+                result.detail = "Chưa đọc được luồng, anh vẫn thử xem được"
+            }
+        case .file:
+            var request = URLRequest(url: video.url, timeoutInterval: 12)
+            for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
+            request.httpMethod = "HEAD"
+            if let (_, response) = try? await URLSession.shared.data(for: request),
+               (response as? HTTPURLResponse)?.statusCode == 200, response.expectedContentLength > 0 {
+                result.detail = PikPakFile.sizeText(response.expectedContentLength)
+            }
+        case .dash:
+            break
+        }
+        if let i = videos.firstIndex(where: { $0.url == video.url }) { videos[i] = result }
+    }
+
+    private func cookies(for address: URL) async -> String? {
+        guard let host = address.host?.lowercased(), let store = web?.configuration.websiteDataStore.httpCookieStore else {
+            return nil
+        }
+        let fits = await store.allCookies().filter { cookie in
+            let domain = cookie.domain.lowercased()
+            return domain.hasPrefix(".") ? ("." + host).hasSuffix(domain) : host == domain
+        }
+        return fits.isEmpty ? nil : fits.map { $0.name + "=" + $0.value }.joined(separator: "; ")
+    }
+
+    private func forgetPage() {
+        videos = []
+        seen = []
+        inner = []
+        blockedPopups = 0
+        blockedJumps = 0
+    }
+}
+
+/// WebKit giữ chặt nơi nhận tin; đi qua lớp này để thẻ đóng là được giải phóng.
+private final class ScriptRelay: NSObject, WKScriptMessageHandler {
+    private weak var tab: BrowserTab?
+    init(_ tab: BrowserTab) { self.tab = tab }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        tab?.received(message.body)
+    }
+}
+
+// MARK: - Luật mở trang
+
+extension BrowserTab: WKNavigationDelegate {
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+                 preferences: WKWebpagePreferences) async -> (WKNavigationActionPolicy, WKWebpagePreferences) {
+        preferences.preferredContentMode = isDesktop ? .desktop : .mobile
+        guard let target = action.request.url, let scheme = target.scheme?.lowercased() else { return (.cancel, preferences) }
+        let address = target.absoluteString
+        let inBrowser = ["http", "https", "about", "data", "blob", "javascript"].contains(scheme)
+        guard let frame = action.targetFrame else { return (.allow, preferences) } // cửa sổ mới: createWebViewWith lo
+        guard frame.isMainFrame else { return (inBrowser ? .allow : .cancel, preferences) }
+
+        if BrowserModel.isPikPakLink(address) {
+            browser?.sendToPikPak(address)
+            return (.cancel, preferences)
+        }
+        if !inBrowser {
+            browser?.askToLeave(address, from: self)
+            return (.cancel, preferences)
+        }
+        // Tự nhảy sang trang khác mà không ai bấm link: thường là quảng cáo, giữ lại hỏi.
+        if action.navigationType == .other && !expected && scheme.hasPrefix("http") && browser?.guardsJumps == true
+            && !url.isEmpty && WebAddress.site(address) != site {
+            blockedJumps += 1
+            browser?.askToLeave(address, from: self)
+            return (.cancel, preferences)
+        }
+        expected = true
+        applyRules(for: address)
+        return (.allow, preferences)
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse) async -> WKNavigationResponsePolicy {
+        if response.canShowMIMEType { return .allow }
+        if response.isForMainFrame { expected = false }
+        if response.isForMainFrame {
+            browser?.notice = BrowserModel.Notice(text: "Trang đưa một file để tải. App chưa tải file được.")
+        }
+        return .cancel
+    }
+
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        expected = false
+        failure = nil
+        forgetPage()
+        sync()
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        sync()
+        browser?.visited(self)
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        expected = false
+        let e = error as NSError
+        // Huỷ giữa chừng, hoặc trang bị giữ lại để hỏi.
+        if e.code == NSURLErrorCancelled || (e.domain == "WebKitErrorDomain" && e.code == 102) { return }
+        if e.domain == "WebKitErrorDomain" && e.code == 104 {
+            failure = "Trang này nằm trong danh sách chặn quảng cáo."
+            return
+        }
+        failure = errorText(error) ?? e.localizedDescription
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { reload() }
+}
+
+extension BrowserTab: WKUIDelegate {
+    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+                 for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        guard let address = action.request.url?.absoluteString, !address.isEmpty, address != "about:blank" else {
+            blockedPopups += 1
+            return nil
+        }
+        if BrowserModel.isPikPakLink(address) {
+            browser?.sendToPikPak(address)
+        } else if action.navigationType == .linkActivated && WebAddress.site(address) == site {
+            browser?.newTab(address)
+        } else if browser?.guardsJumps == true || !address.hasPrefix("http") {
+            blockedPopups += 1
+            browser?.askToLeave(address, from: self)
+        } else {
+            browser?.newTab(address)
+        }
+        return nil
+    }
+
+    @objc(webView:contextMenuConfigurationForElement:completionHandler:)
+    func webView(_ webView: WKWebView, contextMenuConfigurationForElement element: WKContextMenuElementInfo)
+        async -> UIContextMenuConfiguration? {
+        guard let link = element.linkURL?.absoluteString, link.hasPrefix("http") else { return nil }
+        return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] suggested in
+            let front = UIAction(title: "Mở trong thẻ mới", image: UIImage(systemName: "plus.square.on.square")) { _ in
+                self?.browser?.newTab(link)
+            }
+            let behind = UIAction(title: "Mở thẻ mới ở nền", image: UIImage(systemName: "square.on.square")) { _ in
+                self?.browser?.newTab(link, inBackground: true)
+            }
+            return UIMenu(children: [front, behind] + suggested)
+        }
+    }
+
+    // Không trả lời các hộp này thì trang đứng yên chờ.
+
+    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo) async {
+        _ = await ask(webView, message, field: nil, canCancel: false)
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo) async -> Bool {
+        await ask(webView, message, field: nil, canCancel: true) != nil
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?,
+                 initiatedByFrame frame: WKFrameInfo) async -> String? {
+        await ask(webView, prompt, field: defaultText ?? "", canCancel: true)
+    }
+
+    /// `nil` là bấm Huỷ, hoặc không hiện được hộp.
+    private func ask(_ web: WKWebView, _ message: String, field: String?, canCancel: Bool) async -> String? {
+        var host = web.window?.rootViewController
+        while let next = host?.presentedViewController { host = next }
+        guard let host, !host.isBeingDismissed, !(host is UIAlertController) else { return nil }
+        return await withCheckedContinuation { done in
+            let box = UIAlertController(title: WebAddress.host(url), message: String(message.prefix(600)),
+                                        preferredStyle: .alert)
+            if let field { box.addTextField { $0.text = field } }
+            if canCancel {
+                box.addAction(UIAlertAction(title: "Huỷ", style: .cancel) { _ in done.resume(returning: nil) })
+            }
+            box.addAction(UIAlertAction(title: "Đồng ý", style: .default) { [weak box] _ in
+                done.resume(returning: box?.textFields?.first?.text ?? "")
+            })
+            host.present(box, animated: true)
+        }
+    }
+}

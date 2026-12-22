@@ -1,0 +1,97 @@
+import Foundation
+import Observation
+
+struct WebPage: Codable, Hashable, Identifiable {
+    let url: String
+    var title: String
+    var date = Date()
+
+    var id: String { url }
+    var host: String { WebAddress.host(url) }
+    var name: String { title.isEmpty ? host : title }
+}
+
+/// Trang đã ghim và lịch sử.
+@MainActor
+@Observable
+final class BrowserStore {
+    private(set) var pins: [WebPage]
+    private(set) var history: [WebPage]
+
+    private static let limit = 500
+
+    init() {
+        pins = Self.load("browser.pins")
+        history = Self.load("browser.history")
+    }
+
+    func isPinned(_ url: String) -> Bool { pins.contains { $0.url == url } }
+
+    func togglePin(_ url: String, title: String) {
+        if isPinned(url) { pins.removeAll { $0.url == url } } else { pins.append(WebPage(url: url, title: title)) }
+        Self.save(pins, "browser.pins")
+    }
+
+    func visit(_ url: String, title: String) {
+        guard url.hasPrefix("http") else { return }
+        history.removeAll { $0.url == url }
+        history.insert(WebPage(url: url, title: title), at: 0)
+        if history.count > Self.limit { history.removeLast(history.count - Self.limit) }
+        Self.save(history, "browser.history")
+    }
+
+    func forget(_ url: String) {
+        history.removeAll { $0.url == url }
+        Self.save(history, "browser.history")
+    }
+
+    func clearHistory() {
+        history = []
+        Self.save(history, "browser.history")
+    }
+
+    private static func load(_ key: String) -> [WebPage] {
+        UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode([WebPage].self, from: $0) } ?? []
+    }
+
+    private static func save(_ pages: [WebPage], _ key: String) {
+        UserDefaults.standard.set(try? JSONEncoder().encode(pages), forKey: key)
+    }
+}
+
+enum WebAddress {
+    static func host(_ url: String) -> String {
+        let h = URL(string: url)?.host ?? url
+        return h.hasPrefix("www.") ? String(h.dropFirst(4)) : h
+    }
+
+    /// Tên miền gốc: "a.b.com" thành "b.com", "a.b.com.vn" thành "b.com.vn".
+    static func site(_ url: String) -> String {
+        let parts = (URL(string: url)?.host ?? "").lowercased().split(separator: ".").map(String.init)
+        guard parts.count > 2 else { return parts.joined(separator: ".") }
+        let second = ["co", "com", "net", "org", "gov", "edu", "ac", "or", "ne", "go"].contains(parts[parts.count - 2])
+        return parts.suffix(second && parts[parts.count - 1].count == 2 ? 3 : 2).joined(separator: ".")
+    }
+
+    /// Chữ gõ vào thanh địa chỉ: địa chỉ thì mở, còn lại thì tìm trên Google.
+    static func url(from typed: String) -> URL? {
+        let t = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        if t.isEmpty { return nil }
+        if t.wholeMatch(of: #/[a-zA-Z][a-zA-Z0-9+.-]*:(?!\d).*/#) != nil { return URL(string: t) }
+        if t.wholeMatch(of: #/[^\s/]+\.[a-zA-Z]{2,}(:\d+)?([/?#]\S*)?/#) != nil { return URL(string: "https://" + t) }
+        return search(t)
+    }
+
+    static func search(_ text: String) -> URL? {
+        URL(string: "https://www.google.com/search?q=" + NasPath.escape(text))
+    }
+
+    /// Gợi ý của Google khi đang gõ.
+    static func suggestions(_ text: String) async -> [String] {
+        guard let url = URL(string: "https://suggestqueries.google.com/complete/search?client=firefox&hl=vi&ie=utf8&oe=utf8&q="
+            + NasPath.escape(text)) else { return [] }
+        guard let (data, _) = try? await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 5)),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [Any], json.count > 1 else { return [] }
+        return Array((json[1] as? [String] ?? []).filter { $0.lowercased() != text.lowercased() }.prefix(5))
+    }
+}

@@ -23,7 +23,7 @@ struct RootView: View {
         TabView {
             LibraryView()
                 .tabChrome("Thư viện", icon: "books.vertical")
-            ComingSoonView(title: "Trình duyệt", note: "Trình duyệt bắt link sẽ có ở giai đoạn 2.")
+            BrowserView()
                 .tabChrome("Trình duyệt", icon: "globe")
             ComingSoonView(title: "Tải về", note: "Danh sách tải về sẽ có ở giai đoạn 2.")
                 .tabChrome("Tải về", icon: "arrow.down.to.line")

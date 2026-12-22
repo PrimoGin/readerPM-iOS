@@ -2,6 +2,8 @@ import SwiftUI
 
 /// Nút "+": dán link chia sẻ PikPak để lưu vào kho, hoặc link thường/magnet để PikPak tự tải.
 struct AddLinksSheet: View {
+    /// Link điền sẵn (bấm từ trình duyệt).
+    var initial = ""
     /// Gọi khi đóng mà trong kho có thể đã có thêm phim.
     let onAdded: () -> Void
 
@@ -57,7 +59,10 @@ struct AddLinksSheet: View {
                 try? await Task.sleep(for: .seconds(6))
             }
         }
-        .onAppear { pikpak.captchaInSheet = true }
+        .onAppear {
+            pikpak.captchaInSheet = true
+            if text.isEmpty { text = initial }
+        }
         .onDisappear {
             pikpak.captchaInSheet = false
             if added { onAdded() }

@@ -1,9 +1,16 @@
 import UIKit
 
-/// Chiều màn hình được phép. Ngoài trình phát app luôn đứng dọc; trình phát tự đổi theo phim.
+/// Chiều màn hình được phép. Trình phát tự đổi theo phim.
 @MainActor
 enum ScreenOrientation {
     private(set) static var mask: UIInterfaceOrientationMask = .portrait
+    /// Chiều khi không mở phim: đứng dọc, riêng trình duyệt được xoay tự do (cả lúc trang phóng video toàn màn hình).
+    private(set) static var base: UIInterfaceOrientationMask = .portrait
+
+    static func setBase(_ new: UIInterfaceOrientationMask) {
+        base = new
+        set(new)
+    }
 
     private static var scenes: [UIWindowScene] {
         UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }

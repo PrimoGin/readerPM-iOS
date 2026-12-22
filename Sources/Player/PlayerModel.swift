@@ -152,7 +152,7 @@ final class PlayerModel: NSObject, Identifiable {
         UIApplication.shared.isIdleTimerDisabled = false
         if let firstBrightness { UIScreen.main.brightness = firstBrightness }
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-        ScreenOrientation.set(.portrait)
+        ScreenOrientation.set(ScreenOrientation.base)
         onClose?()
     }
 
@@ -235,6 +235,7 @@ final class PlayerModel: NSObject, Identifiable {
     private func save() {
         guard started else { return }
         lastSave = Date()
+        guard item.source != .web else { return } // link trên web mau hết hạn, nhớ cũng không mở lại được
         history.record(item, position: position, duration: duration)
     }
 
