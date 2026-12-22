@@ -1,11 +1,19 @@
 import Foundation
 
 /// Đọc danh sách HLS để biết chất lượng, độ dài, có khoá bản quyền không. Chuyển từ `HlsGrab.probe`.
-struct HLSPlaylist: Sendable {
-    struct Variant: Sendable {
+struct HLSPlaylist: Equatable, Sendable {
+    struct Variant: Equatable, Sendable {
         let url: URL
+        /// Luồng tiếng riêng, nếu hình không kèm tiếng.
+        let audio: URL?
         let height: Int
         let bandwidth: Int64
+
+        var label: String {
+            let quality = height > 0 ? "\(height)p" : "Tự động"
+            let rate = String(format: "%.1f", Double(bandwidth) / 1_000_000).replacingOccurrences(of: ".", with: ",")
+            return bandwidth > 0 ? "\(quality) · \(rate) Mb/s" : quality
+        }
     }
 
     /// Cao nhất đứng trước; trống nếu link là một chất lượng duy nhất.
@@ -50,16 +58,22 @@ struct HLSPlaylist: Sendable {
 
     static func variants(in text: String, base: URL) -> [Variant] {
         var out: [Variant] = []
-        var pending: (height: Int, bandwidth: Int64)?
+        var pending: (height: Int, bandwidth: Int64, audio: URL?)?
+        var sounds: [String: URL] = [:]
+        for raw in text.split(whereSeparator: \.isNewline) where raw.hasPrefix("#EXT-X-MEDIA:") {
+            let a = HLSSegments.attributes(String(raw))
+            guard a["TYPE"] == "AUDIO", let group = a["GROUP-ID"], let address = a["URI"] else { continue }
+            if sounds[group] == nil || a["DEFAULT"] == "YES" { sounds[group] = URL(string: address, relativeTo: base)?.absoluteURL }
+        }
         for raw in text.split(whereSeparator: \.isNewline) {
             let line = raw.trimmingCharacters(in: .whitespaces)
             if line.hasPrefix("#EXT-X-STREAM-INF") {
                 let height = line.firstMatch(of: #/RESOLUTION=\d+x(\d+)/#).flatMap { Int($0.1) } ?? 0
                 let bandwidth = line.firstMatch(of: #/[:,]BANDWIDTH=(\d+)/#).flatMap { Int64($0.1) } ?? 0
-                pending = (height, bandwidth)
+                pending = (height, bandwidth, HLSSegments.attributes(line)["AUDIO"].flatMap { sounds[$0] })
             } else if !line.isEmpty, !line.hasPrefix("#"), let info = pending {
                 if let url = URL(string: line, relativeTo: base)?.absoluteURL {
-                    out.append(Variant(url: url, height: info.height, bandwidth: info.bandwidth))
+                    out.append(Variant(url: url, audio: info.audio, height: info.height, bandwidth: info.bandwidth))
                 }
                 pending = nil
             }

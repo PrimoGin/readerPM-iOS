@@ -24,6 +24,8 @@ final class BrowserModel {
     var notice: Notice?
     /// Link chia sẻ hoặc magnet vừa bấm, chờ gửi sang PikPak.
     var pikpakLink: PikPakLink?
+    /// Trang đưa file để tải và anh đã bấm đồng ý.
+    @ObservationIgnored var onDownload: ((DownloadJob) -> Void)?
 
     var guardsJumps = UserDefaults.standard.object(forKey: "browser.guard") as? Bool ?? true {
         didSet { UserDefaults.standard.set(guardsJumps, forKey: "browser.guard") }

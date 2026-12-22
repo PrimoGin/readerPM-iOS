@@ -1,0 +1,81 @@
+import Foundation
+import WebKit
+
+/// Lỗi của máy chủ, không phải do mạng chập chờn: thử lại cũng vậy.
+struct DownloadRefused: LocalizedError {
+    let text: String
+    init(_ text: String) { self.text = text }
+    var errorDescription: String? { text }
+}
+
+enum DownloadNet {
+    static let session: URLSession = {
+        let c = URLSessionConfiguration.ephemeral
+        c.timeoutIntervalForRequest = 40
+        c.httpMaximumConnectionsPerHost = 8
+        c.httpShouldSetCookies = false
+        c.requestCachePolicy = .reloadIgnoringLocalCacheData
+        return URLSession(configuration: c)
+    }()
+
+    static func request(_ url: URL, _ headers: [String: String], range: ClosedRange<Int64>? = nil) -> URLRequest {
+        var r = URLRequest(url: url)
+        for (name, value) in headers { r.setValue(value, forHTTPHeaderField: name) }
+        // Bản nén thì số byte không khớp với khúc đã hỏi.
+        if range != nil { r.setValue("identity", forHTTPHeaderField: "Accept-Encoding") }
+        if let range { r.setValue("bytes=\(range.lowerBound)-\(range.upperBound)", forHTTPHeaderField: "Range") }
+        return r
+    }
+
+    /// Tải trọn một mẩu; mạng chập chờn thì thử lại vài lần, mỗi lần chờ lâu hơn.
+    static func piece(_ url: URL, _ headers: [String: String], range: ClosedRange<Int64>? = nil) async throws -> Data {
+        var last: Error = URLError(.unknown)
+        for attempt in 0..<5 {
+            try Task.checkCancellation()
+            if attempt > 0 { try await Task.sleep(for: .seconds(Double(attempt) * 1.5)) }
+            do {
+                let (data, response) = try await session.data(for: request(url, headers, range: range))
+                let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                if let range {
+                    // Máy chủ trả cả file thay vì một khúc: không được ghi vào giữa file.
+                    guard status == 206 else { throw refusal(status) }
+                    guard Int64(data.count) == range.upperBound - range.lowerBound + 1 else { throw URLError(.networkConnectionLost) }
+                } else if !(200..<300).contains(status) {
+                    throw refusal(status)
+                }
+                return data
+            } catch let error as DownloadRefused {
+                last = error
+                // 403, 404, 410 thường là link hết hạn; các mã khác có khi chỉ do máy chủ bận.
+                if error.text.contains("403") || error.text.contains("404") || error.text.contains("410") { throw error }
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                last = error
+            }
+        }
+        throw last
+    }
+
+    static func refusal(_ status: Int) -> DownloadRefused {
+        switch status {
+        case 401, 403, 410: return DownloadRefused("Máy chủ không cho tải (\(status)). Link có thể đã hết hạn.")
+        case 404: return DownloadRefused("Không còn file ở link này (404).")
+        default: return DownloadRefused("Máy chủ trả lỗi \(status).")
+        }
+    }
+}
+
+/// Cookie của trình duyệt trong app, cho máy chủ chỉ nhận người đã mở trang.
+@MainActor
+enum WebCookies {
+    static func header(for url: URL) async -> String? {
+        guard let host = url.host?.lowercased() else { return nil }
+        let fits = await WKWebsiteDataStore.default().httpCookieStore.allCookies().filter { cookie in
+            let domain = cookie.domain.lowercased()
+            let fitsHost = domain.hasPrefix(".") ? ("." + host).hasSuffix(domain) : host == domain
+            return fitsHost && (!cookie.isSecure || url.scheme == "https")
+        }
+        return fits.isEmpty ? nil : fits.map { $0.name + "=" + $0.value }.joined(separator: "; ")
+    }
+}

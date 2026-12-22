@@ -118,7 +118,7 @@ final class PlayerModel: NSObject, Identifiable {
     func begin() {
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
         try? AVAudioSession.sharedInstance().setActive(true)
-        UIApplication.shared.isIdleTimerDisabled = true
+        ScreenAwake.set(.player, true)
         NotificationCenter.default.addObserver(
             self, selector: #selector(audioInterrupted(_:)),
             name: AVAudioSession.interruptionNotification, object: nil)
@@ -149,7 +149,7 @@ final class PlayerModel: NSObject, Identifiable {
         subtitles.close()
         dropPlayer()
         NotificationCenter.default.removeObserver(self)
-        UIApplication.shared.isIdleTimerDisabled = false
+        ScreenAwake.set(.player, false)
         if let firstBrightness { UIScreen.main.brightness = firstBrightness }
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         ScreenOrientation.set(ScreenOrientation.base)

@@ -1,0 +1,278 @@
+import Foundation
+import Observation
+import UIKit
+
+/// Danh sách tải về: chạy hai phim một lúc, giữ màn hình sáng, mở lại app thì tải tiếp.
+@MainActor
+@Observable
+final class DownloadManager {
+    private(set) var jobs: [DownloadJob] = []
+    /// Byte mỗi giây của từng việc đang chạy.
+    private(set) var speeds: [UUID: Double] = [:]
+    /// Việc đang làm ngoài lúc tải ("Đang nối các mẩu").
+    private(set) var notes: [UUID: String] = [:]
+
+    @ObservationIgnored private let catalog: Catalog
+    @ObservationIgnored private var tasks: [UUID: Task<Void, Never>] = [:]
+    @ObservationIgnored private var meters: [UUID: DownloadMeter] = [:]
+    @ObservationIgnored private var ticker: Task<Void, Never>?
+    @ObservationIgnored private var lastSave = Date.distantPast
+    @ObservationIgnored private var grace = UIBackgroundTaskIdentifier.invalid
+
+    private static let limit = 2
+    private static var listFile: URL { DownloadJob.home.appending(path: "list.json") }
+
+    init(catalog: Catalog) {
+        self.catalog = catalog
+        try? FileManager.default.createDirectory(at: DownloadJob.home, withIntermediateDirectories: true)
+        // Phần đang tải không cần vào bản sao lưu iCloud.
+        var home = DownloadJob.home
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? home.setResourceValues(values)
+        jobs = (try? Data(contentsOf: Self.listFile)).flatMap { try? JSONDecoder().decode([DownloadJob].self, from: $0) } ?? []
+        for i in jobs.indices where jobs[i].state == .running { jobs[i].state = .waiting }
+    }
+
+    var active: [DownloadJob] { jobs.filter { $0.state != .done } }
+    var finished: [DownloadJob] { jobs.filter { $0.state == .done } }
+
+    // MARK: - Thêm
+
+    func add(_ job: DownloadJob) {
+        // Bấm hai lần cùng một link: không tải trùng.
+        if jobs.contains(where: { $0.state != .done && $0.url == job.url && $0.item == job.item }) { return }
+        jobs.insert(job, at: 0)
+        save()
+        startNext()
+    }
+
+    /// Phim trong kho PikPak.
+    func add(_ entry: LibraryEntry) {
+        guard entry.playItem.source == .pikPak else { return }
+        // Link thật xin lúc bắt đầu tải; địa chỉ này chỉ để phân biệt.
+        guard let mark = URL(string: "pikpak://" + entry.playItem.fileId) else { return }
+        add(DownloadJob(name: entry.name, kind: .file, url: mark, item: entry.playItem, size: entry.size))
+    }
+
+    // MARK: - Điều khiển
+
+    func pause(_ id: UUID) {
+        tasks[id]?.cancel()
+        change(id) { $0.state = .paused; $0.message = nil }
+        save()
+    }
+
+    func resume(_ id: UUID) {
+        change(id) { $0.state = .waiting; $0.message = nil }
+        save()
+        startNext()
+    }
+
+    /// Bỏ khỏi danh sách; phim đã tải xong thì vẫn giữ trong máy.
+    func remove(_ id: UUID) {
+        guard let job = jobs.first(where: { $0.id == id }) else { return }
+        let running = tasks[id]
+        running?.cancel()
+        jobs.removeAll { $0.id == id }
+        save()
+        Task {
+            await running?.value // chờ luồng tải dừng hẳn rồi mới xoá phần dở
+            try? FileManager.default.removeItem(at: job.folder)
+        }
+        startNext()
+    }
+
+    func clearFinished() {
+        jobs.removeAll { $0.state == .done }
+        save()
+    }
+
+    // MARK: - Vào, ra app
+
+    func appBecameActive() {
+        endGrace()
+        startNext()
+    }
+
+    /// iOS cho thêm khoảng nửa phút sau khi rời app; hết giờ thì dừng gọn, mở lại sẽ tải tiếp.
+    func appLeft() {
+        guard !tasks.isEmpty, grace == .invalid else { return }
+        grace = UIApplication.shared.beginBackgroundTask(withName: "downloads") { [weak self] in
+            MainActor.assumeIsolated { self?.stopForNow() }
+        }
+        save()
+    }
+
+    private func stopForNow() {
+        for id in tasks.keys {
+            tasks[id]?.cancel()
+            change(id) { if $0.state == .running { $0.state = .waiting } }
+        }
+        save()
+        endGrace()
+    }
+
+    private func endGrace() {
+        guard grace != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(grace)
+        grace = .invalid
+    }
+
+    // MARK: - Chạy
+
+    private func startNext() {
+        // Đang ở ngoài app thì đừng mở việc mới.
+        if UIApplication.shared.applicationState != .background {
+            // Việc thêm trước tải trước (danh sách xếp mới nhất lên đầu).
+            for job in jobs.reversed() where job.state == .waiting && tasks[job.id] == nil && tasks.count < Self.limit {
+                start(job)
+            }
+        }
+        ScreenAwake.set(.downloads, !tasks.isEmpty)
+        if tasks.isEmpty {
+            ticker?.cancel()
+            ticker = nil
+            endGrace()
+        } else if ticker == nil {
+            ticker = Task { [weak self] in
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(700))
+                    guard let self else { return }
+                    self.tick(0.7)
+                }
+            }
+        }
+    }
+
+    private func start(_ job: DownloadJob) {
+        let meter = DownloadMeter()
+        meters[job.id] = meter
+        change(job.id) { $0.state = .running; $0.message = nil }
+        tasks[job.id] = Task {
+            var problem: Error?
+            do { try await run(job, meter) } catch { problem = error }
+            read(job.id)
+            tasks[job.id] = nil
+            meters[job.id] = nil
+            speeds[job.id] = nil
+            notes[job.id] = nil
+            change(job.id) {
+                guard $0.state == .running, let problem else { return }
+                if problem is CancellationError || (problem as? URLError)?.code == .cancelled {
+                    $0.state = .waiting
+                } else {
+                    $0.state = .failed
+                    $0.message = errorText(problem) ?? "Bị ngắt."
+                }
+            }
+            save()
+            startNext()
+        }
+    }
+
+    private func run(_ job: DownloadJob, _ meter: DownloadMeter) async throws {
+        var url = job.url
+        var headers = job.headers
+        if let item = job.item {
+            guard let link = try await catalog.links(for: item).first else { throw DownloadRefused("Không lấy được link.") }
+            url = link.url
+            headers = ["User-Agent": PikPakAPI.userAgent]
+        } else if let cookie = await WebCookies.header(for: url) {
+            headers["Cookie"] = cookie
+        }
+        try FileManager.default.createDirectory(at: job.folder, withIntermediateDirectories: true)
+
+        let file: URL
+        var sound: URL?
+        var name = job.name
+        switch job.kind {
+        case .file:
+            let got = try await FileDownload.run(url, headers: headers, folder: job.folder, meter: meter)
+            file = got.file
+            if (name as NSString).pathExtension.isEmpty || !Self.isFileType((name as NSString).pathExtension) {
+                let ext = [url.pathExtension, ((got.name ?? "") as NSString).pathExtension].first { Self.isFileType($0) } ?? "mp4"
+                name += "." + ext.lowercased()
+            }
+        case .hls:
+            let got = try await HLSDownload.run(url, audio: job.audio, headers: headers, folder: job.folder, meter: meter)
+            file = got.file
+            sound = got.audio
+            name += "." + got.ext
+        }
+        try Task.checkCancellation()
+
+        // Từ đây chỉ còn đổi chỗ file, không dừng giữa chừng.
+        var spot = LocalFiles.freeSpot(Self.safe(name))
+        try FileManager.default.moveItem(at: file, to: spot)
+        if let sound { try? FileManager.default.moveItem(at: sound, to: LocalFiles.soundFile(for: spot)) }
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? spot.setResourceValues(values)
+        let size = (try? spot.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+        try? FileManager.default.removeItem(at: job.folder)
+        read(job.id)
+        change(job.id) {
+            $0.state = .done
+            $0.saved = spot.lastPathComponent
+            $0.size = Int64(size)
+            $0.bytes = Int64(size)
+            $0.date = Date()
+        }
+    }
+
+    private static func isFileType(_ ext: String) -> Bool {
+        let e = ext.lowercased()
+        return PikPakFile.videoExtensions.contains(e) || PikPakFile.subtitleExtensions.contains(e)
+            || ["mp3", "m4a", "aac", "flac", "ogg", "opus", "wav", "zip", "rar", "7z", "pdf", "epub", "txt", "jpg", "png"].contains(e)
+    }
+
+    static func safe(_ name: String) -> String {
+        let clean = String(name.map { "/:\\\n\r".contains($0) ? " " : $0 }).trimmingCharacters(in: .whitespaces)
+        let ext = (clean as NSString).pathExtension
+        var base = String((clean as NSString).deletingPathExtension.drop { $0 == "." }.prefix(90))
+        if base.isEmpty { base = "Video" }
+        return ext.isEmpty ? base : base + "." + ext
+    }
+
+    // MARK: - Số liệu
+
+    private func tick(_ seconds: Double) {
+        for id in meters.keys {
+            let before = jobs.first { $0.id == id }?.bytes ?? 0
+            let known = speeds[id]
+            read(id)
+            let after = jobs.first { $0.id == id }?.bytes ?? 0
+            // Lần đầu đọc phần đã có sẵn trên đĩa, không phải tốc độ mạng.
+            guard let known else {
+                speeds[id] = 0
+                continue
+            }
+            speeds[id] = known * 0.7 + Double(max(0, after - before)) / seconds * 0.3
+        }
+        if Date().timeIntervalSince(lastSave) > 5 { save() }
+    }
+
+    private func read(_ id: UUID) {
+        guard let now = meters[id]?.now else { return }
+        change(id) {
+            if now.bytes > 0 { $0.bytes = now.bytes }
+            if now.size > 0 { $0.size = now.size }
+            if now.totalPieces > 0 {
+                $0.pieces = now.pieces
+                $0.totalPieces = now.totalPieces
+            }
+        }
+        if notes[id] != now.note { notes[id] = now.note }
+    }
+
+    private func change(_ id: UUID, _ edit: (inout DownloadJob) -> Void) {
+        guard let i = jobs.firstIndex(where: { $0.id == id }) else { return }
+        edit(&jobs[i])
+    }
+
+    private func save() {
+        lastSave = Date()
+        try? JSONEncoder().encode(jobs).write(to: Self.listFile, options: .atomic)
+    }
+}

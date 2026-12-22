@@ -14,6 +14,7 @@ struct FoundVideo: Identifiable, Equatable {
     var title: String
     var detail: String
     var isProtected = false
+    var playlist: HLSPlaylist?
 
     var id: URL { url }
     var headers: [String: String] { ["Referer": page, "User-Agent": agent].filter { !$0.value.isEmpty } }
@@ -233,7 +234,7 @@ final class BrowserTab: NSObject, Identifiable {
     /// Đọc trước chất lượng, độ dài, dung lượng để anh biết link nào là phim.
     private func probe(_ video: FoundVideo) async {
         var headers = video.headers
-        if let cookie = await cookies(for: video.url) { headers["Cookie"] = cookie }
+        if let cookie = await WebCookies.header(for: video.url) { headers["Cookie"] = cookie }
         var result = video
         switch video.kind {
         case .hls:
@@ -242,6 +243,7 @@ final class BrowserTab: NSObject, Identifiable {
                 result.title = list.title
                 result.detail = list.detail
                 result.isProtected = list.isProtected
+                result.playlist = list
                 let own = Set(list.variants.map(\.url))
                 inner.formUnion(own)
                 videos.removeAll { own.contains($0.url) && $0.url != video.url }
@@ -260,17 +262,6 @@ final class BrowserTab: NSObject, Identifiable {
             break
         }
         if let i = videos.firstIndex(where: { $0.url == video.url }) { videos[i] = result }
-    }
-
-    private func cookies(for address: URL) async -> String? {
-        guard let host = address.host?.lowercased(), let store = web?.configuration.websiteDataStore.httpCookieStore else {
-            return nil
-        }
-        let fits = await store.allCookies().filter { cookie in
-            let domain = cookie.domain.lowercased()
-            return domain.hasPrefix(".") ? ("." + host).hasSuffix(domain) : host == domain
-        }
-        return fits.isEmpty ? nil : fits.map { $0.name + "=" + $0.value }.joined(separator: "; ")
     }
 
     private func forgetPage() {
@@ -327,8 +318,12 @@ extension BrowserTab: WKNavigationDelegate {
     func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse) async -> WKNavigationResponsePolicy {
         if response.canShowMIMEType { return .allow }
         if response.isForMainFrame { expected = false }
-        if response.isForMainFrame {
-            browser?.notice = BrowserModel.Notice(text: "Trang đưa một file để tải. App chưa tải file được.")
+        if response.isForMainFrame, let file = response.response.url, file.scheme?.hasPrefix("http") == true {
+            let name = response.response.suggestedFilename ?? file.lastPathComponent
+            let page = url
+            browser?.notice = BrowserModel.Notice(text: "Trang đưa file “\(name)”. Bấm để tải về máy.") { [weak self] in
+                self?.browser?.onDownload?(DownloadJob(name: name, kind: .file, url: file, headers: ["Referer": page]))
+            }
         }
         return .cancel
     }

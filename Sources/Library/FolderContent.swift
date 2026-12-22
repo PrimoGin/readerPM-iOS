@@ -51,6 +51,7 @@ struct FolderContent: View {
 
     @Environment(Catalog.self) private var catalog
     @Environment(Playback.self) private var playback
+    @Environment(DownloadManager.self) private var downloads
     @State private var removing: LibraryEntry?
     @State private var removeError: String?
     @AppStorage("pikpak.sort") private var sort = FolderSort.name
@@ -154,6 +155,9 @@ struct FolderContent: View {
                     }
                 }
                 .contextMenu {
+                    if file.playItem.source == .pikPak && !file.isFolder {
+                        Button("Tải về máy", systemImage: "arrow.down.to.line") { downloads.add(file) }
+                    }
                     if file.playItem.source == .local {
                         Button("Xoá khỏi máy", systemImage: "trash", role: .destructive) { removing = file }
                     }

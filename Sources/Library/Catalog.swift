@@ -144,7 +144,9 @@ final class Catalog {
         case .local:
             let url = LocalFiles.url(item.fileId)
             guard FileManager.default.fileExists(atPath: url.path) else { throw NasError("Phim này không còn trên máy.") }
-            return [PlayLink(url: url)]
+            let sound = LocalFiles.soundFile(for: url)
+            let hasSound = FileManager.default.fileExists(atPath: sound.path)
+            return [PlayLink(url: url, options: hasSound ? [":input-slave=" + sound.absoluteString] : [])]
         case .nas:
             return [try await nas.link(server: item.server ?? "", path: item.fileId)]
         case .pikPak:

@@ -31,6 +31,12 @@ enum LocalFiles {
     static func remove(_ path: String) throws {
         guard !path.isEmpty else { return }
         try FileManager.default.removeItem(at: url(path))
+        try? FileManager.default.removeItem(at: soundFile(for: url(path)))
+    }
+
+    /// Tiếng đi kèm một phim HLS không ghép được: file ẩn nằm cạnh phim.
+    static func soundFile(for film: URL) -> URL {
+        film.deletingLastPathComponent().appending(path: "." + film.lastPathComponent + ".audio")
     }
 
     /// Chép các file anh chọn trong app Tệp. Chạy ngoài luồng chính vì phim có thể rất nặng.

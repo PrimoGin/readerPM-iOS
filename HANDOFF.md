@@ -13,6 +13,7 @@ Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ gh
   - `Nas/`: `NasServer` (cấu hình, Keychain), `NasConnection` (dò đường, liệt kê, link phát), `TCPLink`, `FTPClient`, `WebDAVClient`, `NasModel` (danh sách máy, quét wifi), `NasViews` (danh sách, màn thêm/sửa).
   - `Local/`: `LocalFiles` (thư mục Documents, chép vào, xoá), `LocalView`. `PikPak/PikPakLinks` + `AddLinksSheet`: nút "+". `Library/SearchScreen`: tìm kiếm.
   - `Browser/`: `BrowserModel` (thẻ, lời nhắc), `BrowserTab` (WKWebView, luật mở trang, bắt video), `CaptureScript`, `HLSPlaylist`, `AdBlocker` + `FilterConverter`, `BrowserStore` (ghim, lịch sử), `BrowserView`.
+  - `Downloads/`: `DownloadManager` (danh sách, chạy hai việc một lúc), `FileDownload` (nhiều kết nối), `HLSDownload` (mẩu, giải mã, nối), `DownloadNet`, `DownloadJob`, `DownloadsView`, `ScreenAwake`.
   - `Subtitles/`: `SubtitleFile` (đọc srt/vtt/ass, đoán bảng mã, tiếng, khớp tên), `SubtitleModel` (tự bật, dịch trước, đưa câu lên hình), `TranslateFormat` (lời dặn, JSON, `parse`), `GroqClient`, `GeminiClient`, `Translators` (Groq trước), `SubtitleViews` (chữ trên hình, bảng Phụ đề, màn nhập khoá).
   - `Library/`: `LibraryView` (chọn nguồn), `Catalog` (cổng chung mọi nguồn: liệt kê, link phát, tập cùng thư mục), `FolderContent` (danh sách, thư mục con, sắp xếp). `Settings/SettingsView`.
   - `Player/`: `PlayerModel` (điều khiển VLC), `PlayerView` (nút, bảng chọn), `PlayerGestures` (cử chỉ), `ScreenOrientation` (xoay), `WatchHistory` (chỗ xem dở, `PlayItem`), `Playback` (mở/đóng).
@@ -20,11 +21,11 @@ Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ gh
 - Sơn đã duyệt minh hoạ ("Minh họa đẹp, ok"), đã tạo repo này, máy là **iPhone 15 Pro** (chưa biết phiên bản iOS; máy ra đời với iOS 17 nên đặt tối thiểu iOS 17).
 - Phiên cũ giữ lại cho app Android; **app iOS làm ở phiên mới**.
 - Đánh số bản và ghi chú tự động đã chạy đúng ở Bản 2. Phần xoá bản cũ nhất mới thử bằng dữ liệu giả, xem lại khi dựng Bản 4.
-- **Giai đoạn 2 phần 1 (trình duyệt) đã viết xong mã, CHƯA DỰNG** (22/12, sau Bản 2; mục 12). Sơn chưa thử Bản 2.
+- **Giai đoạn 2 phần 1 (trình duyệt, mục 12) và phần 2 (tải về, mục 13) đã viết xong mã, CHƯA DỰNG** (22/12, sau Bản 2). Sơn chưa thử Bản 2.
 - **Việc kế tiếp:**
   1. Sơn cài Bản 2, thử theo mục 8, 9, 10, 11; gom lỗi sửa một lượt rồi mới dựng.
   2. (Giai đoạn 1 không còn việc nào để dành.)
-  3. Giai đoạn 2 phần 2: Tải về; phần 3: thử yt-dlp (mục 6). Bàn trước.
+  3. Hỏi Sơn cho dựng Bản 3 (trình duyệt + tải về). Sau đó giai đoạn 2 phần 3: thử yt-dlp (mục 6). Bàn trước.
   4. Giai đoạn 3: phụ đề AI SenseVoice, Moonshine. Giai đoạn 4: Telegram.
 - Minh hoạ 6, 7, 8 (Đăng nhập, Xác minh, Cài đặt) Sơn đã duyệt 22/12 11:47.
 - Quyết định 22/12 (Sơn): bắt đầu bằng khung + màn Main; NAS làm SMB, FTP, WebDAV cùng lúc; icon do Sơn gửi, nền kem.
@@ -186,5 +187,16 @@ Việc cụ thể khi mở giai đoạn 1:
 - **Phát:** VLC, gửi kèm Referer và User-Agent. VLC 3 không nhận cookie nên trang đòi cookie có thể không phát được. Đoạn HLS có "đầu giả" chưa làm sạch (làm chung với phần Tải về). Phim web không lưu vào Tiếp tục xem.
 - Tab Trình duyệt được xoay ngang (`ScreenOrientation.base`), các tab khác đứng dọc.
 - **Cần thử:** bộ lọc nạp lần đầu mất bao lâu; trang có bị nhận ra không phải Safari không; bắt link; Xem ngay; đăng nhập trang; video toàn màn hình; mở lại app còn thẻ.
+
+## 13. Tải về (giai đoạn 2, phần 2)
+- **Nguồn:** nút Tải về trong bảng video của trình duyệt (HLS nhiều chất lượng thì chọn), dán link mp4/m3u8 ở tab Tải về, giữ tay vào file PikPak chọn "Tải về máy", file trang web đưa ra. Chưa có: NAS, DASH, YouTube (chờ yt-dlp).
+- **Giữ sáng và tải tiếp (Sơn chốt):** đang tải thì màn hình không tắt. Rời app thì iOS cho thêm khoảng nửa phút, rồi dừng gọn; mở lại app tự tải tiếp. Anh bấm tạm dừng thì giữ nguyên tạm dừng.
+- **File thường:** khúc 4 MB, 6 kết nối, dấu ở `plan.json`. Máy chủ không cho tải từng khúc thì tải một mạch, dừng là tải lại từ đầu.
+- **HLS:** 6 kết nối, mỗi mẩu một file, giải mã AES-128, bỏ "đầu giả" trước byte 0x47 (chung cho mọi luồng), nối thành `.ts` hoặc `.mp4`; nối tới đâu xoá mẩu tới đó và ghi `joined.json`. Luồng trực tiếp và luồng có khoá bản quyền thì từ chối.
+- **Không có ffmpeg** nên phim HLS thường ra `.ts` (VLC trong app phát được, app Ảnh thì không). Tiếng riêng: fMP4 thì ghép bằng AVFoundation, không ghép được thì cất file ẩn `.<tên phim>.audio` cạnh phim và VLC mở kèm bằng `:input-slave`.
+- Phần dở ở Application Support/downloads, xong thì chuyển vào thư mục readerPM (tab Trên máy). Danh sách không ghi cookie; lúc tải lấy lại từ trình duyệt.
+- Tải bằng `URLSession` thường. Muốn tải cả khi khoá máy thì file thường có thể chuyển sang `URLSession` nền của iOS (một kết nối, HLS không làm được): chưa làm, hỏi Sơn nếu cần.
+- **Còn nợ:** xem ngay luồng HLS có "đầu giả" (VLC không đọc được, cần máy chủ nhỏ trong app như `HlsProxy`); tải về thì được.
+- **Cần thử:** tạm dừng, tiếp; khoá máy giữa chừng rồi mở lại; tắt hẳn app rồi mở lại; HLS có tiếng riêng; đầy bộ nhớ; tốc độ PikPak.
 
 **Dựng từ phiên Claude:** `gh workflow run build.yml` để chạy; xem release bằng `gh api repos/PrimoGin/readerPM-iOS/releases` (`gh release` dùng GraphQL nên bị chặn). Dựng xong phải mở .ipa kiểm tra trước khi báo Sơn.

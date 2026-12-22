@@ -5,6 +5,7 @@ import WebKit
 struct BrowserView: View {
     @Environment(PikPakModel.self) private var pikpak
     @Environment(Playback.self) private var playback
+    @Environment(DownloadManager.self) private var downloads
     @Environment(\.scenePhase) private var scenePhase
     @State private var browser = BrowserModel()
     @State private var text = ""
@@ -34,7 +35,10 @@ struct BrowserView: View {
         }
         .background(Palette.tabBar.ignoresSafeArea(edges: .top))
         .task { await browser.appeared() }
-        .onAppear { ScreenOrientation.setBase(.allButUpsideDown) }
+        .onAppear {
+            ScreenOrientation.setBase(.allButUpsideDown)
+            browser.onDownload = { downloads.add($0) }
+        }
         .onDisappear {
             ScreenOrientation.setBase(.portrait)
             browser.active.web?.pauseAllMediaPlayback()
@@ -49,7 +53,7 @@ struct BrowserView: View {
         }
         .sheet(item: $sheet) { which in
             switch which {
-            case .videos: VideosSheet(tab: tab) { play($0, tab) }
+            case .videos: VideosSheet(tab: tab, play: { play($0, tab) }, download: { download($0, $1, tab) })
             case .history: HistorySheet(browser: browser)
             case .blocker: BlockerSheet(browser: browser)
             }
@@ -244,6 +248,16 @@ struct BrowserView: View {
         .padding(30)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Palette.background)
+    }
+
+    private func download(_ video: FoundVideo, _ quality: HLSPlaylist.Variant?, _ tab: BrowserTab) {
+        let title = tab.title.isEmpty ? WebAddress.host(tab.url) : tab.title
+        let best = quality ?? video.playlist?.variants.first
+        downloads.add(DownloadJob(name: DownloadManager.safe(title.replacingOccurrences(of: ".", with: " ")),
+                                  kind: video.kind == .hls ? .hls : .file,
+                                  url: best?.url ?? video.url, audio: best?.audio, headers: video.headers))
+        sheet = nil
+        browser.notice = BrowserModel.Notice(text: "Đã thêm vào tab Tải về.")
     }
 
     private func play(_ video: FoundVideo, _ tab: BrowserTab) {
@@ -483,6 +497,7 @@ private struct TabsGrid: View {
 private struct VideosSheet: View {
     let tab: BrowserTab
     let play: (FoundVideo) -> Void
+    let download: (FoundVideo, HLSPlaylist.Variant?) -> Void
 
     var body: some View {
         ScrollView {
@@ -515,11 +530,34 @@ private struct VideosSheet: View {
                 Button { play(video) } label: { button("Xem ngay", Palette.accentButton) }
                     .disabled(video.isProtected)
                     .opacity(video.isProtected ? 0.4 : 1)
-                Button { UIPasteboard.general.url = video.url } label: { button("Chép link", Palette.thumb) }
+                downloadButton(video)
+                    .disabled(!canDownload(video))
+                    .opacity(canDownload(video) ? 1 : 0.4)
             }
         }
         .padding(14)
         .background(Palette.surfaceRaised, in: RoundedRectangle(cornerRadius: 16))
+        .contextMenu {
+            Button("Chép link", systemImage: "doc.on.doc") { UIPasteboard.general.url = video.url }
+        }
+    }
+
+    /// DASH phải ghép hình với tiếng bằng công cụ app chưa có.
+    private func canDownload(_ video: FoundVideo) -> Bool {
+        !video.isProtected && video.kind != .dash && video.playlist?.isLive != true
+    }
+
+    /// Nhiều chất lượng thì hỏi chọn, một chất lượng thì tải luôn.
+    @ViewBuilder private func downloadButton(_ video: FoundVideo) -> some View {
+        if let variants = video.playlist?.variants, variants.count > 1 {
+            Menu {
+                ForEach(variants, id: \.url) { quality in
+                    Button(quality.label) { download(video, quality) }
+                }
+            } label: { button("Tải về", Palette.thumb) }
+        } else {
+            Button { download(video, nil) } label: { button("Tải về", Palette.thumb) }
+        }
     }
 
     private func button(_ text: String, _ color: Color) -> some View {

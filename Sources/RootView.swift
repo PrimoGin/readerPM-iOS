@@ -6,6 +6,8 @@ struct RootView: View {
     @State private var catalog: Catalog
     @State private var translators: Translators
     @State private var playback: Playback
+    @State private var downloads: DownloadManager
+    @Environment(\.scenePhase) private var scenePhase
 
     init() {
         let pikpak = PikPakModel()
@@ -17,6 +19,7 @@ struct RootView: View {
         let translators = Translators()
         _translators = State(initialValue: translators)
         _playback = State(initialValue: Playback(catalog: catalog, translators: translators))
+        _downloads = State(initialValue: DownloadManager(catalog: catalog))
     }
 
     var body: some View {
@@ -25,7 +28,7 @@ struct RootView: View {
                 .tabChrome("Thư viện", icon: "books.vertical")
             BrowserView()
                 .tabChrome("Trình duyệt", icon: "globe")
-            ComingSoonView(title: "Tải về", note: "Danh sách tải về sẽ có ở giai đoạn 2.")
+            DownloadsView()
                 .tabChrome("Tải về", icon: "arrow.down.to.line")
             SettingsView()
                 .tabChrome("Cài đặt", icon: "slider.horizontal.3")
@@ -36,6 +39,11 @@ struct RootView: View {
         .environment(catalog)
         .environment(translators)
         .environment(playback)
+        .environment(downloads)
+        .onChange(of: scenePhase, initial: true) {
+            if scenePhase == .active { downloads.appBecameActive() }
+            if scenePhase == .background { downloads.appLeft() }
+        }
         // Đang mở phim hoặc tấm "Thêm link" thì tấm xác minh phải hiện từ đó, không hiện được từ màn nằm dưới.
         .captchaSheet(pikpak, active: playback.current == nil && !pikpak.captchaInSheet)
         .fullScreenCover(item: Binding(get: { playback.current }, set: { _ in })) { player in
@@ -52,24 +60,6 @@ private extension View {
             .toolbarBackground(Palette.tabBar, for: .tabBar)
             .toolbarBackground(.visible, for: .tabBar)
             .tabItem { Label(title, systemImage: icon) }
-    }
-}
-
-/// Màn giữ chỗ cho các tab chưa làm.
-struct ComingSoonView: View {
-    let title: String
-    let note: String
-
-    var body: some View {
-        NavigationStack {
-            ZStack {
-                Palette.background.ignoresSafeArea()
-                ContentUnavailableView(title, systemImage: "hammer", description: Text(note))
-                    .foregroundStyle(Palette.textMuted)
-            }
-            .navigationTitle(title)
-            .toolbarBackground(Palette.background, for: .navigationBar)
-        }
     }
 }
 

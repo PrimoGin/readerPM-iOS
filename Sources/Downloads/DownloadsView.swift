@@ -1,0 +1,182 @@
+import SwiftUI
+
+/// Tab Tải về (minh hoạ số 3).
+struct DownloadsView: View {
+    @Environment(DownloadManager.self) private var downloads
+    @Environment(Playback.self) private var playback
+    @State private var link = ""
+    @State private var message: String?
+    @State private var removing: DownloadJob?
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    input
+                    if !downloads.active.isEmpty {
+                        Text("Đang tải").font(.headline)
+                        VStack(spacing: 10) { ForEach(downloads.active) { job in running(job) } }
+                        Text("Giữ app mở khi đang tải. Thoát ra thì tạm dừng, mở lại sẽ tải tiếp.")
+                            .font(.footnote)
+                            .foregroundStyle(Palette.textMuted)
+                    }
+                    if !downloads.finished.isEmpty {
+                        HStack {
+                            Text("Đã xong").font(.headline)
+                            Spacer()
+                            Button("Dọn danh sách") { downloads.clearFinished() }
+                                .font(.footnote)
+                                .foregroundStyle(Palette.textMuted)
+                                .frame(minHeight: 44)
+                        }
+                        VStack(spacing: 0) {
+                            ForEach(downloads.finished) { job in
+                                finished(job)
+                                if job.id != downloads.finished.last?.id { Divider().overlay(Palette.border) }
+                            }
+                        }
+                        .padding(.horizontal, 16)
+                        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20))
+                    }
+                    if downloads.jobs.isEmpty {
+                        Text("Chưa tải gì. Bắt video ở tab Trình duyệt, hoặc giữ tay vào một phim PikPak rồi chọn Tải về máy.")
+                            .foregroundStyle(Palette.textMuted)
+                    }
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Palette.text)
+                .padding(16)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .background(Palette.background.ignoresSafeArea())
+            .navigationTitle("Tải về")
+            .toolbarBackground(Palette.background, for: .navigationBar)
+        }
+        .confirmationDialog("Bỏ tải “\(removing?.name ?? "")”?",
+                            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+                            titleVisibility: .visible, presenting: removing) { job in
+            Button("Bỏ tải", role: .destructive) { downloads.remove(job.id) }
+            Button("Để đó", role: .cancel) {}
+        } message: { _ in
+            Text("Phần đã tải sẽ bị xoá.")
+        }
+    }
+
+    private var input: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                TextField("", text: $link, prompt: Text("Dán link video (mp4, m3u8…)").foregroundStyle(Palette.textMuted))
+                    .keyboardType(.URL)
+                    .submitLabel(.go)
+                    .onSubmit(add)
+                    .modifier(FieldBox())
+                Button(action: add) {
+                    Text("Tải")
+                        .font(.body.weight(.semibold))
+                        .frame(width: 72, height: 52)
+                        .background(Palette.accentButton, in: RoundedRectangle(cornerRadius: 14))
+                        .foregroundStyle(.white)
+                }
+            }
+            if let message { Text(message).font(.footnote).foregroundStyle(Palette.tabActive) }
+        }
+    }
+
+    private func add() {
+        let text = link.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = URL(string: text), ["http", "https"].contains(url.scheme?.lowercased() ?? ""), url.host != nil else {
+            message = "Link phải bắt đầu bằng http."
+            return
+        }
+        message = nil
+        link = ""
+        let last = (url.lastPathComponent.removingPercentEncoding ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        let isHLS = url.pathExtension.lowercased() == "m3u8"
+        let name = isHLS ? (last as NSString).deletingPathExtension : last
+        downloads.add(DownloadJob(name: name.isEmpty ? url.host ?? "Video" : name, kind: isHLS ? .hls : .file, url: url))
+    }
+
+    // MARK: - Các dòng
+
+    private func running(_ job: DownloadJob) -> some View {
+        HStack(spacing: 4) {
+            VStack(alignment: .leading, spacing: 7) {
+                Text(job.name).lineLimit(2).truncationMode(.middle)
+                ProgressView(value: job.progress).tint(job.state == .failed ? Palette.textMuted : Palette.accent)
+                Text(status(job))
+                    .font(.footnote.monospacedDigit())
+                    .foregroundStyle(job.state == .failed ? Palette.tabActive : Palette.textMuted)
+            }
+            .padding(.trailing, 6)
+            if job.state == .running || job.state == .waiting {
+                icon("pause.fill", "Tạm dừng \(job.name)") { downloads.pause(job.id) }
+            } else {
+                icon(job.state == .failed ? "arrow.clockwise" : "play.fill", "Tải tiếp \(job.name)") { downloads.resume(job.id) }
+            }
+            icon("xmark", "Bỏ tải \(job.name)") { removing = job }
+        }
+        .padding(.leading, 16)
+        .padding(.trailing, 4)
+        .padding(.vertical, 14)
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 18))
+    }
+
+    private func status(_ job: DownloadJob) -> String {
+        switch job.state {
+        case .waiting: return job.progress > 0 ? "\(percent(job)) · đang chờ" : "Đang chờ"
+        case .paused: return "\(percent(job)) · đã tạm dừng"
+        case .failed: return job.message ?? "Chưa tải được"
+        case .done: return "Xong"
+        case .running:
+            if let note = downloads.notes[job.id] { return note }
+            guard job.progress > 0 else { return "Đang bắt đầu" }
+            var parts = [percent(job)]
+            if let speed = downloads.speeds[job.id], speed > 1000 {
+                parts.append(PikPakFile.sizeText(Int64(speed)) + "/s")
+                // HLS không biết trước dung lượng: đoán theo phần đã tải.
+                let total = job.size > 0 ? Double(job.size) : Double(job.bytes) / job.progress
+                let left = (total - Double(job.bytes)) / speed
+                if left.isFinite && left > 0 && left < 360_000 {
+                    parts.append("còn " + PikPakFile.durationText(Int64(left)))
+                }
+            }
+            return parts.joined(separator: " · ")
+        }
+    }
+
+    private func percent(_ job: DownloadJob) -> String { "\(Int(job.progress * 100))%" }
+
+    @ViewBuilder private func finished(_ job: DownloadJob) -> some View {
+        let exists = job.saved.map { FileManager.default.fileExists(atPath: LocalFiles.url($0).path) } ?? false
+        HStack(spacing: 4) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(job.saved ?? job.name).lineLimit(2).truncationMode(.middle)
+                Text(exists
+                    ? PikPakFile.sizeText(job.size) + " · " + job.date.formatted(.relative(presentation: .named).locale(Locale(identifier: "vi")))
+                    : "Đã xoá khỏi máy")
+                    .font(.footnote)
+                    .foregroundStyle(Palette.textMuted)
+            }
+            Spacer(minLength: 0)
+            if exists, let saved = job.saved {
+                if PikPakFile.videoExtensions.contains((saved as NSString).pathExtension.lowercased()) {
+                    icon("play.fill", "Mở \(saved)") {
+                        playback.play(PlayItem(source: .local, fileId: saved, folderId: "", name: saved))
+                    }
+                }
+                ShareLink(item: LocalFiles.url(saved)) {
+                    Image(systemName: "square.and.arrow.up").frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .accessibilityLabel("Chia sẻ \(saved)")
+            }
+        }
+        .frame(minHeight: 64)
+    }
+
+    private func icon(_ name: String, _ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: name).frame(width: 44, height: 44).contentShape(Rectangle())
+        }
+        .accessibilityLabel(label)
+    }
+}
