@@ -375,11 +375,13 @@ extension BrowserTab: WKUIDelegate {
         return nil
     }
 
-    @objc(webView:contextMenuConfigurationForElement:completionHandler:)
-    func webView(_ webView: WKWebView, contextMenuConfigurationForElement element: WKContextMenuElementInfo)
-        async -> UIContextMenuConfiguration? {
-        guard let link = element.linkURL?.absoluteString, link.hasPrefix("http") else { return nil }
-        return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] suggested in
+    func webView(_ webView: WKWebView, contextMenuConfigurationForElement element: WKContextMenuElementInfo,
+                 completionHandler: @escaping @MainActor (UIContextMenuConfiguration?) -> Void) {
+        guard let link = element.linkURL?.absoluteString, link.hasPrefix("http") else {
+            completionHandler(nil)
+            return
+        }
+        completionHandler(UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] suggested in
             let front = UIAction(title: "Mở trong thẻ mới", image: UIImage(systemName: "plus.square.on.square")) { _ in
                 self?.browser?.newTab(link)
             }
@@ -387,7 +389,7 @@ extension BrowserTab: WKUIDelegate {
                 self?.browser?.newTab(link, inBackground: true)
             }
             return UIMenu(children: [front, behind] + suggested)
-        }
+        })
     }
 
     // Không trả lời các hộp này thì trang đứng yên chờ.
