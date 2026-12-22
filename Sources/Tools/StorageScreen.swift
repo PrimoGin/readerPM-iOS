@@ -21,7 +21,7 @@ struct StorageScreen: View {
     @State private var cleaning: Part?
     @State private var parts: [Part] = [
         Part(id: "web", name: "Bộ nhớ tạm của trang web", note: "Vẫn giữ đăng nhập các trang",
-             folders: [.cachesDirectory.appending(path: "WebKit")]),
+             folders: [.cachesDirectory.appending(path: (Bundle.main.bundleIdentifier ?? "") + "/WebKit")]),
         Part(id: "translations", name: "Phụ đề đã dịch", note: "Xoá thì lần sau phải dịch lại",
              folders: [.cachesDirectory.appending(path: "translations")]),
         Part(id: "subtitles", name: "Phụ đề đã tải", note: "Tải từ SubtitleCat", folders: [.applicationSupportDirectory.appending(path: "subtitles")]),

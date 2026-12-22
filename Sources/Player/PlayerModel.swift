@@ -285,6 +285,8 @@ final class PlayerModel: NSObject, Identifiable {
         isPreparingFloat = true
         let window = FloatingWindow()
         floating = window
+        // Hai trình phát cùng kêu thì nghe đôi: VLC đứng lại trong lúc chuyển.
+        player?.pause()
         window.onEnd = { [weak self] place, returns in self?.floatEnded(at: place, returns: returns) }
         Task {
             do {
@@ -298,6 +300,7 @@ final class PlayerModel: NSObject, Identifiable {
                 dropPlayer()
             } catch {
                 floating = nil
+                if isPlaying && !closed { player?.play() }
                 flash(errorText(error) ?? "Chưa mở được cửa sổ nhỏ.", seconds: 4)
             }
             isPreparingFloat = false

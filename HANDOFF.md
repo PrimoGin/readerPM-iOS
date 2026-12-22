@@ -4,7 +4,8 @@ Bàn giao cho phiên làm app iPhone. Viết 22/12/2026 11:30. **Đọc mục 0 
 Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ ghi tên secret.
 
 ## 0. Trạng thái
-- **Bản mới nhất: Bản 5** (22/12, thẻ `ban-5`, Sơn 21:11 "Em dựng bản 5 đi"): Mạng và DNS, yt-dlp (mục 15). Đã qua bài thử trên iPhone giả lập. **ĐANG CHỜ SƠN THỬ.** Releases còn 3, 4, 5.
+- **Bản mới nhất: Bản 6** (22/12, thẻ `ban-6`, Sơn 22:03 "ok thêm làm 3.4.5.6.7 và những cái ở trên em vừa nói rồi build bản 6"): mục 17. Đã qua bài thử giả lập, trừ cửa sổ nhỏ (giả lập không có). **ĐANG CHỜ SƠN THỬ.** Releases còn 4, 5, 6.
+- Bản 5 (22/12, thẻ `ban-5`, Sơn 21:11 "Em dựng bản 5 đi"): Mạng và DNS, yt-dlp (mục 15). Đã qua bài thử trên iPhone giả lập. Sơn chưa báo kết quả.
 - Bản 4 (22/12 21:07, commit `c758e15`, thẻ `ban-4`, Sơn cho dựng lúc 21:05): mọi thứ ở mục 14. Biên dịch qua ngay lượt đầu, gói đã kiểm. Sơn chưa báo kết quả. Workflow đã tự xoá Bản 1 (thẻ `test`), Releases còn 2, 3, 4.
 - Bản 3 (22/12 16:12, commit `c1ea046`, thẻ `ban-3`, Sơn cho dựng lúc 16:09): thêm trình duyệt (mục 12) và tải về (mục 13). Gói đã kiểm, đủ hai thư viện. Lần dựng đầu lỗi ở `webView(_:contextMenuConfigurationForElement:)`: phải viết dạng `completionHandler`, không dùng `async`.
 - Bản 2 (22/12 15:21, commit `a172cbc`, thẻ `ban-2`): giai đoạn 1 xong hết mã: PikPak, VLC, NAS, phụ đề rời và dịch, SubtitleCat, nút "+", tìm kiếm, Trên máy. Biên dịch được, **chưa chạy thử trên máy lần nào.** Bản 1 (`6181c5b`, thẻ `test`) còn giữ để so lỗi.
@@ -29,7 +30,7 @@ Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ gh
 - **Việc kế tiếp:**
   1. **Chờ Sơn thử Bản 4.** Kết quả thử Bản 3 (22/12 20:38): app mở được, trình duyệt chạy, yanhh3d.ee xem trên trang được, tải HLS ở trang khác được. Lỗi báo về: ô địa chỉ không bấm sửa được; Xem ngay ở yanhh3d.ee không chạy; HLS tải về là `.ts`, Sơn muốn MP4. **Cả ba đã sửa trong mã Bản 4** (mục 14). 20:50: **Tải về ở yanhh3d.ee cũng hỏng** (báo lỗi, hoặc ra file mp4 40 KB); Sơn không biết phim tải về nằm đâu. File 40 KB Sơn gửi 20:55 đúng là **danh sách HLS bị ghi tên mp4**: 352 mẩu, 58 phút 40 giây, không khoá, mọi mẩu ở một kho **ảnh** (địa chỉ không đuôi). Chưa xem được ruột một mẩu (mạng của phiên không vào được kho đó), nên phần bỏ đầu ảnh chưa kiểm với dữ liệu thật. 20:56 Sơn gửi ảnh: bảng video ghi "Trực tiếp" nên nút Tải về bị tắt, Xem ngay báo "VLC không phát được phim này": app nhận nhầm phim là luồng trực tiếp (danh sách thiếu dấu kết thúc, hoặc máy chủ không đưa đủ cho app; chưa biết là cách nào). Đã sửa cho cả hai. 21:05: **PikPak và NAS thử sơ qua đều ổn.** Chưa có kết quả: phụ đề, dịch, tải tiếp sau khi khoá máy, phiên bản iOS.
   2. **Bản 4 (Sơn chốt 22/12 16:35):** sửa lỗi Sơn báo từ Bản 3; kéo ngang để tua; xem ngay phim web qua `HLSProxy`; tải từ NAS. Tất cả **đã dựng** (mục 14).
-  3. **Bản sau (chờ Sơn chọn):** bảng so với readerPM ở mục 16.
+  3. **Sau Bản 6:** phụ đề AI và Telegram, mỗi cái một bản riêng (mục 16). Chờ Sơn chọn cái nào trước.
   4. Giai đoạn 3: phụ đề AI SenseVoice, Moonshine. Giai đoạn 4: Telegram.
 - Minh hoạ 6, 7, 8 (Đăng nhập, Xác minh, Cài đặt) Sơn đã duyệt 22/12 11:47.
 - Quyết định 22/12 (Sơn): bắt đầu bằng khung + màn Main; NAS làm SMB, FTP, WebDAV cùng lúc; icon do Sơn gửi, nền kem.
@@ -146,7 +147,7 @@ Việc cụ thể khi mở giai đoạn 1:
 - Link: phát file gốc trước, VLC báo lỗi thì thử link phát của PikPak. Chưa có HlsProxy, chưa có trình phát dự phòng.
 - Âm lượng chỉnh qua thanh ẩn trong `MPVolumeView` (iOS không có API chính thức). Độ sáng trả lại như cũ khi đóng.
 - Ra màn hình chính hoặc khoá máy thì phim tạm dừng. Hết phim thì đóng, không tự sang tập kế.
-- Chưa làm: phụ đề AI, PiP, hẹn giờ tắt.
+- Chưa làm: phụ đề AI.
 - Tên hàm VLC đã đối chiếu header của đúng gói `vlckit-spm` 3.6.0.
 
 **Thử lần đầu:** đăng nhập và xác minh; mở lại app còn đăng nhập không; vào thư mục con; phát mp4 và mkv; tua; đổi tiếng, phụ đề; phim dọc và ngang tự xoay, nút xoay; vuốt sáng/tiếng; khoá màn hình; đóng rồi "Tiếp tục xem"; tập kế; có cuộc gọi đến.
@@ -177,7 +178,7 @@ Việc cụ thể khi mở giai đoạn 1:
 ## 11. Nút "+", tìm kiếm, "Trên máy"
 - **Nút "+"** (tab PikPak): dán nhiều link một lúc. `mypikpak.com/s/...` thì mở xem bên trong, chọn mục rồi lưu (`share/restore`, PikPak đặt ở "Pack From Shared"); link http, magnet, ed2k thì gửi PikPak tự tải (`UPLOAD_TYPE_URL`). Dưới có danh sách PikPak đang tải, 6 giây hỏi một lần. Mới xem được lớp ngoài cùng của link chia sẻ, chưa phát thẳng từ link.
 - **Tìm kiếm** (kính lúp): API PikPak trong mã Android không có lệnh tìm, nên app đi hết các thư mục (3 thư mục một lượt, tối đa 2000), giữ trong bộ nhớ 10 phút rồi lọc; gõ không dấu cũng ra. Kho lớn thì lần đầu lâu.
-- **Trên máy:** thư mục Documents của app, thấy được trong app Tệp. Chọn từ Tệp hoặc Ảnh là chép vào (tốn thêm chỗ). Giữ tay vào phim để xoá.
+- **Trên máy:** thư mục Documents của app, thấy được trong app Tệp. Từ Bản 6: "Mở file", "Thêm thư mục" phát thẳng file gốc (`LinkedFiles`, bookmark); chép vào app là lựa chọn riêng trong nút ⋯. Giữ tay vào phim để xoá.
 - Trang xác minh: tấm "Thêm link" tự hiện (`captchaInSheet`), RootView nhường.
 - **Cần thử:** link chia sẻ có và không có mật khẩu; magnet; tìm trong kho lớn có bị PikPak chặn không; chép phim nặng từ Tệp, clip từ Ảnh; xoá phim.
 
@@ -226,7 +227,18 @@ Việc cụ thể khi mở giai đoạn 1:
 
 ## 16. So với readerPM Android (22/12, để Sơn chọn)
 - **Đã có:** PikPak, NAS, VLC, phụ đề rời, SubtitleCat, dịch Groq/Gemini, trình duyệt, chặn quảng cáo, DNS, tách gói, bắt video, HLS, yt-dlp, tải về, tua bằng kéo ngang.
-- **Chưa có, làm được:** Telegram; phụ đề AI; hẹn giờ tắt; PiP; chế độ kín đáo; khoá app; chọn phần tử để ẩn, danh sách lọc riêng; dọn dung lượng; đo tốc độ; màu giao diện khác; thông tin phim theo mã; xem trước ảnh, đọc file chữ; "Tải tạm"; Lưu rồi phát link chia sẻ; qBittorrent trên NAS.
+- **Chưa có, làm được:** Telegram; phụ đề AI; khoá app; màu giao diện khác; xem trước ảnh, đọc file chữ; "Tải tạm"; Lưu rồi phát link chia sẻ. (Hẹn giờ, PiP, kín đáo, ẩn phần tử, lọc riêng, dung lượng, đo tốc độ, thông tin phim, qBittorrent: đã có ở Bản 6.)
 - **Bỏ theo ý Sơn:** torrent trên máy, dịch trên máy, mô hình AI nặng, app tự cập nhật, tìm torrent.
+
+## 17. Bản 6
+- **File gốc ngoài app** (`Local/LinkedFiles`): nguồn `PlayItem.Source.linked`, `server` là mã mục. File lẻ thì iOS không cho thấy file bên cạnh (không có Tập kế, phụ đề rời); thêm cả thư mục thì có. File iCloud chưa tải thì chờ `NSFileCoordinator`. Có khai báo kiểu file nên "Mở bằng readerPM" từ app Tệp cũng phát thẳng. Video trong app Ảnh vẫn phải chép.
+- **Đổi .ts cũ** (`Local/TSConverter`): giữ tay vào file .ts trong thư mục readerPM; chỉ xoá bản cũ sau khi bản mới đã nằm đúng chỗ.
+- **Hẹn giờ tắt, cửa sổ nhỏ:** nút ⋯ trên trình phát. PiP (`Player/FloatingWindow`): VLC 3 không có PiP nên chuyển tạm sang AVPlayer rồi trả về; chỉ MP4, MOV, HLS qua http hoặc file trên máy; không SMB, FTP, MKV; không hiện phụ đề rời. **Chưa thử được ở đâu** vì giả lập không hỗ trợ.
+- **Kín đáo** (`Settings/Privacy`): `.secret()` làm mờ; che màn khi rời app; ẩn "Vừa xem" trong trình duyệt.
+- **Trình duyệt:** chọn phần tử để ẩn (`PickerScript`, từ `PICKER_JS`), quy tắc riêng (danh sách WebKit tên `own`), danh sách lọc bằng link.
+- **Công cụ:** Dung lượng (`Tools/StorageScreen`), Đo tốc độ (`Tools/SpeedScreen`; Cloudflare từ chối `bytes` từ 100 MB nên dùng 50 MB).
+- **Thông tin phim** (`Movies/`): từ `JavCode`, `MetaFetcher`; r18.dev, JavBus, dịch bằng Google. Giữ tay vào phim → Thông tin phim. Ảnh bìa trong danh sách tắt sẵn (Cài đặt), vì bật lên là gửi mã phim ra ngoài.
+- **qBittorrent trên NAS** (`QBit/`): khai báo ở phần sửa NAS (cổng, tên, mật khẩu, lưu Keychain cùng NAS); màn hình ở tab Tải về; magnet gửi được về NAS từ bảng "Thêm vào PikPak". Chưa có chọn file trong torrent, xem khi đang tải.
+- **Bài thử** thêm NAS FTP, WebDAV và qBittorrent giả (`research/may-gia`). SMB chưa có máy giả (Sơn dùng SMB, đã thử Bản 3 ổn; phần tải SMB về máy chưa ai thử).
 
 **Dựng từ phiên Claude:** `gh workflow run build.yml` để chạy; xem release bằng `gh api repos/PrimoGin/readerPM-iOS/releases` (`gh release` dùng GraphQL nên bị chặn). Dựng xong phải mở .ipa kiểm tra trước khi báo Sơn.
