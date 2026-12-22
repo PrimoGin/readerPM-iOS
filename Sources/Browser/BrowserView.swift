@@ -73,23 +73,27 @@ struct BrowserView: View {
     // MARK: - Thanh địa chỉ
 
     private func bar(_ tab: BrowserTab) -> some View {
-        VStack(spacing: 0) {
+        // Đang xem trang: ô chỉ hiện tên trang, bấm vào mới hiện cả địa chỉ để sửa.
+        let showsHost = !typing && !tab.showsStart
+        return VStack(spacing: 0) {
             HStack(spacing: 4) {
                 if !typing {
                     icon("chevron.left", "Quay lại") { tab.back() }
                         .disabled(tab.showsStart)
                 }
                 HStack(spacing: 4) {
-                    TextField("", text: $text, prompt: Text("Tìm hoặc nhập địa chỉ").foregroundStyle(Palette.textMuted))
+                    TextField("", text: $text, prompt: Text(showsHost ? "" : "Tìm hoặc nhập địa chỉ").foregroundStyle(Palette.textMuted))
                         .focused($typing)
                         .keyboardType(.webSearch)
                         .submitLabel(.go)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .onSubmit { go(text) }
-                        .opacity(typing || tab.showsStart ? 1 : 0)
+                        // Chữ trong suốt chứ không dùng opacity(0): ô trong suốt hẳn thì iOS không cho bấm vào.
+                        .foregroundStyle(showsHost ? Color.clear : Palette.text)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .overlay(alignment: .leading) {
-                            if !typing && !tab.showsStart {
+                            if showsHost {
                                 Text(WebAddress.host(tab.url)).lineLimit(1).allowsHitTesting(false)
                             }
                         }
@@ -109,6 +113,8 @@ struct BrowserView: View {
                 .padding(.trailing, 4)
                 .frame(height: 44)
                 .background(Palette.surface, in: RoundedRectangle(cornerRadius: 14))
+                .contentShape(Rectangle())
+                .onTapGesture { typing = true }
                 if typing {
                     Button("Huỷ") { typing = false }.frame(minHeight: 44).padding(.horizontal, 8)
                 } else {

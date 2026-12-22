@@ -24,8 +24,8 @@ Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ gh
 - Phiên cũ giữ lại cho app Android; **app iOS làm ở phiên mới**.
 - Đánh số bản và ghi chú tự động đã chạy đúng ở Bản 2. Phần xoá bản cũ nhất mới thử bằng dữ liệu giả, xem lại khi dựng Bản 4.
 - **Việc kế tiếp:**
-  1. **Chờ Sơn cài Bản 3 và thử** theo mục 8 đến 13, gom lỗi sửa vào Bản 4.
-  2. **Bản 4 (Sơn chốt 22/12 16:35):** sửa lỗi Sơn báo từ Bản 3; kéo ngang để tua; xem ngay phim web qua `HLSProxy`; tải từ NAS. Ba phần sau **đã viết mã, CHƯA DỰNG, chưa biên dịch** (mục 14). Dựng Bản 4 thì workflow xoá Bản 1: nhớ kiểm.
+  1. **Sơn đang thử Bản 3** (22/12 20:38): app mở được, trình duyệt chạy, yanhh3d.ee xem trên trang được, tải HLS ở trang khác được. Lỗi báo về: ô địa chỉ không bấm sửa được; Xem ngay ở yanhh3d.ee không chạy; HLS tải về là `.ts`, Sơn muốn MP4. **Cả ba đã sửa trong mã Bản 4** (mục 14). Chưa có kết quả: PikPak, NAS, phụ đề, Tải về ở yanhh3d.ee, phiên bản iOS.
+  2. **Bản 4 (Sơn chốt 22/12 16:35):** sửa lỗi Sơn báo từ Bản 3; kéo ngang để tua; xem ngay phim web qua `HLSProxy`; tải từ NAS. Tất cả **đã viết mã, CHƯA DỰNG, chưa biên dịch** (mục 14). Dựng Bản 4 thì workflow xoá Bản 1: nhớ kiểm.
   3. **Bản 5: yt-dlp.** Sơn ít xem YouTube, cần yt-dlp cho **các trang khác**: chưa cần bộ chạy JS cho YouTube. Việc yt-dlp tự cập nhật trong app: Sơn chưa trả lời rõ, hỏi lại khi làm Bản 5.
   4. Giai đoạn 3: phụ đề AI SenseVoice, Moonshine. Giai đoạn 4: Telegram.
 - Minh hoạ 6, 7, 8 (Đăng nhập, Xác minh, Cài đặt) Sơn đã duyệt 22/12 11:47.
@@ -194,7 +194,7 @@ Việc cụ thể khi mở giai đoạn 1:
 - **Giữ sáng và tải tiếp (Sơn chốt):** đang tải thì màn hình không tắt. Rời app thì iOS cho thêm khoảng nửa phút, rồi dừng gọn; mở lại app tự tải tiếp. Anh bấm tạm dừng thì giữ nguyên tạm dừng.
 - **File thường:** khúc 4 MB, 6 kết nối, dấu ở `plan.json`. Máy chủ không cho tải từng khúc thì tải một mạch, dừng là tải lại từ đầu.
 - **HLS:** 6 kết nối, mỗi mẩu một file, giải mã AES-128, bỏ "đầu giả" trước byte 0x47 (chung cho mọi luồng), nối thành `.ts` hoặc `.mp4`; nối tới đâu xoá mẩu tới đó và ghi `joined.json`. Luồng trực tiếp và luồng có khoá bản quyền thì từ chối.
-- **Không có ffmpeg** nên phim HLS thường ra `.ts` (VLC trong app phát được, app Ảnh thì không). Tiếng riêng: fMP4 thì ghép bằng AVFoundation, không ghép được thì cất file ẩn `.<tên phim>.audio` cạnh phim và VLC mở kèm bằng `:input-slave`.
+- **Không có ffmpeg.** Bản 3 để phim HLS là `.ts`; từ Bản 4 đổi sang `.mp4` bằng `Remux/ts2mp4.c` (mục 14). Tiếng riêng: fMP4 thì ghép bằng AVFoundation, không ghép được thì cất file ẩn `.<tên phim>.audio` cạnh phim và VLC mở kèm bằng `:input-slave`.
 - Phần dở ở Application Support/downloads, xong thì chuyển vào thư mục readerPM (tab Trên máy). Danh sách không ghi cookie; lúc tải lấy lại từ trình duyệt.
 - Tải bằng `URLSession` thường. Muốn tải cả khi khoá máy thì file thường có thể chuyển sang `URLSession` nền của iOS (một kết nối, HLS không làm được): chưa làm, hỏi Sơn nếu cần.
 - **Cần thử:** tạm dừng, tiếp; khoá máy giữa chừng rồi mở lại; tắt hẳn app rồi mở lại; HLS có tiếng riêng; đầy bộ nhớ; tốc độ PikPak.
@@ -204,6 +204,8 @@ Việc cụ thể khi mở giai đoạn 1:
 - **Xem ngay phim web:** mọi link HLS đi qua `HLSProxy` trước (danh sách viết lại trỏ về `127.0.0.1`, mẩu được tải với Referer và cookie, giải AES-128, bỏ đầu giả, giữ 12 mẩu trên đĩa, tải trước 3 mẩu). Hỏng, hoặc 25 giây chưa lên hình, thì VLC mở thẳng link gốc. Địa chỉ có mã ngẫu nhiên theo từng phim. Mẩu dài quá 5 phút thì không đi qua proxy. App ngủ lâu iOS thu cổng: `LocalServer` mở lại đúng cổng cũ.
 - **Cookie:** `DownloadNet.request` lấy cookie theo đúng máy chủ của từng link, không gửi cookie trang này sang máy khác.
 - **Tải từ NAS:** giữ tay vào file, "Tải về máy". SMB 3 kết nối riêng, khúc 4 MB; WebDAV như file web; FTP một kết nối, đứt thì `REST` tiếp. Mỗi lần tải dò lại đường wifi nhà / Tailscale. Mật khẩu không ghi vào danh sách tải.
-- **Cần thử:** xem ngay ở trang giấu phim dưới dạng ảnh, tua, nghỉ rồi mở lại app; luồng có tiếng riêng; luồng trực tiếp; tải NAS cả ba kiểu, rời app rồi tiếp; kéo ngang có lẫn với vuốt dọc không.
+- **Đổi `.ts` sang `.mp4`:** `Sources/Remux/ts2mp4.c` (tự viết, C thuần) chỉ đổi vỏ, không nén lại. Hình H.264, HEVC; tiếng AAC, MP3; nhiều rãnh tiếng; file tiếng TS riêng thì ghép chung. AC-3, Opus, luồng khoá, máy thiếu chỗ (lúc đổi cần gấp đôi dung lượng phim): giữ `.ts`. Đã thử trên Linux bằng ffmpeg: khung hình và tiếng giải mã ra giống hệt bản gốc; đồng hồ quay vòng, về 0 từng mẩu, quảng cáo khác cỡ hình, rác giữa mẩu, mất tiếng 5 giây, mất gói; 400 file phá ngẫu nhiên với ASan/UBSan không lỗi; 4,6 GB mất 8 giây. Sửa file này thì thử lại như vậy (`research/remux/`). Gọi từ Swift qua `Remux.swift` và bridging header trong `project.yml`: chưa biên dịch.
+- **Ô địa chỉ:** lỗi do `opacity(0)` làm iOS không nhận chạm; giờ dùng chữ trong suốt.
+- **Cần thử:** file MP4 tải về có lưu vào app Ảnh, mở bằng app khác được không; xem ngay ở trang giấu phim dưới dạng ảnh, tua, nghỉ rồi mở lại app; luồng có tiếng riêng; luồng trực tiếp; tải NAS cả ba kiểu, rời app rồi tiếp; kéo ngang có lẫn với vuốt dọc không.
 
 **Dựng từ phiên Claude:** `gh workflow run build.yml` để chạy; xem release bằng `gh api repos/PrimoGin/readerPM-iOS/releases` (`gh release` dùng GraphQL nên bị chặn). Dựng xong phải mở .ipa kiểm tra trước khi báo Sơn.

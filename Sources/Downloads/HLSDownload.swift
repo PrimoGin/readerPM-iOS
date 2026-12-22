@@ -97,7 +97,7 @@ struct HLSSegments: Sendable {
     }
 }
 
-/// Tải luồng HLS: từng mẩu một file riêng (dừng thì giữ lại), rồi nối thành một file .ts hoặc .mp4.
+/// Tải luồng HLS: từng mẩu một file riêng (dừng thì giữ lại), rồi nối thành một file và đổi vỏ sang .mp4 (không được thì để .ts).
 enum HLSDownload {
     private static let workers = 6
 
@@ -140,13 +140,20 @@ enum HLSDownload {
         meter.change { $0.totalPieces = picture.pieces.count + (sound?.pieces.count ?? 0) }
 
         let video = try await grab(picture, headers, folder.appending(path: "video"), meter)
-        guard let sound else { return Result(file: video, ext: picture.isMP4 ? "mp4" : "ts", audio: nil) }
+        let joined = folder.appending(path: "joined.mp4")
+        guard let sound else {
+            if !picture.isMP4, try await Remux.toMP4(video, audio: nil, into: joined, meter: meter) {
+                return Result(file: joined, ext: "mp4", audio: nil)
+            }
+            return Result(file: video, ext: picture.isMP4 ? "mp4" : "ts", audio: nil)
+        }
         let track = try await grab(sound, headers, folder.appending(path: "audio"), meter)
 
         meter.change { $0.note = "Đang ghép hình với tiếng" }
         if picture.isMP4 && sound.isMP4 {
-            let joined = folder.appending(path: "joined.mp4")
             if await combine(video, track, into: joined) { return Result(file: joined, ext: "mp4", audio: nil) }
+        } else if !picture.isMP4 && !sound.isMP4, try await Remux.toMP4(video, audio: track, into: joined, meter: meter) {
+            return Result(file: joined, ext: "mp4", audio: nil)
         }
         return Result(file: video, ext: picture.isMP4 ? "mp4" : "ts", audio: track)
     }
