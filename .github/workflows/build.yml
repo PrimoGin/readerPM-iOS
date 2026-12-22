@@ -4,12 +4,14 @@ name: Dựng ipa
 on:
   push: { branches: [main] }
   workflow_dispatch:
+    inputs:
+      may: { description: "macos-15-intel hoặc macos-15 (chip Apple, nhanh hơn nhưng hay hết chỗ)", default: macos-15-intel }
 permissions: { contents: write }
 concurrency: { group: ipa, cancel-in-progress: true }
 jobs:
   ipa:
-    runs-on: macos-15
-    timeout-minutes: 40
+    runs-on: ${{ inputs.may || 'macos-15-intel' }}
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }

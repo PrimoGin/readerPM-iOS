@@ -573,13 +573,13 @@ private final class SelfTest {
         let film = HeardFilm(kind, film: "thu-\(UUID())", track: nil) { HeardFilm.Sound(link: PlayLink(url: url)) }
         defer { film.close() }
         let length = Int64(try await AVURLAsset(url: url).load(.duration).seconds * 1000)
-        while !film.isFinished {
+        while !film.isFinished || film.isReading {
             film.follow(0, of: length)
             if let problem = film.problem { throw Wrong(text: problem) }
             try await Task.sleep(for: .milliseconds(200))
         }
         let text = film.lines.map(\.text).joined(separator: " | ")
-        guard words.contains(where: { text.lowercased().contains($0) }) else { throw Wrong(text: "nghe ra: " + text) }
+        guard words.allSatisfy({ text.lowercased().contains($0) }) else { throw Wrong(text: "nghe ra: " + text) }
         return text
     }
 
