@@ -111,7 +111,8 @@ final class WebTunnel: @unchecked Sendable {
     private func proxy(_ port: UInt16?) -> ProxyConfiguration? {
         guard let port, let number = NWEndpoint.Port(rawValue: port) else { return nil }
         var proxy = ProxyConfiguration(httpCONNECTProxy: .hostPort(host: "127.0.0.1", port: number))
-        proxy.allowFailover = true // proxy có trục trặc thì trang vẫn mở theo đường thường
+        // Cho đi vòng thì trang DNS đã chặn vẫn mở theo đường thường, và lộ tên trang cho nhà mạng.
+        proxy.allowFailover = false
         return proxy
     }
 
@@ -161,7 +162,7 @@ final class WebTunnel: @unchecked Sendable {
     }
 
     func find(_ host: String, _ way: Way) async -> Found {
-        if let fixed = SecureDNS.fixed[host] { return .places(fixed) }
+        if let fixed = SecureDNS.fixed[host] { return .places(fixed + [host]) }
         guard case let .dns(dns) = way else { return .places([host]) }
         let key = dns.id + "|" + host
         if let had = remembered(key) { return had.isEmpty ? .nothing : .places(had) }
@@ -188,9 +189,8 @@ final class WebTunnel: @unchecked Sendable {
     private func askingSession() -> URLSession? {
         lock.lock()
         defer { lock.unlock() }
-        guard let openPort, var proxy = proxy(openPort) else { return nil }
+        guard let openPort, let proxy = proxy(openPort) else { return nil }
         if let dnsSession, dnsSession.port == openPort { return dnsSession.session }
-        proxy.allowFailover = false
         let config = URLSessionConfiguration.ephemeral
         config.proxyConfigurations = [proxy]
         config.urlCache = nil

@@ -98,7 +98,7 @@ private final class SelfTest {
         await test("tên miền không có thật thì báo lỗi") {
             do {
                 _ = try await self.through(.init(), "https://khong-co-that.invalid/")
-            } catch let error as URLError { return "mã \(error.code.rawValue)" }
+            } catch let error as URLError { return errorText(error) ?? "mã \(error.code.rawValue)" }
             throw Wrong(text: "vẫn trả lời")
         }
         WebTunnel.shared.change(.init())
