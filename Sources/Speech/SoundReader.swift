@@ -8,6 +8,10 @@ final class SoundReader: @unchecked Sendable {
     private var player: VLCMediaPlayer?
     /// Mili giây trong phim của mẫu tiếng đầu tiên.
     private let base: Int64
+    // Chỉ luồng nghe đụng tới.
+    private var shift: Int64 = 0
+    private var lastAt: Int64 = 0
+    private lazy var settled = base == 0
     private let lock = NSLock()
     private var stopped = false
     private var ended = false
@@ -33,17 +37,40 @@ final class SoundReader: @unchecked Sendable {
         media.addOption(String(cString: text))
         media.addOption(":no-sout-all") // chỉ một rãnh tiếng, không trộn hai tiếng
         if let track, track >= 0 { media.addOption(":audio-track-id=\(track)") }
-        if start.seek > 0 { media.addOption(String(format: ":start-time=%.3f", start.seek)) }
+        if start.seek > 0 {
+            media.addOption(String(format: ":start-time=%.3f", start.seek))
+            // Mở ở thế đứng yên cho VLC nhảy xong đã, không thì nó nhả vài mẩu tiếng đầu phim trước khi nhảy.
+            media.addOption(":start-paused")
+        }
         player.media = media
         self.player = player
         player.play()
+        guard start.seek > 0 else { return }
+        Task { @MainActor [weak self] in
+            for _ in 0..<500 {
+                try? await Task.sleep(for: .milliseconds(20))
+                guard let self, let player = self.player else { return }
+                if player.state == .paused {
+                    try? await Task.sleep(for: .milliseconds(150))
+                    self.player?.play()
+                    return
+                }
+                if player.state == .ended || player.state == .error { return }
+            }
+        }
     }
 
     /// Chờ tối đa 0,3 giây. Không có gì thì trả 0.
     func read(_ out: inout [Int16]) -> (count: Int, at: Int64) {
         var at: Int64 = 0
         let n = Int(pcm_tap_read(tap, &out, Int32(out.count), 300, &at))
-        return (n, base + at)
+        // Vẫn lọt tiếng đầu phim thì giờ nhảy vọt đúng bằng `base`: từ đó giờ của VLC chính là giờ trong phim.
+        if n > 0 && !settled {
+            if at - lastAt > 1000 && abs(at - base) < 3000 { shift = -base }
+            settled = at > 8000
+            lastAt = at
+        }
+        return (n, base + shift + at)
     }
 
     /// VLC đã đọc hết (hoặc hỏng) và không còn tiếng nào chờ.

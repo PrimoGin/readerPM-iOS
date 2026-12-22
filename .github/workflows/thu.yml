@@ -30,6 +30,10 @@ jobs:
             "This old bridge was built two hundred years ago." "They watched a long movie about the war last night." "Turn left at the corner and walk to the school." \
             "Nobody knows what happened to the missing captain."; do t="$t $c [[slnc 1500]]"; done
           say -v Samantha -o noi.aiff "[[slnc 5000]] $t" || say -o noi.aiff "[[slnc 5000]] $t"
+          giong() { say -v '?' | grep "$1" | head -1 | sed -E 's/ +[a-z]{2,3}_[A-Z0-9]+ .*//'; }
+          vi=$(giong vi_VN); ja=$(giong ja_JP); echo "giọng: $vi / $ja"
+          [ -n "$vi" ] && say -v "$vi" -o vi.aiff "Xin chào các bạn. [[slnc 1500]] Hôm nay trời rất đẹp. [[slnc 1500]] Chúng tôi đang làm việc ở cảng." && afconvert -f m4af -d aac vi.aiff research/tieng/vi.m4a || true
+          [ -n "$ja" ] && say -v "$ja" -o ja.aiff "おはようございます。[[slnc 1500]]今日はとても天気がいいですね。[[slnc 1500]]駅はどこにありますか。" && afconvert -f m4af -d aac ja.aiff research/tieng/ja.m4a || true
           afconvert -f m4af -d aac noi.aiff research/tieng/noi.m4a && ls -l research/tieng
           pip install -q pyftpdlib wsgidav cheroot "pyopenssl<25" 2>&1 | tail -1 || true
           (python3 research/may-gia/may_gia.py > may-gia.log 2>&1 &); sleep 4; cat may-gia.log
@@ -57,6 +61,8 @@ jobs:
           chup trinh-duyet 20 -tab 1 -open https://www.w3schools.com/html/html5_video.asp
           chup telegram 6 -tab 0 -library.source Telegram
           chup nghe 5 --screen speech
+          chup phu-de-ai 14 --player noi.mp4
+          chup bang-phu-de 9 --panel --player noi.mp4
           chup yt-dlp 40 -tab 1 -open https://archive.org/details/BigBuckBunny_124 --ytdlp
           chup tren-may 6 -tab 0 -library.source "Trên máy"
           chup dung-luong 8 --screen storage

@@ -141,6 +141,10 @@ private final class SelfTest {
             return "đủ cả ba"
         }
         await test("phụ đề AI nghe tiếng Anh", seconds: 240) { try await self.hearFilm() }
+        await test("phụ đề AI trong trình phát", seconds: 120) { try await self.playWithAI() }
+        for (file, kind, words) in [("vi", HeardFilm.Kind.vietnamese, ["chào", "đẹp", "cảng"]), ("ja", .foreign, ["天気", "駅"])] {
+            await test("nghe tiếng \(file)", seconds: 90) { try await self.hearShort(file, kind, words) }
+        }
         await test("Telegram trả lời", seconds: 60) { try await self.telegram() }
         await test("mã phim trong tên file") {
             let cases: [(String, String?)] = [
@@ -356,10 +360,17 @@ private final class SelfTest {
                 let limit = Date().addingTimeInterval(12)
                 while checked < 100 && Date() < limit {
                     sound.check()
+                    // Mỗi lần VLC đưa có khi chỉ một gói nhỏ: gom đủ 0,2 giây mới đo.
                     let (n, at, heard) = await Task.detached { () -> (Int, Int64, [Int16]) in
-                        var mine = [Int16](repeating: 0, count: 3200)
-                        let got = sound.read(&mine)
-                        return (got.count, got.at, mine)
+                        var all: [Int16] = [], first: Int64 = 0
+                        while all.count < 3200 {
+                            var mine = [Int16](repeating: 0, count: 3200 - all.count)
+                            let got = sound.read(&mine)
+                            if got.count == 0 { break }
+                            if all.isEmpty { first = got.at }
+                            all += mine.prefix(got.count)
+                        }
+                        return (all.count, first, all)
                     }.value
                     if n == 0 { if sound.isOver { break }; continue }
                     guard n == 3200, let hz = Self.pitch(heard) else { continue }
@@ -442,6 +453,58 @@ private final class SelfTest {
         }
         guard film.language == "en" else { throw Wrong(text: "nhận ra tiếng: “\(film.language)”") }
         return "\(film.lines.count) câu trong \(length / 1000) giây tiếng, mất \(Int(took)) giây, câu đầu ở \(first.start) ms: “\(first.text)”"
+    }
+
+    /// Mở phim thật trong trình phát, bật AI, chờ chữ, tua, rồi mở lại xem có nhớ.
+    private func playWithAI() async throws -> String {
+        guard let url = URL(string: "http://127.0.0.1:8090/noi.m4a") else { return "" }
+        try await URLSession.shared.data(from: url).0.write(to: LocalFiles.url("noi.mp4"))
+        let catalog = Catalog(pikpak: PikPakModel(), nas: NasModel())
+        let item = PlayItem(source: .local, fileId: "noi.mp4", folderId: "", name: "noi.mp4")
+        func open() -> PlayerModel {
+            let model = PlayerModel(item: item, folder: [], history: WatchHistory(), catalog: catalog,
+                                    subtitles: SubtitleModel(catalog: catalog, translators: Translators()))
+            model.begin()
+            return model
+        }
+        let first = open()
+        first.hearFilm(.foreign)
+        var waited = false
+        while first.subtitles.original.isEmpty {
+            if first.waiting != nil { waited = true }
+            if let error = first.error ?? first.subtitles.heard?.problem { throw Wrong(text: error) }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        let shown = first.subtitles.original, at = first.position
+        guard waited else { throw Wrong(text: "không đứng chờ chữ") }
+        guard abs(at - 5000) < 1500 else { throw Wrong(text: "câu đầu “\(shown)” hiện ở \(at) ms") }
+        first.seek(to: 40_000)
+        try await Task.sleep(for: .milliseconds(300))
+        while first.subtitles.original.isEmpty || !first.isPlaying { try await Task.sleep(for: .milliseconds(50)) }
+        let after = first.subtitles.original, note = first.subtitles.note ?? ""
+        while first.subtitles.heard?.isFinished != true { try await Task.sleep(for: .milliseconds(200)) }
+        first.close()
+        guard HeardFilm.known(item.id) == .foreign else { throw Wrong(text: "không nhớ phim đã nghe") }
+        let again = open()
+        defer { again.close() }
+        guard again.subtitles.heard?.isFinished == true || (again.subtitles.heard?.lines.count ?? 0) > 10 else { throw Wrong(text: "mở lại không có sẵn chữ") }
+        return "“\(shown)” hiện ở \(at) ms, sau tua: “\(after)”, mở lại có sẵn, lời báo: \(note)"
+    }
+
+    private func hearShort(_ file: String, _ kind: HeardFilm.Kind, _ words: [String]) async throws -> String {
+        guard let url = URL(string: "http://127.0.0.1:8090/\(file).m4a") else { return "" }
+        guard ((try await URLSession.shared.data(from: url).1) as? HTTPURLResponse)?.statusCode == 200 else { return "máy này không có giọng để thử" }
+        let film = HeardFilm(kind, film: "thu-\(UUID())", track: nil) { HeardFilm.Sound(link: PlayLink(url: url)) }
+        defer { film.close() }
+        let length = Int64(try await AVURLAsset(url: url).load(.duration).seconds * 1000)
+        while !film.isFinished {
+            film.follow(0, of: length)
+            if let problem = film.problem { throw Wrong(text: problem) }
+            try await Task.sleep(for: .milliseconds(200))
+        }
+        let text = film.lines.map(\.text).joined(separator: " | ")
+        guard words.contains(where: { text.lowercased().contains($0) }) else { throw Wrong(text: "nghe ra: " + text) }
+        return text
     }
 
     /// Không có tài khoản để thử: chỉ xem TDLib mở được, trả lời, và báo sai API ID.

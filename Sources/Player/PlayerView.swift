@@ -52,6 +52,13 @@ struct PlayerView: View {
             SubtitleSearchSheet(model: model)
         }
         .onAppear(perform: hideLater)
+        #if DEBUG
+        .task {
+            guard CommandLine.arguments.contains("--panel") else { return }
+            try? await Task.sleep(for: .seconds(4))
+            panel = .subtitle
+        }
+        #endif
         .onChange(of: model.isPlaying) { showControls() }
         .onChange(of: scenePhase) { _, phase in
             // Đang có cửa sổ nhỏ thì ra ngoài vẫn xem tiếp.

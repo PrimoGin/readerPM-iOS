@@ -70,8 +70,9 @@ static void postrender(void *data, uint8_t *pcm, unsigned channels, unsigned rat
 
 void pcm_tap_option(PCMTap *t, char *out, size_t size) {
     snprintf(out, size,
-             ":sout=#transcode{vcodec=none,scodec=none,acodec=s16l,channels=1,samplerate=16000}:smem{no-time-sync,"
-             "audio-prerender-callback=%lld,audio-postrender-callback=%lld,audio-data=%lld}",
+             // Hình được chọn nhưng đổ đi: tắt hẳn hình thì VLC nhảy sai chỗ với MKV, để lỗi thì đôi khi mất cả tiếng.
+             ":sout=#duplicate{dst=\"transcode{acodec=s16l,channels=1,samplerate=16000}:smem{no-time-sync,"
+             "audio-prerender-callback=%lld,audio-postrender-callback=%lld,audio-data=%lld}\",select=audio,dst=dummy,select=noaudio}",
              (long long)(intptr_t)prerender, (long long)(intptr_t)postrender, (long long)(intptr_t)t);
 }
 

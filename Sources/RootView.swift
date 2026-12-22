@@ -54,6 +54,12 @@ struct RootView: View {
         .overlay { if Privacy.shared.isOn && scenePhase != .active { PrivacyCover() } }
         .onOpenURL { open($0) }
         #if DEBUG
+        .task {
+            guard CommandLine.arguments.contains("--player"), let name = CommandLine.arguments.last else { return }
+            playback.play(PlayItem(source: .local, fileId: name, folderId: "", name: name), folder: [])
+            try? await Task.sleep(for: .seconds(2))
+            playback.current?.hearFilm(.foreign)
+        }
         .sheet(isPresented: .constant(CommandLine.arguments.contains("--screen"))) {
             NavigationStack {
                 switch CommandLine.arguments.last {
