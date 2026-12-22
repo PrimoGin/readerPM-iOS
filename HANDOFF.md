@@ -33,7 +33,7 @@ Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ gh
 
 ## 1. Cách làm việc với Sơn
 - Trả lời tiếng Việt, xưng em gọi anh. Bàn trước, đổi giao diện lớn thì vẽ minh hoạ trước.
-- **Chỉ dựng khi Sơn nói "build".** Workflow chạy khi push `main`, nên mọi commit khác phải có `[skip ci]`. Repo private, phút máy macOS đắt hơn Linux: gom việc rồi mới dựng.
+- **Chỉ dựng khi Sơn nói "build".** Trước mỗi lần dựng phải hỏi lại một câu và chờ Sơn đồng ý, kể cả khi Sơn nói kiểu "làm luôn để build bản tới" (22/12 15:24: phiên Claude hiểu câu đó là cho phép nên dựng Bản 2, Sơn nhắc là chưa). Workflow chạy khi push `main`, nên mọi commit khác phải có `[skip ci]`. Repo private, phút máy macOS đắt hơn Linux: gom việc rồi mới dựng.
 - Làm đến đâu cập nhật HANDOFF đến đấy, kể cả mục 0.
 - Nói rõ cái gì đã thử, cái gì chưa. Có gì chưa rõ mục đích thì hỏi trước, đừng từ chối ngay.
 - App chỉ để Sơn tự dùng giải trí, không chia sẻ.
