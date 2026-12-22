@@ -26,21 +26,9 @@ final class FloatingWindow: NSObject {
         guard let scheme = link.url.scheme?.lowercased() else { return nil }
         if scheme == "file" { return AVURLAsset(url: link.url) }
         guard scheme == "http" || scheme == "https" else { return nil }
-        var headers: [String: String] = [:]
-        for option in link.options {
-            if option.hasPrefix(":http-user-agent=") { headers["User-Agent"] = String(option.dropFirst(17)) }
-            if option.hasPrefix(":http-referrer=") { headers["Referer"] = String(option.dropFirst(15)) }
-        }
-        var url = link.url
         // WebDAV: tên đăng nhập nằm trong địa chỉ, chuyển ra header.
-        if let user = url.user(percentEncoded: false), var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) {
-            let pair = user + ":" + (url.password(percentEncoded: false) ?? "")
-            headers["Authorization"] = "Basic " + Data(pair.utf8).base64EncodedString()
-            parts.user = nil
-            parts.password = nil
-            url = parts.url ?? url
-        }
-        return AVURLAsset(url: url, options: headers.isEmpty ? nil : ["AVURLAssetHTTPHeaderFieldsKey": headers])
+        let headers = link.httpHeaders
+        return AVURLAsset(url: link.plainURL, options: headers.isEmpty ? nil : ["AVURLAssetHTTPHeaderFieldsKey": headers])
     }
 
     /// Mở phim ở chỗ đang xem rồi thu nhỏ. `cover` là khung hình của trình phát, đang hiện trên màn hình.

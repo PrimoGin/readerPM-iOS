@@ -20,6 +20,26 @@ dav = WsgiDAVApp({'provider_mapping': {'/': ROOT}, 'simple_dc': {'user_mapping':
                   'http_authenticator': {'accept_basic': True, 'accept_digest': False}, 'verbose': 0})
 threading.Thread(target=wsgi.Server(('127.0.0.1', 8081), dav).start, daemon=True).start()
 
+
+class Files(http.server.BaseHTTPRequestHandler):
+    """Các file trong research/tieng ở cổng 8090, cho đọc từng khúc."""
+    protocol_version = 'HTTP/1.1'
+    def log_message(self, *a): pass
+    def do_GET(self):
+        f = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'tieng', os.path.basename(self.path))
+        if not os.path.isfile(f): self.send_response(404); self.send_header('Content-Length', '0'); self.end_headers(); return
+        d = open(f, 'rb').read(); r = self.headers.get('Range'); a, z = 0, len(d) - 1
+        if r:
+            x, _, y = r.split('=')[1].partition('-'); a = int(x); z = min(z, int(y or z))
+        self.send_response(206 if r else 200); self.send_header('Accept-Ranges', 'bytes')
+        if r: self.send_header('Content-Range', f'bytes {a}-{z}/{len(d)}')
+        self.send_header('Content-Length', str(z - a + 1)); self.end_headers()
+        try: self.wfile.write(d[a:z + 1])
+        except OSError: pass
+
+
+threading.Thread(target=http.server.ThreadingHTTPServer(('127.0.0.1', 8090), Files).serve_forever, daemon=True).start()
+
 items = [{'hash': 'a1', 'name': 'Phim bộ', 'state': 'downloading', 'progress': .42, 'dlspeed': 5_000_000, 'size': 8_000_000_000, 'eta': 900,
           'content_path': '/srv/disk/data/Phim bộ'},
          {'hash': 'b2', 'name': 'Tập 2.mp4', 'state': 'uploading', 'progress': 1, 'dlspeed': 0, 'size': len(data), 'eta': 8640000,

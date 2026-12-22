@@ -12,7 +12,9 @@ actor HLSProxy {
         case start(HLSSegments.Start)
     }
 
-    private static let keepCount = 12
+    /// Bình thường giữ 12 mẩu. Bật phụ đề AI thì bộ nghe chạy trước hình tới 20 phút: giữ nhiều hơn để trình phát
+    /// dùng lại, khỏi tải mỗi mẩu hai lần.
+    private var keepCount = 12
     private static let aheadCount = 3
 
     private let server = LocalServer { try await HLSProxy.shared.answer($0) }
@@ -24,6 +26,8 @@ actor HLSProxy {
     private var ids: [String: Int] = [:]
     /// Danh sách đã tải lúc mở, dùng một lần: có trang chỉ cho lấy một lần.
     private var first: (url: URL, text: String, base: URL)?
+    /// Danh sách của phim trọn vẹn (không phải trực tiếp): không đổi nữa nên khỏi hỏi lại máy chủ.
+    private var texts: [URL: (text: String, base: URL)] = [:]
     private var keys = HLSDownload.Keys()
     private var folder = URL.temporaryDirectory.appending(path: "hls-proxy")
     private var working: [Int: Task<Void, Error>] = [:]
@@ -52,9 +56,17 @@ actor HLSProxy {
         things = []
         ids = [:]
         first = nil
+        texts = [:]
+        keepCount = 12
         token = ""
         keys = HLSDownload.Keys()
         try? FileManager.default.removeItem(at: URL.temporaryDirectory.appending(path: "hls-proxy"))
+    }
+
+    /// Có thêm người đọc chạy trước (phụ đề AI). iPhone gần đầy thì thôi.
+    func readsAhead() {
+        let free = (try? URL.temporaryDirectory.resourceValues(forKeys: [.volumeAvailableCapacityKey]))?.volumeAvailableCapacity ?? 0
+        if free > 3_000_000_000 { keepCount = 400 }
     }
 
     // MARK: - Trả lời VLC
@@ -70,10 +82,13 @@ actor HLSProxy {
             if let first, first.url == url {
                 self.first = nil
                 got = (first.text, first.base)
+            } else if let had = texts[url] {
+                got = had
             } else {
                 got = try await HLSDownload.text(url, headers)
             }
             guard mine == token else { return LocalServer.Answer(status: 404) }
+            if got.text.contains("#EXT-X-ENDLIST") || got.text.contains("#EXT-X-STREAM-INF") { texts[url] = got }
             return LocalServer.Answer(type: "application/vnd.apple.mpegurl", body: Data(try rewrite(got.text, base: got.base).utf8))
         }
         let data = try await load(id)
@@ -133,7 +148,7 @@ actor HLSProxy {
     private func keep(_ id: Int) {
         kept.removeAll { $0 == id }
         kept.append(id)
-        while kept.count > Self.keepCount { try? FileManager.default.removeItem(at: place(kept.removeFirst())) }
+        while kept.count > keepCount { try? FileManager.default.removeItem(at: place(kept.removeFirst())) }
     }
 
     /// Tải trước vài mẩu kế (cùng một danh sách thì số đi liền nhau).

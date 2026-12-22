@@ -1,0 +1,193 @@
+import CryptoKit
+import Foundation
+import Observation
+
+/// Mô hình nghe chạy ngay trên iPhone. File lấy từ `PrimoGin/readerPM-Public-APK`, kiểm bằng SHA-256.
+/// Chuyển từ `ModelPack.java`, chỉ các mô hình nhẹ (Sơn chốt 22/12).
+enum SpeechModel: String, CaseIterable, Identifiable {
+    case senseVoice = "sensevoice"
+    case vietnamese = "vi"
+    case denoise
+
+    struct Part {
+        let asset: String
+        let local: String
+        let size: Int64
+        let sha: String
+        /// Dung lượng tải khi file được nén .gz; 0 là không nén.
+        var packed: Int64 = 0
+    }
+
+    var id: String { rawValue }
+
+    var name: String {
+        switch self {
+        case .senseVoice: return "SenseVoice"
+        case .vietnamese: return "Zipformer tiếng Việt"
+        case .denoise: return "DPDFNet (lọc nhạc nền)"
+        }
+    }
+
+    var use: String {
+        switch self {
+        case .senseVoice: return "Nghe tiếng Trung, Anh, Nhật, Hàn, Quảng Đông"
+        case .vietnamese: return "Nghe phim nói tiếng Việt"
+        case .denoise: return "Lọc nhạc và tiếng ồn khỏi lời nói trước khi nghe"
+        }
+    }
+
+    private static let silero = Part(asset: "silero_vad.onnx", local: "silero_vad.onnx", size: 643_854,
+                                     sha: "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6")
+
+    var parts: [Part] {
+        switch self {
+        case .senseVoice:
+            return [
+                Self.silero,
+                Part(asset: "sensevoice-tokens.txt", local: "tokens.txt", size: 315_894,
+                     sha: "f449eb28dc567533d7fa59be34e2abca8784f771850c78a47fb731a31429a1dc"),
+                Part(asset: "sensevoice-int8-2024-07-17.onnx.gz", local: "model.int8.onnx", size: 239_233_841,
+                     sha: "c71f0ce00bec95b07744e116345e33d8cbbe08cef896382cf907bf4b51a2cd51", packed: 160_205_860),
+            ]
+        case .vietnamese:
+            return [
+                Self.silero,
+                Part(asset: "vi-zipformer-tokens.txt", local: "tokens.txt", size: 25_847,
+                     sha: "f536d03c2e95ebd2930cf0abec88e823bd17d3c1933da7ae6a82db3b80605e15"),
+                Part(asset: "vi-zipformer-decoder.onnx", local: "decoder.onnx", size: 5_165_084,
+                     sha: "d1d27cca84c824a8acf5ce6edf0f2c0880cfe295d2e69b95134de1707e1d9998"),
+                Part(asset: "vi-zipformer-joiner.int8.onnx", local: "joiner.int8.onnx", size: 1_033_417,
+                     sha: "38ec49e1c18e4feb0cad4de13e25c83a866cf56f4a66f22e8ff579d591a69a46"),
+                Part(asset: "vi-zipformer-encoder.int8.onnx", local: "encoder.int8.onnx", size: 70_876_129,
+                     sha: "b3abdef7a660fea7faf5e076b3c7613b0fc98406707103784d018189bb522124"),
+            ]
+        case .denoise:
+            return [Part(asset: "dpdfnet2.onnx", local: "dpdfnet2.onnx", size: 10_249_356,
+                         sha: "ce35d6025fc71df0ef10d1540e1b7916837bbfe5f6896deb744508d2cad487a9")]
+        }
+    }
+
+    var transfer: Int64 { parts.reduce(0) { $0 + ($1.packed > 0 ? $1.packed : $1.size) } }
+
+    static let home = URL.applicationSupportDirectory.appending(path: "models")
+    var folder: URL { Self.home.appending(path: rawValue) }
+
+    func path(_ local: String) -> String { folder.appending(path: local).path }
+
+    /// Mọi file đã đủ; từng file đã qua SHA-256 lúc tải về.
+    var isReady: Bool { parts.allSatisfy { Self.size(folder.appending(path: $0.local)) == $0.size } }
+
+    static func size(_ file: URL) -> Int64 {
+        ((try? FileManager.default.attributesOfItem(atPath: file.path)[.size]) as? NSNumber)?.int64Value ?? -1
+    }
+}
+
+/// Tải, kiểm và xoá mô hình.
+@MainActor
+@Observable
+final class SpeechModels {
+    static let shared = SpeechModels()
+
+    enum State: Equatable {
+        case missing
+        case loading(Double)
+        case checking
+        case ready
+        case failed(String)
+    }
+
+    private(set) var states: [SpeechModel: State] = [:]
+    @ObservationIgnored private var tasks: [SpeechModel: Task<Void, Never>] = [:]
+
+    private static let release = "https://github.com/PrimoGin/readerPM-Public-APK/releases/download/asr-models/"
+
+    init() { for model in SpeechModel.allCases { states[model] = model.isReady ? .ready : .missing } }
+
+    func state(_ model: SpeechModel) -> State { states[model] ?? .missing }
+    func isReady(_ model: SpeechModel) -> Bool { state(model) == .ready }
+
+    func download(_ model: SpeechModel) {
+        guard tasks[model] == nil, !isReady(model) else { return }
+        states[model] = .loading(0)
+        ScreenAwake.set(.models, true)
+        tasks[model] = Task {
+            do {
+                try await fetch(model)
+                states[model] = .ready
+            } catch {
+                states[model] = errorText(error).map { .failed($0) } ?? .missing
+            }
+            tasks[model] = nil
+            ScreenAwake.set(.models, !tasks.isEmpty)
+        }
+    }
+
+    func cancel(_ model: SpeechModel) { tasks[model]?.cancel() }
+
+    func remove(_ model: SpeechModel) {
+        cancel(model)
+        try? FileManager.default.removeItem(at: model.folder)
+        states[model] = .missing
+    }
+
+    private func fetch(_ model: SpeechModel) async throws {
+        let files = FileManager.default
+        try files.createDirectory(at: model.folder, withIntermediateDirectories: true)
+        // Tải lại được lúc nào cũng được, không cần vào bản sao lưu iCloud.
+        var home = SpeechModel.home
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? home.setResourceValues(values)
+
+        let missing = model.parts.filter { SpeechModel.size(model.folder.appending(path: $0.local)) != $0.size }
+        try FileDownload.checkSpace(missing.reduce(0) { $0 + $1.size + $1.packed })
+        let total = Double(model.transfer)
+        var before = total - Double(missing.reduce(0) { $0 + ($1.packed > 0 ? $1.packed : $1.size) })
+        for part in missing {
+            guard let url = URL(string: Self.release + part.asset) else { throw URLError(.badURL) }
+            let work = model.folder.appending(path: part.asset + ".tai")
+            try files.createDirectory(at: work, withIntermediateDirectories: true)
+            let meter = DownloadMeter()
+            let had = before
+            let ticker = Task {
+                while !Task.isCancelled {
+                    if case .loading = states[model] { states[model] = .loading(min(1, (had + Double(meter.now.bytes)) / total)) }
+                    try? await Task.sleep(for: .milliseconds(400))
+                }
+            }
+            defer { ticker.cancel() }
+            let got = try await FileDownload.run(url, headers: ["User-Agent": "readerPM"], folder: work, meter: meter).file
+            ticker.cancel()
+            states[model] = .checking
+            let target = model.folder.appending(path: part.local)
+            do { try await Self.unpack(got, part, to: target) } catch {
+                try? files.removeItem(at: work)
+                throw error
+            }
+            try? files.removeItem(at: work)
+            before += Double(part.packed > 0 ? part.packed : part.size)
+            states[model] = .loading(before / total)
+        }
+    }
+
+    /// Giải nén, kiểm SHA-256 rồi mới đặt vào chỗ. Chạy ngoài luồng chính.
+    private nonisolated static func unpack(_ got: URL, _ part: SpeechModel.Part, to target: URL) async throws {
+        try await Task.detached {
+            let files = FileManager.default
+            var ready = got
+            if part.packed > 0 {
+                ready = got.deletingLastPathComponent().appending(path: "ruot")
+                guard rpm_gunzip(got.path, ready.path) == 0 else { throw NasError("Mô hình tải về bị hỏng, anh tải lại nhé.") }
+            }
+            var sum = SHA256()
+            let file = try FileHandle(forReadingFrom: ready)
+            defer { try? file.close() }
+            while let piece = try file.read(upToCount: 4 << 20), !piece.isEmpty { sum.update(data: piece) }
+            guard sum.finalize().map({ String(format: "%02x", $0) }).joined() == part.sha else {
+                throw NasError("Mô hình tải về bị hỏng, anh tải lại nhé.")
+            }
+            try? files.removeItem(at: target)
+            try files.moveItem(at: ready, to: target)
+        }.value
+    }
+}

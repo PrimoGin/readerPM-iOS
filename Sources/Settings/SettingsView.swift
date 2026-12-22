@@ -4,6 +4,7 @@ struct SettingsView: View {
     @Environment(PikPakModel.self) private var pikpak
     @Environment(Translators.self) private var translators
     @State private var editingKey: Translators.Engine?
+    @AppStorage("ai.wait") private var waits = true
 
     @State private var confirmsLogout = false
     @State private var asksPassword = false
@@ -17,11 +18,23 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 22) {
                     section("PikPak") { account }
                     section("NAS") { NasList(opens: false) }
-                    section("Nguồn khác") { later("Telegram") }
+                    section("Telegram") { link("Tài khoản, proxy, dung lượng") { TelegramSettings() } }
                     section("Dịch phụ đề") {
                         key(.groq)
                         line
                         key(.gemini)
+                    }
+                    section("Phụ đề AI") {
+                        link("Mô hình nghe") { SpeechScreen() }
+                        line
+                        Toggle(isOn: $waits) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Chờ phụ đề khi mở và tua")
+                                Text("Phim đứng lại tới khi có sẵn khoảng một phút chữ").font(.footnote).foregroundStyle(Palette.textMuted)
+                            }
+                        }
+                        .tint(Palette.accentButton)
+                        .padding(.vertical, 12)
                     }
                     section("Duyệt web") {
                         NavigationLink { NetworkSettings() } label: {
@@ -169,8 +182,6 @@ struct SettingsView: View {
         let s = WebTunnel.shared.setting
         return (SecureDNS.named(s.dns)?.name ?? "DNS của máy") + (s.cuts ? " · tách gói" : "")
     }
-
-    private func later(_ name: String) -> some View { row(name, note: "Sắp có") }
 
     private func row(_ name: String, note: String) -> some View {
         HStack {

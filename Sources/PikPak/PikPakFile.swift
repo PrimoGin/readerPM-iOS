@@ -41,6 +41,8 @@ struct PikPakFile: Identifiable, Hashable, Sendable {
     var octetLink: String
     /// Link phát của PikPak (bản gốc hoặc bản mặc định).
     var mediaLink: String
+    /// Bản nhỏ nhất PikPak đã đổi sẵn: đủ để nghe tiếng mà đỡ tốn mạng.
+    var smallLink = ""
 
     var isFolder: Bool { kind == "drive#folder" }
 
@@ -84,6 +86,7 @@ struct PikPakFile: Identifiable, Hashable, Sendable {
         var duration: Int64 = 0
         var chosen = ""
         var fallback = ""
+        var smallest = Int64.max
         for m in f.list("medias") {
             let origin = m.flag("is_origin")
             let video = m.object("video")
@@ -98,6 +101,10 @@ struct PikPakFile: Identifiable, Hashable, Sendable {
             }
             if chosen.isEmpty && (origin || m.flag("is_default")) { chosen = url }
             if fallback.isEmpty { fallback = url }
+            if !origin, let tall = video?.number("height"), tall > 0, tall < smallest {
+                smallest = tall
+                smallLink = url
+            }
         }
         if duration == 0 { duration = f.object("params")?.number("duration") ?? 0 }
         self.height = Int(height)

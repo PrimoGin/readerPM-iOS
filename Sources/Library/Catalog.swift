@@ -44,6 +44,14 @@ struct LibraryEntry: Identifiable, Hashable {
         playItem = PlayItem(source: .pikPak, fileId: f.id, folderId: f.parentId, name: f.name)
     }
 
+    /// Phim, file, ảnh trong một tin Telegram.
+    init(_ m: TelegramMedia) {
+        let ext = (m.name as NSString).pathExtension.lowercased()
+        self.init(id: m.id, name: m.name, detail: m.detail, folder: nil, isVideo: m.kind == .video,
+                  isSubtitle: PikPakFile.subtitleExtensions.contains(ext), size: m.size, modified: String(format: "%014.0f", m.date),
+                  playItem: PlayItem(source: .telegram, fileId: m.id, folderId: "\(m.chatId)", name: m.name))
+    }
+
     /// Mục trong một thư mục ngoài app.
     init(_ f: NasFile, link: String) {
         var base = LibraryEntry(f, server: nil)
@@ -133,7 +141,7 @@ final class Catalog {
         case .pikPak: folder = .pikPak(id: item.folderId)
         case .nas: folder = .nas(server: item.server ?? "", path: item.folderId)
         case .local: folder = .local(path: item.folderId)
-        case .web: return []
+        case .web, .telegram: return []
         case .linked:
             // Mở một file lẻ thì iOS không cho xem các file nằm cạnh nó.
             guard !item.fileId.isEmpty else { return [] }
@@ -149,6 +157,8 @@ final class Catalog {
         switch item.source {
         case .web:
             throw NasError("Phim trên web không có phụ đề cùng thư mục.")
+        case .telegram:
+            return try await TelegramModel.shared.read(item.fileId)
         case .local:
             return try Data(contentsOf: LocalFiles.url(item.fileId))
         case .linked:
@@ -169,6 +179,35 @@ final class Catalog {
         }
     }
 
+    /// Nơi máy nghe lấy tiếng phim. `playing` là link trình phát đang dùng; `track` có khi anh tự chọn rãnh tiếng.
+    func sound(for item: PlayItem, playing: PlayLink, track: Int32?) async throws -> HeardFilm.Sound {
+        switch item.source {
+        case .local, .linked:
+            return HeardFilm.Sound(link: playing, isLocal: true)
+        case .web:
+            if item.isHLS == true { await HLSProxy.shared.readsAhead() }
+            return HeardFilm.Sound(link: playing, isHLS: item.isHLS == true)
+        case .telegram:
+            // Đã tải xong thì đọc thẳng file; đang tải thì đọc theo hình, không giành chỗ.
+            let link = try await TelegramModel.shared.playLink(item.fileId, quiet: true)
+            return HeardFilm.Sound(link: link, isLocal: link.url.isFileURL)
+        case .nas:
+            let link = try await nas.link(server: item.server ?? "", path: item.fileId)
+            var sound = HeardFilm.Sound(link: link)
+            if case let .smb(account, path) = try await nas.source(server: item.server ?? "", path: item.fileId) {
+                let reader = SMBReader(account, path)
+                sound.read = { try await reader.read($0) }
+            }
+            return sound
+        case .pikPak:
+            // Bản nhỏ PikPak đổi sẵn chỉ có một rãnh tiếng; đã chọn rãnh khác thì phải đọc bản gốc.
+            let file = try await pikpak.file(id: item.fileId)
+            let text = track == nil && !file.smallLink.isEmpty ? file.smallLink : file.originalLink
+            guard let url = URL(string: text), !text.isEmpty else { throw PikPakError.message("PikPak không trả link cho phim này.") }
+            return HeardFilm.Sound(link: PlayLink(url: url, options: [":http-user-agent=" + PikPakAPI.userAgent]))
+        }
+    }
+
     func links(for item: PlayItem) async throws -> [PlayLink] {
         switch item.source {
         case .web:
@@ -183,6 +222,8 @@ final class Catalog {
                 return [PlayLink(url: clean), direct]
             }
             return [direct]
+        case .telegram:
+            return [try await TelegramModel.shared.playLink(item.fileId)]
         case .local:
             let url = LocalFiles.url(item.fileId)
             guard FileManager.default.fileExists(atPath: url.path) else { throw NasError("Phim này không còn trên máy.") }

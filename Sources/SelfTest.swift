@@ -126,6 +126,22 @@ private final class SelfTest {
         await test("HLS giấu trong ảnh ra MP4", seconds: 120) { try await self.hls(disguised: true) }
         await test("xem ngay HLS giấu trong ảnh", seconds: 90) { try await self.watch() }
         await test("điều khiển trình phát của trang", seconds: 120) { try await self.pageFilm() }
+        await test("đọc trước tiếng phim đúng mốc giờ", seconds: 120) { try await self.soundTimes() }
+        await test("file đang tải phát qua máy chủ trong máy") { try await self.streaming() }
+        await test("chỉnh chữ nghe được") { try self.speechText() }
+        await test("tải mô hình nghe", seconds: 400) {
+            for model in SpeechModel.allCases {
+                SpeechModels.shared.download(model)
+                while true {
+                    if SpeechModels.shared.isReady(model) { break }
+                    if case let .failed(why) = SpeechModels.shared.state(model) { throw Wrong(text: model.name + ": " + why) }
+                    try await Task.sleep(for: .milliseconds(300))
+                }
+            }
+            return "đủ cả ba"
+        }
+        await test("phụ đề AI nghe tiếng Anh", seconds: 240) { try await self.hearFilm() }
+        await test("Telegram trả lời", seconds: 60) { try await self.telegram() }
         await test("mã phim trong tên file") {
             let cases: [(String, String?)] = [
                 ("trang.com@ABC-123.mp4", "ABC-123"), ("abc00123 1080p x265.mkv", "ABC-123"), ("1abc00045.mp4", "ABC-045"), ("FC2 PPV 1234567.mp4", "FC2-PPV-1234567"),
@@ -319,6 +335,137 @@ private final class SelfTest {
             throw Wrong(text: "phim \(seconds) giây, rãnh \(tracks)")
         }
         return String(format: "%.1f giây, ", seconds) + tracks.joined(separator: "+")
+    }
+
+    /// Đọc từ giữa phim bằng nhiều kiểu file; tần số của tiếng thử cho biết giây thật.
+    private func soundTimes() async throws -> String {
+        let site = "http://127.0.0.1:8090/"
+        guard let mp4 = URL(string: site + "chirp.mp4"), let mkv = URL(string: site + "chirp.mkv"), let hls = URL(string: site + "chirp.m3u8") else { return "" }
+        let spot = URL.temporaryDirectory.appending(path: "chirp.mp4")
+        try await URLSession.shared.data(from: mp4).0.write(to: spot)
+        let proxied = try await HLSProxy.shared.open(hls, headers: [:])
+        defer { Task { await HLSProxy.shared.close() } }
+        var out: [String] = []
+        for (name, url, isHLS) in [("mp4 trên máy", spot, false), ("mp4 qua mạng", mp4, false), ("mkv qua mạng", mkv, false), ("HLS", proxied, true)] {
+            for wanted: Int64 in [0, 60_000] {
+                let link = PlayLink(url: url)
+                let start = await SoundStart.find(link, wanted: wanted, isHLS: isHLS, read: nil)
+                let sound = try SoundReader(link, start: start, track: nil)
+                defer { sound.stop() }
+                var worst = 0.0, checked = 0, last: Int64 = 0
+                let limit = Date().addingTimeInterval(12)
+                while checked < 100 && Date() < limit {
+                    sound.check()
+                    let (n, at, heard) = await Task.detached { () -> (Int, Int64, [Int16]) in
+                        var mine = [Int16](repeating: 0, count: 3200)
+                        let got = sound.read(&mine)
+                        return (got.count, got.at, mine)
+                    }.value
+                    if n == 0 { if sound.isOver { break }; continue }
+                    guard n == 3200, let hz = Self.pitch(heard) else { continue }
+                    let real = (hz - 300) / 10 * 1000, meant = Double(at) + 100
+                    checked += 1
+                    last = at
+                    if checked > 2, abs(real - meant) > abs(worst) { worst = real - meant }
+                }
+                guard checked > 50, abs(worst) < 350, start.base <= wanted, wanted - start.base < 14_000 else {
+                    throw Wrong(text: "\(name) từ \(wanted): bắt đầu \(start.base), \(checked) khúc, lệch \(Int(worst)) ms, tới \(last)")
+                }
+                if wanted > 0 { out.append("\(name) lệch \(Int(worst)) ms") }
+            }
+        }
+        return out.joined(separator: ", ")
+    }
+
+    private static func pitch(_ x: [Int16]) -> Double? {
+        var first = -1.0, last = 0.0, count = 0
+        for i in 1..<x.count where x[i - 1] < 0 && x[i] >= 0 {
+            let place = Double(i - 1) + Double(-Int(x[i - 1])) / Double(Int(x[i]) - Int(x[i - 1]))
+            if first < 0 { first = place }
+            last = place
+            count += 1
+        }
+        return count > 10 ? Double(count - 1) * 16_000 / (last - first) : nil
+    }
+
+    /// Gửi dần một file như lúc xem phim Telegram: có Range, không Range, bỏ giữa chừng.
+    private func streaming() async throws -> String {
+        let data = Data((0..<3_000_000).map { UInt8(truncatingIfNeeded: $0 &* 7 &+ $0 >> 9) })
+        let server = LocalServer { _ in
+            var reply = LocalServer.Answer(type: "video/mp4")
+            reply.stream = LocalServer.Stream(size: Int64(data.count), read: { place, most in
+                try await Task.sleep(for: .milliseconds(5))
+                return data.subdata(in: Int(place)..<min(data.count, Int(place) + min(most, 100_000)))
+            })
+            return reply
+        }
+        let port = try await server.start()
+        guard let url = URL(string: "http://127.0.0.1:\(port)/phim.mp4") else { return "" }
+        let whole = try await URLSession.shared.data(from: url).0
+        guard whole == data else { throw Wrong(text: "cả file: \(whole.count) byte") }
+        for (range, want) in [("bytes=2500000-", 2_500_000..<3_000_000), ("bytes=10-1000009", 10..<1_000_010)] {
+            var request = URLRequest(url: url)
+            request.setValue(range, forHTTPHeaderField: "Range")
+            let (part, response) = try await URLSession.shared.data(for: request)
+            guard (response as? HTTPURLResponse)?.statusCode == 206, part == data.subdata(in: want) else { throw Wrong(text: "\(range): \(part.count) byte") }
+        }
+        return "đúng từng byte"
+    }
+
+    private func speechText() throws -> String {
+        guard SpeechText.joinCJK("今天 天气 很好") == "今天天气很好", SpeechText.joinCJK("안녕 하세요") == "안녕 하세요",
+              SpeechText.joinCJK("I am 中 国 人 ok") == "I am 中国人 ok" else { throw Wrong(text: "nối chữ sai: " + SpeechText.joinCJK("I am 中 国 人 ok")) }
+        guard SpeechText.sentenceCase("XIN CHÀO  ĐỨC") == "Xin chào đức" else { throw Wrong(text: SpeechText.sentenceCase("XIN CHÀO  ĐỨC")) }
+        let cues = SpeechText.cues("This is a rather long sentence, and it should be cut into two or three parts for reading.", from: 1000, to: 7000)
+        guard cues.count > 1, cues.first?.start == 1000, cues.last?.end == 7000, SpeechText.cues(" .。 ", from: 0, to: 1).isEmpty else { throw Wrong(text: "chia câu sai: \(cues)") }
+        return "\(cues.count) phần"
+    }
+
+    private func hearFilm() async throws -> String {
+        guard let url = URL(string: "http://127.0.0.1:8090/noi.m4a") else { return "" }
+        let film = HeardFilm(.foreign, film: "thu-\(UUID())", track: nil) { HeardFilm.Sound(link: PlayLink(url: url)) }
+        defer { film.close() }
+        let length = Int64(try await AVURLAsset(url: url).load(.duration).seconds * 1000)
+        let begin = Date()
+        while !film.isFinished {
+            film.follow(0, of: length)
+            if let problem = film.problem { throw Wrong(text: problem) }
+            try await Task.sleep(for: .milliseconds(300))
+        }
+        let took = Date().timeIntervalSince(begin)
+        let text = film.lines.map(\.text).joined(separator: " ").lowercased()
+        let missing = ["morning", "harbor", "container", "umbrella", "coffee", "garden", "bridge", "captain"].filter { !text.contains($0) }
+        guard missing.count <= 1, let first = film.lines.first, abs(first.start - 5000) < 700 else {
+            throw Wrong(text: "thiếu \(missing), câu đầu ở \(film.lines.first?.start ?? -1): \(text.prefix(300))")
+        }
+        guard film.language == "en" else { throw Wrong(text: "nhận ra tiếng: “\(film.language)”") }
+        return "\(film.lines.count) câu trong \(length / 1000) giây tiếng, mất \(Int(took)) giây, câu đầu ở \(first.start) ms: “\(first.text)”"
+    }
+
+    /// Không có tài khoản để thử: chỉ xem TDLib mở được, trả lời, và báo sai API ID.
+    private func telegram() async throws -> String {
+        var states: [String] = []
+        let link = TelegramLink.shared
+        link.onUpdates = { for reply in $0 where reply.type == "updateAuthorizationState" { states.append(reply.map.object("authorization_state")?.text("@type") ?? "") } }
+        link.open()
+        let version = try await link.ask(["@type": "getOption", "name": "version"], seconds: 20).map.text("value")
+        let home = try folder("telegram")
+        try await link.ask([
+            "@type": "setTdlibParameters", "use_test_dc": false, "database_directory": home.path, "files_directory": home.path,
+            "database_encryption_key": "", "use_file_database": true, "use_chat_info_database": true, "use_message_database": true,
+            "use_secret_chats": false, "api_id": 1, "api_hash": "00000000000000000000000000000000", "system_language_code": "vi",
+            "device_model": "iPhone", "system_version": "18", "application_version": "thử",
+        ], seconds: 20)
+        while !states.contains("authorizationStateWaitPhoneNumber") { try await Task.sleep(for: .milliseconds(100)) }
+        guard let media = TelegramMedia([
+            "id": 5_242_880, "chat_id": -100_123, "date": 1_700_000_000, "can_be_saved": true,
+            "content": ["@type": "messageVideo", "caption": ["text": "Phim thử tập 1\nghi chú"], "video": [
+                "duration": 1500, "file_name": "", "mime_type": "video/mp4",
+                "video": ["id": 7, "size": 1000, "expected_size": 1000, "local": ["path": ""] as JSONMap] as JSONMap,
+            ] as JSONMap] as JSONMap,
+        ]), media.name == "Phim thử tập 1.mp4", media.kind == .video, media.id == "-100123:5242880" else { throw Wrong(text: "đọc tin sai") }
+        link.tell(["@type": "close"])
+        return "TDLib \(version), " + states.joined(separator: " → ")
     }
 
     /// Trang có khung khác máy chủ chứa phim, kèm một link mà máy chủ từ chối.

@@ -32,6 +32,7 @@ struct PlayerView: View {
                     ProgressView().controlSize(.large).tint(.white).allowsHitTesting(false)
                 }
                 if showsControls && !locked { controls.transition(.opacity) }
+                if let waiting = model.waiting { waitCard(waiting.ready, waiting.need) }
                 hud.allowsHitTesting(false)
                 if locked && showsUnlock { unlockButton.transition(.opacity) }
                 if let panel { panelView(panel).transition(.move(edge: .trailing).combined(with: .opacity)) }
@@ -137,9 +138,9 @@ struct PlayerView: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            if model.subtitles.translates, let engine = model.subtitles.engine {
+            if let badge {
                 Button { panel = .subtitle } label: {
-                    Text("Dịch · " + engine.rawValue)
+                    Text(badge)
                         .font(.footnote.weight(.semibold))
                         .padding(.horizontal, 14)
                         .frame(minHeight: 34)
@@ -163,6 +164,32 @@ struct PlayerView: View {
             }
             .accessibilityLabel("Thêm")
         }
+    }
+
+    /// "AI · Groq" (minh hoạ số 5), hoặc "Dịch · Groq" với file phụ đề rời.
+    private var badge: String? {
+        let subtitles = model.subtitles
+        let engine = subtitles.translates ? subtitles.engine?.rawValue : nil
+        if subtitles.heard != nil { return engine.map { "AI · " + $0 } ?? "Phụ đề AI" }
+        return engine.map { "Dịch · " + $0 }
+    }
+
+    /// Đứng giữa màn hình trong lúc chờ phụ đề AI.
+    private func waitCard(_ ready: Int64, _ need: Int64) -> some View {
+        VStack(spacing: 12) {
+            Text("Đang chuẩn bị phụ đề").font(.headline)
+            ProgressView(value: Double(max(0, ready)), total: Double(max(1, need))).tint(Palette.accent)
+            Text("Có sẵn \(ready / 1000) trên \(need / 1000) giây").font(.footnote.monospacedDigit()).foregroundStyle(Palette.textMuted)
+            Button("Xem luôn") { model.skipWaiting() }
+                .font(.body.weight(.semibold))
+                .padding(.horizontal, 26)
+                .frame(minHeight: 44)
+                .background(Palette.accentButton, in: Capsule())
+                .buttonStyle(.plain)
+        }
+        .padding(20)
+        .frame(width: 270)
+        .background(Palette.surface.opacity(0.95), in: RoundedRectangle(cornerRadius: 20))
     }
 
     private var bottomBar: some View {

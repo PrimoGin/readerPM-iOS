@@ -23,6 +23,14 @@ jobs:
             CODE_SIGN_IDENTITY=- build > build.log 2>&1 || { grep -E "error:|Undefined|ld: " build.log | sort -u | head -60; exit 1; }
       - name: Chạy
         run: |
+          t=""; for c in "Good morning everyone, thank you for coming to the meeting today." "The ship will arrive at the harbor tomorrow afternoon." \
+            "Please check the container number before you open the door." "We need three more trucks at the north gate." "My brother lives in a small house near the river." \
+            "She bought fresh bread and milk from the market." "The weather will be cold and windy this evening." "He forgot his umbrella on the train again." \
+            "Can you tell me where the train station is?" "I would like a cup of coffee with sugar." "The children are playing football in the garden." \
+            "This old bridge was built two hundred years ago." "They watched a long movie about the war last night." "Turn left at the corner and walk to the school." \
+            "Nobody knows what happened to the missing captain."; do t="$t $c [[slnc 1500]]"; done
+          say -v Samantha -o noi.aiff "[[slnc 5000]] $t" || say -o noi.aiff "[[slnc 5000]] $t"
+          afconvert -f m4af -d aac noi.aiff research/tieng/noi.m4a && ls -l research/tieng
           pip install -q pyftpdlib wsgidav cheroot "pyopenssl<25" 2>&1 | tail -1 || true
           (python3 research/may-gia/may_gia.py > may-gia.log 2>&1 &); sleep 4; cat may-gia.log
           app=build/Build/Products/Debug-iphonesimulator/readerPM.app
@@ -47,6 +55,8 @@ jobs:
           xcrun simctl launch "$sim" $id >/dev/null; sleep 5; xcrun simctl terminate "$sim" $id
           chup thu-vien 6 -tab 0
           chup trinh-duyet 20 -tab 1 -open https://www.w3schools.com/html/html5_video.asp
+          chup telegram 6 -tab 0 -library.source Telegram
+          chup nghe 5 --screen speech
           chup yt-dlp 40 -tab 1 -open https://archive.org/details/BigBuckBunny_124 --ytdlp
           chup tren-may 6 -tab 0 -library.source "Trên máy"
           chup dung-luong 8 --screen storage

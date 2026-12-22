@@ -15,8 +15,8 @@ struct SMBAccount: Sendable {
     let password: String
 }
 
-/// Một kết nối SMB riêng cho việc tải, không giành với lúc duyệt thư mục.
-private actor SMBReader {
+/// Một kết nối SMB riêng cho việc tải và đọc từng khúc, không giành với lúc duyệt thư mục.
+actor SMBReader {
     private let account: SMBAccount
     private let path: String
     private var manager: SMB2Manager?

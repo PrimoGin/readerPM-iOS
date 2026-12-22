@@ -3,7 +3,7 @@ import UIKit
 /// Giữ màn hình sáng khi còn ít nhất một nơi cần (đang xem phim, đang tải).
 @MainActor
 enum ScreenAwake {
-    enum Reason { case player, downloads, converting, speedTest }
+    enum Reason { case player, downloads, converting, speedTest, models }
 
     private static var reasons = Set<Reason>()
 

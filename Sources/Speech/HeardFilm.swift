@@ -1,0 +1,321 @@
+import CryptoKit
+import Foundation
+import Observation
+
+/// Phụ đề máy tự nghe ra cho một phim: đọc tiếng trước chỗ đang xem, giữ các câu và các đoạn đã nghe,
+/// cất lên đĩa để mở lại phim khỏi phải nghe lại. Phần nghe của `AutoSub.java`.
+@MainActor
+@Observable
+final class HeardFilm {
+    enum Kind: String, CaseIterable {
+        case foreign = "ai"
+        case vietnamese = "ai-vi"
+
+        var model: SpeechModel { self == .foreign ? .senseVoice : .vietnamese }
+    }
+
+    /// Nơi lấy tiếng: hỏi lại mỗi lượt đọc vì link có thể đã hết hạn.
+    struct Sound {
+        let link: PlayLink
+        var isHLS = false
+        var read: SoundStart.Read?
+        /// File nằm ngay trên máy: nghe hết phim, không cần chờ người xem.
+        var isLocal = false
+    }
+
+    struct Line: Codable {
+        let id: Int
+        var start: Int64
+        var end: Int64
+        var text: String
+        var vi: String?
+    }
+
+    private struct Saved: Codable {
+        var lines: [Line]
+        var done: [[Int64]]
+        var language: String
+    }
+
+    let kind: Kind
+    private(set) var lines: [Line] = []
+    /// "ja", "zh", "yue", "ko", "en", "vi"; trống khi chưa chắc.
+    private(set) var language = ""
+    private(set) var problem: String?
+    private(set) var isReading = false
+    /// Các đoạn đã nghe, xếp theo giờ, không chồng nhau.
+    private(set) var done: [ClosedRange<Int64>] = []
+
+    @ObservationIgnored var onChange: (() -> Void)?
+
+    @ObservationIgnored private let source: () async throws -> Sound
+    @ObservationIgnored private let track: Int32?
+    @ObservationIgnored private let file: URL
+    @ObservationIgnored private var hearer: Hearer?
+    @ObservationIgnored private var sound: SoundReader?
+    @ObservationIgnored private var opening: Task<Void, Never>?
+    @ObservationIgnored private var run = 0
+    @ObservationIgnored private var runFrom: Int64 = 0
+    @ObservationIgnored private var readTo: Int64 = 0
+    @ObservationIgnored private var isLocal = false
+    @ObservationIgnored private var failures = 0
+    @ObservationIgnored private var retryAt = Date.distantPast
+    @ObservationIgnored private var nextId = 0
+    @ObservationIgnored private var position: Int64 = 0
+    @ObservationIgnored private var duration: Int64 = 0
+    @ObservationIgnored private var lastSave = Date()
+    @ObservationIgnored private var dirty = false
+
+    /// Phim trên mạng: nghe trước tối đa 20 phút, còn dưới 12 phút mới đọc tiếp. Dừng hẳn giữa hai lượt vì máy chủ
+    /// hay cắt kết nối để không.
+    private static let most: Int64 = 20 * 60_000, least: Int64 = 12 * 60_000
+
+    init(_ kind: Kind, film: String, track: Int32?, source: @escaping () async throws -> Sound) {
+        self.kind = kind
+        self.track = track
+        self.source = source
+        file = Self.file(kind, film, track)
+        if kind == .vietnamese { language = "vi" }
+        load()
+    }
+
+    // MARK: - Hỏi
+
+    var isFinished: Bool { duration > 0 && end(from: 0) >= duration - 4000 }
+
+    /// Nghe liền mạch tới đâu kể từ `place`.
+    func end(from place: Int64) -> Int64 {
+        done.first { $0.lowerBound <= place + 1000 && $0.upperBound > place }?.upperBound ?? place
+    }
+
+    var status: String {
+        if let problem { return problem }
+        let heard = done.reduce(0) { $0 + $1.upperBound - $1.lowerBound }
+        var text = "Đã nghe " + clock(heard) + " · \(lines.count) câu"
+        if kind == .foreign, !language.isEmpty { text += " · " + Self.name(of: language) }
+        if !isReading && isFinished { text += " · xong cả phim" }
+        return text
+    }
+
+    static func name(of language: String) -> String {
+        switch language {
+        case "zh": return "tiếng Trung"
+        case "en": return "tiếng Anh"
+        case "ja": return "tiếng Nhật"
+        case "ko": return "tiếng Hàn"
+        case "yue": return "tiếng Quảng Đông"
+        default: return language
+        }
+    }
+
+    // MARK: - Chạy
+
+    /// Trình phát gọi đều đều, khoảng hai lần mỗi giây.
+    func follow(_ place: Int64, of length: Int64) {
+        position = place
+        if length > 0 { duration = length }
+        sound?.check()
+        if dirty && Date().timeIntervalSince(lastSave) > 20 { save() }
+        guard problem == nil, opening == nil, Date() >= retryAt else { return }
+
+        let covered = end(from: place)
+        if isReading {
+            let inside = place >= runFrom - 1000 && place <= readTo + 8000
+            if covered <= place && !inside {
+                read(from: place) // vừa tua tới chỗ chưa nghe
+            } else if !isLocal && readTo - place > Self.most {
+                halt()
+            } else if let next = done.first(where: { $0.lowerBound <= readTo && $0.upperBound > readTo + 10_000 }) {
+                // Đọc tới đoạn đã nghe từ trước: nhảy qua.
+                halt()
+                readTo = next.upperBound
+            }
+            return
+        }
+        guard duration > 0 else {
+            if covered <= place { read(from: place) }
+            return
+        }
+        if covered < duration - 4000 {
+            if isLocal || covered - place < Self.least { read(from: covered) }
+        } else if isLocal, let hole = firstHole() {
+            read(from: hole) // bật giữa phim: nghe nốt phần đầu
+        }
+    }
+
+    func close() {
+        opening?.cancel()
+        opening = nil
+        hearer?.close()
+        hearer = nil
+        sound?.stop()
+        sound = nil
+        isReading = false
+        onChange = nil
+        save()
+    }
+
+    func retry() {
+        problem = nil
+        failures = 0
+    }
+
+    private func firstHole() -> Int64? {
+        var at: Int64 = 0
+        for part in done {
+            if part.lowerBound > at + 2000 { return at }
+            at = max(at, part.upperBound)
+        }
+        return nil
+    }
+
+    private func halt() {
+        hearer?.pause()
+        sound?.stop()
+        sound = nil
+        isReading = false
+        run += 1
+    }
+
+    private func read(from place: Int64) {
+        halt()
+        run += 1
+        let mine = run
+        runFrom = place
+        readTo = place
+        isReading = true
+        opening = Task {
+            defer { opening = nil }
+            do {
+                let from = try await source()
+                let start = await SoundStart.find(from.link, wanted: place, isHLS: from.isHLS, read: from.read)
+                guard !Task.isCancelled, mine == run else { return }
+                isLocal = from.isLocal
+                let reader = try SoundReader(from.link, start: start, track: track)
+                sound = reader
+                if hearer == nil {
+                    let denoises = UserDefaults.standard.object(forKey: "ai.denoise") as? Bool ?? true
+                    hearer = Hearer(vietnamese: kind == .vietnamese, language: kind == .foreign ? language : "vi", denoises: denoises) { [weak self] event in
+                        Task { @MainActor in self?.received(event) }
+                    }
+                }
+                hearer?.hear(reader, run: mine, from: max(0, place - 300))
+            } catch {
+                guard !Task.isCancelled, mine == run else { return }
+                stumbled(errorText(error) ?? "bị ngắt")
+            }
+        }
+    }
+
+    private func received(_ event: Hearer.Event) {
+        switch event {
+        case let .heard(id, cues, from, to):
+            // Tin của lượt đọc cũ tới muộn vẫn đúng giờ, nên câu thì vẫn nhận.
+            if id == run { readTo = max(readTo, to) }
+            if to - from > 5000 { failures = 0 }
+            for cue in cues { insert(cue) }
+            mark(from, to)
+            dirty = true
+            onChange?()
+        case let .language(code):
+            language = code
+            dirty = true
+            onChange?()
+        case let .ended(id, at):
+            guard id == run else { return }
+            halt()
+            readTo = max(readTo, at)
+            if duration <= 0 || at >= duration - 4000 {
+                // Tiếng có thể ngắn hơn hình vài giây: coi như đã nghe tới cuối.
+                if duration > 0 { mark(min(at, duration - 1), duration) }
+                save()
+                onChange?()
+            } else if at - runFrom < 5000 {
+                stumbled("đọc tiếng bị ngắt")
+            }
+        case let .failed(text):
+            halt()
+            problem = "Chưa nghe được: " + text
+            onChange?()
+        }
+    }
+
+    private func stumbled(_ why: String) {
+        halt()
+        failures += 1
+        retryAt = Date().addingTimeInterval(Double(failures) * 3)
+        if failures >= 4 {
+            problem = "Không đọc trước được tiếng phim (\(why))."
+            onChange?()
+        }
+    }
+
+    private func insert(_ cue: Cue) {
+        var i = lines.count
+        while i > 0 && lines[i - 1].start > cue.start { i -= 1 }
+        func covers(_ a: Line) -> Bool {
+            let both = min(a.end, cue.end) - max(a.start, cue.start)
+            return both > 0 && both > min(a.end - a.start, cue.end - cue.start) / 2
+        }
+        // Nghe lại chỗ cũ: câu mới thay câu cũ.
+        if i > 0 && covers(lines[i - 1]) {
+            i -= 1
+            lines.remove(at: i)
+        }
+        if i < lines.count && covers(lines[i]) { lines.remove(at: i) }
+        lines.insert(Line(id: nextId, start: cue.start, end: cue.end, text: cue.text), at: i)
+        nextId += 1
+    }
+
+    private func mark(_ from: Int64, _ to: Int64) {
+        guard to > from else { return }
+        var low = from, high = to
+        var out: [ClosedRange<Int64>] = []
+        for part in done {
+            if part.upperBound < low - 500 || part.lowerBound > high + 500 {
+                out.append(part)
+            } else {
+                low = min(low, part.lowerBound)
+                high = max(high, part.upperBound)
+            }
+        }
+        out.append(low...high)
+        done = out.sorted { $0.lowerBound < $1.lowerBound }
+    }
+
+    // MARK: - Bản dịch và cất giữ
+
+    func keep(_ translations: [Int: String]) {
+        for i in lines.indices { if let text = translations[lines[i].id], !text.isEmpty { lines[i].vi = text } }
+        dirty = true
+    }
+
+    private static let folder = URL.applicationSupportDirectory.appending(path: "nghe")
+
+    private static func file(_ kind: Kind, _ film: String, _ track: Int32?) -> URL {
+        let name = kind.rawValue + "|" + film + (track.map { "|\($0)" } ?? "")
+        return folder.appending(path: SHA256.hash(data: Data(name.utf8)).prefix(16).map { String(format: "%02x", $0) }.joined() + ".json")
+    }
+
+    /// Phim này đã nghe từ trước, mở lại thì bật luôn.
+    static func known(_ film: String) -> Kind? {
+        Kind.allCases.first { FileManager.default.fileExists(atPath: file($0, film, nil).path) }
+    }
+
+    private func load() {
+        guard let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode(Saved.self, from: data) else { return }
+        lines = saved.lines
+        done = saved.done.compactMap { $0.count == 2 && $0[0] < $0[1] ? $0[0]...$0[1] : nil }
+        nextId = (lines.map(\.id).max() ?? -1) + 1
+        if kind == .foreign { language = saved.language }
+    }
+
+    private func save() {
+        guard dirty, !lines.isEmpty else { return }
+        dirty = false
+        lastSave = Date()
+        try? FileManager.default.createDirectory(at: Self.folder, withIntermediateDirectories: true)
+        let saved = Saved(lines: lines, done: done.map { [$0.lowerBound, $0.upperBound] }, language: language)
+        try? JSONEncoder().encode(saved).write(to: file, options: .atomic)
+    }
+}

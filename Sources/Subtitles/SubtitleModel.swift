@@ -2,7 +2,8 @@ import CryptoKit
 import Foundation
 import Observation
 
-/// Phụ đề rời của phim đang mở: tìm file, tự bật, dịch trước khoảng 15 phút, đưa câu lên hình đúng lúc.
+/// Phụ đề của phim đang mở, từ file rời hoặc do máy tự nghe (`HeardFilm`): tìm, tự bật, dịch trước khoảng 15 phút,
+/// đưa câu lên hình đúng lúc.
 @MainActor
 @Observable
 final class SubtitleModel {
@@ -43,6 +44,8 @@ final class SubtitleModel {
     private(set) var language = ""
     private(set) var engine: Translators.Engine?
     private(set) var note: String?
+    /// Đang bật phụ đề AI.
+    private(set) var heard: HeardFilm?
     /// Câu đang hiện.
     private(set) var original = ""
     private(set) var translated = ""
@@ -57,11 +60,22 @@ final class SubtitleModel {
         didSet { UserDefaults.standard.set(showsOriginal, forKey: "subtitle.original") }
     }
 
-    var canTranslate: Bool { selected != nil && !cues.isEmpty && language != "vi" }
+    var canTranslate: Bool { heard?.kind == .foreign || (selected != nil && !cues.isEmpty && language != "vi") }
+
+    /// Trình phát cho biết lấy tiếng phim ở đâu; đặt trước khi mở phim.
+    @ObservationIgnored var soundSource: (() async throws -> HeardFilm.Sound)?
+    /// Rãnh tiếng anh tự chọn trong phim; `nil` là rãnh mặc định.
+    @ObservationIgnored private var track: Int32?
+    @ObservationIgnored private var film = ""
+    @ObservationIgnored private var lastFollow = Date.distantPast
+    /// Bộ dịch đã dừng hẳn (hết lượt, thiếu khoá): đừng bắt phim chờ bản dịch nữa.
+    @ObservationIgnored private var gaveUp = false
 
     @ObservationIgnored private let catalog: Catalog
     @ObservationIgnored private let translators: Translators
     private var cues: [Cue] = []
+    /// Mã của từng câu. Câu AI được chèn thêm vào giữa nên không dùng thứ tự làm mã được.
+    @ObservationIgnored private var ids: [Int] = []
     @ObservationIgnored private var done: [Int: String] = [:]
     @ObservationIgnored private var tries: [Int: Int] = [:]
     @ObservationIgnored private var position: Int64 = 0
@@ -83,6 +97,8 @@ final class SubtitleModel {
     /// (tiếng Việt trước); có thì bật luôn.
     func open(for item: PlayItem, folder: [LibraryEntry]) {
         close()
+        film = item.id
+        track = nil
         let onlyFilm = folder.filter(\.isVideo).count == 1
         let found = folder.filter(\.isSubtitle).map {
             Choice($0, belongs: onlyFilm || SubtitleMatch.belongs($0.name, to: item.name))
@@ -90,7 +106,11 @@ final class SubtitleModel {
         choices = SavedSubtitles.list(item).map { Choice(saved: $0) }
             + found.filter(\.belongs).sorted { SubtitleMatch.rank($0.name) < SubtitleMatch.rank($1.name) }
             + found.filter { !$0.belongs }
-        if let first = choices.first, first.belongs { select(first.id) }
+        if let first = choices.first, first.belongs {
+            select(first.id)
+        } else if let kind = HeardFilm.known(film), SpeechModels.shared.isReady(kind.model) {
+            hear(kind)
+        }
     }
 
     /// Phụ đề vừa tải: cất cho phim này rồi bật luôn.
@@ -111,13 +131,25 @@ final class SubtitleModel {
     func close() {
         select(nil)
         choices = []
+        film = ""
+    }
+
+    /// Trình phát gọi đều đều để bộ nghe biết đang xem tới đâu.
+    func follow(_ place: Int64, of duration: Int64) {
+        guard let heard, Date().timeIntervalSince(lastFollow) > 0.5 else { return }
+        lastFollow = Date()
+        heard.follow(place, of: duration)
     }
 
     func select(_ id: String?) {
         loading?.cancel()
         working?.cancel()
+        heard?.close()
+        heard = nil
+        gaveUp = false
         selected = id
         cues = []
+        ids = []
         done = [:]
         tries = [:]
         shown = []
@@ -145,6 +177,7 @@ final class SubtitleModel {
                     return
                 }
                 cues = read
+                ids = Array(read.indices)
                 language = spoken
                 loadCache()
                 show(at: position)
@@ -157,12 +190,60 @@ final class SubtitleModel {
         }
     }
 
+    // MARK: - Phụ đề AI
+
+    /// Bật máy nghe cho phim này.
+    func hear(_ kind: HeardFilm.Kind) {
+        select(nil)
+        guard let soundSource, !film.isEmpty else { return }
+        let new = HeardFilm(kind, film: film, track: track, source: soundSource)
+        new.onChange = { [weak self] in self?.heardMore() }
+        heard = new
+        for line in new.lines { if let text = line.vi { done[line.id] = text } }
+        heardMore()
+        startTranslating()
+    }
+
+    /// Đổi rãnh tiếng: nghe lại theo rãnh mới.
+    func use(track id: Int32) {
+        track = id
+        if let kind = heard?.kind { hear(kind) }
+    }
+
+    private func heardMore() {
+        guard let heard else { return }
+        language = String(heard.language.prefix(2)) // "yue" thành "yu"
+        let lines = heard.lines
+        ids = lines.map(\.id)
+        // Chữ ở lại thêm một chút sau khi nói xong, nhưng không đè câu sau.
+        cues = lines.indices.map { i in
+            let next = i + 1 < lines.count ? lines[i + 1].start : Int64.max
+            return Cue(start: lines[i].start, end: max(lines[i].end, min(lines[i].end + 800, next)), text: lines[i].text)
+        }
+        show(at: position)
+    }
+
+    /// Chữ đã sẵn sàng liền mạch bao lâu (mili giây) kể từ chỗ đang xem.
+    func ready(from place: Int64) -> Int64 {
+        guard let heard else { return .max }
+        var until = heard.end(from: place)
+        if translates && canTranslate && !gaveUp,
+           let i = cues.indices.first(where: { cues[$0].end > place && cues[$0].start < until && done[ids[$0]] == nil }) {
+            until = max(place, cues[i].start)
+        }
+        return until - place
+    }
+
     // MARK: - Đưa câu lên hình
 
     /// Trình phát gọi khoảng 10 lần mỗi giây.
     func show(at time: Int64) {
         position = time
-        guard !cues.isEmpty else { return }
+        guard !cues.isEmpty else {
+            if !original.isEmpty { original = "" }
+            if !translated.isEmpty { translated = "" }
+            return
+        }
         // Câu cuối cùng đã bắt đầu, rồi lùi vài câu để bắt những câu chồng nhau.
         var low = 0, high = cues.count
         while low < high {
@@ -176,8 +257,8 @@ final class SubtitleModel {
     private func refreshText() {
         let source = shown.map { cues[$0].text }.joined(separator: "\n")
         // Chỉ hiện bản dịch khi đủ mọi câu đang chồng nhau, khỏi lẫn hai tiếng.
-        let ready = translates && canTranslate && !shown.isEmpty && shown.allSatisfy { !(done[$0] ?? "").isEmpty }
-        let target = ready ? shown.compactMap { done[$0] }.joined(separator: "\n") : ""
+        let ready = translates && canTranslate && !shown.isEmpty && shown.allSatisfy { !(done[ids[$0]] ?? "").isEmpty }
+        let target = ready ? shown.compactMap { done[ids[$0]] }.joined(separator: "\n") : ""
         if original != source { original = source }
         if translated != target { translated = target }
     }
@@ -193,6 +274,7 @@ final class SubtitleModel {
             return
         }
         note = nil
+        gaveUp = false
         working = Task { await translateLoop() }
     }
 
@@ -206,15 +288,17 @@ final class SubtitleModel {
             }
             var context: [TranslateContext] = []
             for i in (0..<batch[0]).suffix(40) {
-                if let text = done[i], !text.isEmpty { context.append(TranslateContext(text: line(i), done: text)) }
+                if let text = done[ids[i]], !text.isEmpty { context.append(TranslateContext(text: line(i), done: text)) }
             }
             var lines: [String] = []
             for i in batch { lines.append(line(i)) }
+            // Trong lúc chờ dịch, câu AI mới có thể chen vào giữa: nhớ mã câu, đừng nhớ thứ tự.
+            let keys = batch.map { ids[$0] }
             do {
                 let result = try await translators.translate(
-                    context: Array(context.suffix(6)), lines: lines, source: language, heard: false)
+                    context: Array(context.suffix(6)), lines: lines, source: language, heard: heard != nil)
                 guard !Task.isCancelled else { return }
-                for (k, i) in batch.enumerated() {
+                for (k, i) in keys.enumerated() {
                     if let text = result.lines[k] {
                         done[i] = text
                     } else {
@@ -233,6 +317,7 @@ final class SubtitleModel {
                 note = error.text
                 if error.exhausted || error.badKey {
                     engine = nil
+                    gaveUp = true
                     return
                 }
                 try? await Task.sleep(for: .seconds(max(5, error.retry)))
@@ -250,7 +335,7 @@ final class SubtitleModel {
     /// Các câu chưa dịch kể từ chỗ đang xem. Mẻ đầu nhỏ để có chữ sớm; còn xa thì gom đủ 50 câu mới gửi.
     private func nextBatch() -> [Int] {
         var found: [Int] = []
-        for i in cues.indices where done[i] == nil && cues[i].end >= position - 3000 {
+        for i in cues.indices where done[ids[i]] == nil && cues[i].end >= position - 3000 {
             if cues[i].start > position + Self.ahead { break }
             found.append(i)
             if found.count == 50 { break }
@@ -258,7 +343,8 @@ final class SubtitleModel {
         guard let first = found.first else { return [] }
         let gap = cues[first].start - position
         if gap < 20_000 { return Array(found.prefix(20)) }
-        let reachesEnd = found.last == cues.count - 1
+        // Phụ đề AI còn đang dài thêm thì chưa gọi là hết.
+        let reachesEnd = found.last == cues.count - 1 && heard?.isFinished != false
         return found.count == 50 || gap < 180_000 || reachesEnd ? found : []
     }
 
@@ -278,6 +364,7 @@ final class SubtitleModel {
     }
 
     private func saveCache() {
+        heard?.keep(done)
         guard let cacheFile, let data = try? JSONEncoder().encode(done.filter { !$0.value.isEmpty }) else { return }
         try? data.write(to: cacheFile, options: .atomic)
     }

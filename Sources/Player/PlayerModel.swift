@@ -79,6 +79,10 @@ final class PlayerModel: NSObject, Identifiable {
     /// Phim đang chạy trong cửa sổ nhỏ.
     private(set) var isFloating = false
     private(set) var isPreparingFloat = false
+    /// Đang đứng chờ phụ đề AI: đã sẵn và cần bao nhiêu mili giây.
+    private(set) var waiting: (ready: Int64, need: Int64)?
+    /// Vừa mở, vừa tua hoặc vừa bật phụ đề AI: lần tới phải xem chữ đã sẵn chưa.
+    @ObservationIgnored private var checksReady = true
     private var folder: [LibraryEntry]?
     let subtitles: SubtitleModel
 
@@ -90,6 +94,7 @@ final class PlayerModel: NSObject, Identifiable {
     @ObservationIgnored private var player: VLCMediaPlayer?
     @ObservationIgnored private var picture: UIView?
     @ObservationIgnored private var links: [PlayLink] = []
+    @ObservationIgnored private var pickedAudio: Int32?
     @ObservationIgnored private var linkIndex = 0
     @ObservationIgnored private var opening: Task<Void, Never>?
     @ObservationIgnored private var ticker: Task<Void, Never>?
@@ -123,6 +128,10 @@ final class PlayerModel: NSObject, Identifiable {
         self.catalog = catalog
         super.init()
         surface.onResize = { [weak self] in self?.applyFit() }
+        subtitles.soundSource = { [weak self] in
+            guard let self, self.links.indices.contains(self.linkIndex) else { throw NasError("phim chưa mở xong") }
+            return try await self.catalog.sound(for: self.item, playing: self.links[self.linkIndex], track: self.pickedAudio)
+        }
     }
 
     // MARK: - Mở, đóng
@@ -184,6 +193,10 @@ final class PlayerModel: NSObject, Identifiable {
         audioTracks = []
         subtitleTracks = []
         shapeDecided = false
+        waiting = nil
+        checksReady = true
+        pickedAudio = nil
+        links = []
         subtitles.close()
         subtitles.show(at: start)
         subtitles.open(for: next, folder: folder ?? [])
@@ -331,6 +344,8 @@ final class PlayerModel: NSObject, Identifiable {
             return
         }
         guard let p = player else { return }
+        if started { subtitles.follow(position, of: duration) }
+        checkReady()
         let length = Int64(p.media?.length.intValue ?? 0)
         if length > 0 && length != duration { duration = length }
 
@@ -406,6 +421,47 @@ final class PlayerModel: NSObject, Identifiable {
         Task { @MainActor in self.pause() }
     }
 
+    // MARK: - Chờ phụ đề AI
+
+    /// Đứng phim tới khi có sẵn khoảng một phút chữ, sau khi mở hoặc tua. Tắt được trong Cài đặt.
+    private func checkReady() {
+        guard subtitles.heard != nil else {
+            if waiting != nil { stopWaiting(plays: true) }
+            return
+        }
+        guard started, checksReady || waiting != nil else { return }
+        guard UserDefaults.standard.object(forKey: "ai.wait") as? Bool ?? true, subtitles.heard?.problem == nil else {
+            return stopWaiting(plays: true)
+        }
+        let need = duration > 0 ? min(60_000, max(0, duration - position - 5000)) : 60_000
+        let ready = min(need, subtitles.ready(from: position))
+        if ready >= need { return stopWaiting(plays: true) }
+        if waiting == nil {
+            guard isPlaying else { return }
+            isPlaying = false
+            isLoading = false
+            player?.pause()
+        }
+        waiting = (ready, need)
+    }
+
+    private func stopWaiting(plays: Bool) {
+        checksReady = false
+        guard waiting != nil else { return }
+        waiting = nil
+        if plays { resume() }
+    }
+
+    /// Bấm "Xem luôn", khỏi chờ.
+    func skipWaiting() { stopWaiting(plays: true) }
+
+    func hearFilm(_ kind: HeardFilm.Kind) {
+        if kind == .foreign { subtitles.translates = true }
+        player?.currentVideoSubTitleIndex = -1
+        subtitles.hear(kind)
+        checksReady = true
+    }
+
     // MARK: - Điều khiển
 
     func togglePlay() {
@@ -422,6 +478,8 @@ final class PlayerModel: NSObject, Identifiable {
 
     private func resume() {
         guard let player else { return }
+        waiting = nil
+        checksReady = false
         isPlaying = true
         lastMove = Date()
         try? AVAudioSession.sharedInstance().setActive(true)
@@ -438,6 +496,7 @@ final class PlayerModel: NSObject, Identifiable {
         lastMove = Date()
         player.time = VLCTime(int: Int32(clamping: t))
         subtitles.show(at: t)
+        checksReady = true
     }
 
     /// Kéo ngang: hết chiều ngang màn hình là 3 phút (phim ngắn hơn thì cả phim), như readerPM.
@@ -539,7 +598,7 @@ final class PlayerModel: NSObject, Identifiable {
         if inside != subtitleTracks { subtitleTracks = inside }
         if audioTrack != p.currentAudioTrackIndex { audioTrack = p.currentAudioTrackIndex }
         // Đang dùng file rời thì tắt phụ đề VLC tự bật trong phim, khỏi chồng chữ.
-        if subtitles.selected != nil && p.currentVideoSubTitleIndex != -1 { p.currentVideoSubTitleIndex = -1 }
+        if (subtitles.selected != nil || subtitles.heard != nil) && p.currentVideoSubTitleIndex != -1 { p.currentVideoSubTitleIndex = -1 }
         if subtitleTrack != p.currentVideoSubTitleIndex { subtitleTrack = p.currentVideoSubTitleIndex }
     }
 
@@ -553,6 +612,9 @@ final class PlayerModel: NSObject, Identifiable {
     func selectAudio(_ id: Int32) {
         player?.currentAudioTrackIndex = id
         audioTrack = id
+        pickedAudio = id
+        subtitles.use(track: id)
+        checksReady = true
     }
 
     /// Phụ đề trong phim; -1 là tắt hết, kể cả file rời.

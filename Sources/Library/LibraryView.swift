@@ -53,6 +53,7 @@ struct LibraryView: View {
                 }
             }
             .navigationDestination(for: FolderPlace.self) { FolderScreen(place: $0) }
+            .navigationDestination(for: TelegramPlace.self) { TelegramMediaScreen(place: $0) }
             .navigationDestination(for: SearchRoute.self) { SearchScreen(source: $0.source, index: index) }
         }
         .sheet(isPresented: $adds) {
@@ -108,13 +109,8 @@ struct LibraryView: View {
             }
             LocalView(loader: local)
         case .telegram:
-            ContentUnavailableView(
-                "Chưa có",
-                systemImage: "externaldrive",
-                description: Text("Telegram sẽ được nối ở giai đoạn 4.")
-            )
-            .foregroundStyle(Palette.textMuted)
-            .padding(.top, 40)
+            if let entry = playback.history.latest(.telegram) { ContinueCard(entry: entry) }
+            TelegramHome()
         }
     }
 

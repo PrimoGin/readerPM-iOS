@@ -48,7 +48,7 @@ struct SubtitlePanel: View {
         @Bindable var subtitles = model.subtitles
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                row("Tắt", selected: subtitles.selected == nil && model.subtitleTrack == -1) {
+                row("Tắt", selected: subtitles.selected == nil && subtitles.heard == nil && model.subtitleTrack == -1) {
                     model.selectSubtitle(-1)
                     done()
                 }
@@ -74,7 +74,7 @@ struct SubtitlePanel: View {
                 if !inside.isEmpty {
                     header("Có sẵn trong phim")
                     ForEach(inside) { track in
-                        row(track.name, selected: subtitles.selected == nil && track.id == model.subtitleTrack) {
+                        row(track.name, selected: subtitles.selected == nil && subtitles.heard == nil && track.id == model.subtitleTrack) {
                             model.selectSubtitle(track.id)
                             done()
                         }
@@ -87,6 +87,9 @@ struct SubtitlePanel: View {
                         .foregroundStyle(Palette.textMuted)
                         .padding(.vertical, 8)
                 }
+
+                header("Phụ đề AI")
+                AISubtitleRows(model: model, done: done)
 
                 Button(action: search) {
                     Label("Tìm trên SubtitleCat", systemImage: "magnifyingglass")
@@ -121,11 +124,12 @@ struct SubtitlePanel: View {
     }
 
     private var explanation: String {
+        if model.subtitles.heard != nil { return "Phim nói tiếng Việt nên không cần dịch." }
         if model.subtitles.isLoading { return "Đang tải phụ đề…" }
         if model.subtitles.selected != nil {
             return model.subtitles.language == "vi" ? "Phụ đề này đã là tiếng Việt." : "Chưa đọc được phụ đề này."
         }
-        return "Chỉ dịch được file phụ đề rời. Phụ đề nằm trong phim thì chỉ hiện được."
+        return "Dịch được file phụ đề rời và phụ đề AI. Phụ đề nằm trong phim thì chỉ hiện được."
     }
 
     private func header(_ text: String) -> some View {

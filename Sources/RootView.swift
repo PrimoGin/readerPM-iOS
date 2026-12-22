@@ -59,6 +59,7 @@ struct RootView: View {
                 switch CommandLine.arguments.last {
                 case "storage": StorageScreen()
                 case "speed": SpeedScreen()
+                case "speech": SpeechScreen()
                 default: TorrentScreen(server: SelfTestData.ftp)
                 }
             }

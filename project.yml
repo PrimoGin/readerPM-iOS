@@ -6,6 +6,7 @@ options:
 packages:
   VLCKitSPM: { url: https://github.com/tylerjonesio/vlckit-spm, exactVersion: 3.6.0 }
   AMSMB2: { url: https://github.com/amosavian/AMSMB2, exactVersion: 4.0.3 }
+  Libs: { path: Packages/Libs }
 settings:
   base:
     SWIFT_VERSION: "5.0"
@@ -22,6 +23,7 @@ targets:
       - package: VLCKitSPM
       - package: AMSMB2
         embed: true # thư viện động: thiếu dòng này app văng ngay khi mở
+      - package: Libs
       - framework: Vendor/Python.xcframework # scripts/python.sh tải về
         embed: true
     postBuildScripts:

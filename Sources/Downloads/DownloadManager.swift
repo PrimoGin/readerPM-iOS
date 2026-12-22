@@ -47,9 +47,9 @@ final class DownloadManager {
         startNext()
     }
 
-    /// File trong kho PikPak hoặc trên NAS.
+    /// File trong kho PikPak, trên NAS hoặc trong Telegram.
     func add(_ entry: LibraryEntry) {
-        guard !entry.isFolder, entry.playItem.source == .pikPak || entry.playItem.source == .nas else { return }
+        guard !entry.isFolder, [.pikPak, .nas, .telegram].contains(entry.playItem.source) else { return }
         // Link thật xin lúc bắt đầu tải; địa chỉ này chỉ để phân biệt.
         guard let mark = URL(string: entry.playItem.source.rawValue.lowercased() + ":///" + NasPath.escape(entry.playItem.id)) else { return }
         add(DownloadJob(name: entry.name, kind: .file, url: mark, item: entry.playItem, size: entry.size))
@@ -178,6 +178,11 @@ final class DownloadManager {
             try FileManager.default.createDirectory(at: job.folder, withIntermediateDirectories: true)
             let source = try await catalog.nas.source(server: item.server ?? "", path: item.fileId)
             try finish(job, file: try await NasDownload.run(source, folder: job.folder, meter: meter), sound: nil, name: job.name)
+            return
+        }
+        if let item = job.item, item.source == .telegram {
+            try FileManager.default.createDirectory(at: job.folder, withIntermediateDirectories: true)
+            try finish(job, file: try await TelegramModel.shared.save(item.fileId, to: job.folder, meter: meter), sound: nil, name: job.name)
             return
         }
         if let item = job.item {

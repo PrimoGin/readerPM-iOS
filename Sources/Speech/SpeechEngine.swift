@@ -1,0 +1,428 @@
+import Foundation
+import Libs
+
+/// Các mô hình đang mở: dò tiếng nói, nghe ra chữ, lọc nhạc nền. Chỉ dùng trên luồng của `Hearer`.
+private final class SpeechEngine {
+    static let rate = 16_000
+
+    struct Segment {
+        /// Mẫu đầu tiên, tính từ lúc `reset`.
+        let start: Int64
+        let samples: [Float]
+    }
+
+    private let vad: OpaquePointer
+    private var recognizer: OpaquePointer?
+    private let denoiser: OpaquePointer?
+    private let isVietnamese: Bool
+
+    init(vietnamese: Bool, language: String, denoises: Bool) throws {
+        isVietnamese = vietnamese
+        let words = Words()
+        let model = vietnamese ? SpeechModel.vietnamese : .senseVoice
+
+        // Phim: lời nói lẫn nhạc nhỏ hơn với bộ dò, và câu ngắn "Yes." vẫn là một câu.
+        var v = SherpaOnnxVadModelConfig()
+        v.silero_vad.model = words[model.path("silero_vad.onnx")]
+        v.silero_vad.threshold = 0.4
+        v.silero_vad.min_silence_duration = 0.5
+        v.silero_vad.min_speech_duration = 0.2
+        v.silero_vad.window_size = 512
+        v.silero_vad.max_speech_duration = 15
+        v.sample_rate = Int32(Self.rate)
+        v.num_threads = 1
+        v.provider = words["cpu"]
+        guard let made = SherpaOnnxCreateVoiceActivityDetector(&v, 60) else { throw NasError("không mở được bộ dò tiếng nói") }
+        vad = made
+
+        var cleaner: OpaquePointer?
+        if denoises && SpeechModel.denoise.isReady {
+            var d = SherpaOnnxOfflineSpeechDenoiserConfig()
+            d.model.dpdfnet.model = words[SpeechModel.denoise.path("dpdfnet2.onnx")]
+            d.model.num_threads = 1
+            d.model.provider = words["cpu"]
+            cleaner = SherpaOnnxCreateOfflineSpeechDenoiser(&d) // không mở được thì nghe thẳng
+        }
+        denoiser = cleaner
+        try open(language)
+    }
+
+    deinit {
+        SherpaOnnxDestroyVoiceActivityDetector(vad)
+        if let recognizer { SherpaOnnxDestroyOfflineRecognizer(recognizer) }
+        if let denoiser { SherpaOnnxDestroyOfflineSpeechDenoiser(denoiser) }
+    }
+
+    /// Mở bộ nghe; SenseVoice giữ ở một tiếng, hoặc "auto" là tự đoán từng câu.
+    func open(_ language: String) throws {
+        if let recognizer { SherpaOnnxDestroyOfflineRecognizer(recognizer) }
+        recognizer = nil
+        let words = Words()
+        var c = SherpaOnnxOfflineRecognizerConfig()
+        c.feat_config.sample_rate = Int32(Self.rate)
+        c.feat_config.feature_dim = 80
+        if isVietnamese {
+            let m = SpeechModel.vietnamese
+            c.model_config.transducer.encoder = words[m.path("encoder.int8.onnx")]
+            c.model_config.transducer.decoder = words[m.path("decoder.onnx")]
+            c.model_config.transducer.joiner = words[m.path("joiner.int8.onnx")]
+            c.model_config.tokens = words[m.path("tokens.txt")]
+        } else {
+            let m = SpeechModel.senseVoice
+            c.model_config.sense_voice.model = words[m.path("model.int8.onnx")]
+            c.model_config.sense_voice.language = words[language]
+            c.model_config.sense_voice.use_itn = 1
+            c.model_config.tokens = words[m.path("tokens.txt")]
+        }
+        c.model_config.num_threads = 2 // hai nhân nhanh của iPhone; nhiều hơn chỉ nóng máy
+        c.model_config.provider = words["cpu"]
+        c.decoding_method = words["greedy_search"]
+        guard let made = SherpaOnnxCreateOfflineRecognizer(&c) else { throw NasError("không mở được mô hình nghe") }
+        recognizer = made
+    }
+
+    // MARK: - Dò tiếng nói
+
+    var isSpeaking: Bool { SherpaOnnxVoiceActivityDetectorDetected(vad) != 0 }
+
+    func feed(_ window: [Float]) { SherpaOnnxVoiceActivityDetectorAcceptWaveform(vad, window, Int32(window.count)) }
+    func flush() { SherpaOnnxVoiceActivityDetectorFlush(vad) }
+    func reset() {
+        SherpaOnnxVoiceActivityDetectorClear(vad)
+        SherpaOnnxVoiceActivityDetectorReset(vad)
+    }
+
+    func next() -> Segment? {
+        guard SherpaOnnxVoiceActivityDetectorEmpty(vad) == 0, let raw = SherpaOnnxVoiceActivityDetectorFront(vad) else { return nil }
+        defer {
+            SherpaOnnxDestroySpeechSegment(raw)
+            SherpaOnnxVoiceActivityDetectorPop(vad)
+        }
+        let count = Int(raw.pointee.n)
+        guard count > 0, let samples = raw.pointee.samples else { return Segment(start: raw.pointee.start, samples: []) }
+        return Segment(start: raw.pointee.start, samples: Array(UnsafeBufferPointer(start: samples, count: count)))
+    }
+
+    // MARK: - Nghe
+
+    func hear(_ samples: [Float]) -> (text: String, language: String) {
+        guard let recognizer, let stream = SherpaOnnxCreateOfflineStream(recognizer) else { return ("", "") }
+        defer { SherpaOnnxDestroyOfflineStream(stream) }
+        let sound = clean(samples)
+        SherpaOnnxAcceptWaveformOffline(stream, Int32(Self.rate), sound, Int32(sound.count))
+        SherpaOnnxDecodeOfflineStream(recognizer, stream)
+        guard let result = SherpaOnnxGetOfflineStreamResult(stream) else { return ("", "") }
+        defer { SherpaOnnxDestroyOfflineRecognizerResult(result) }
+        let text = result.pointee.text.map { String(cString: $0) } ?? ""
+        let spoken = result.pointee.lang.map { String(cString: $0) } ?? "" // "<|ja|>"
+        return (text, spoken.filter(\.isLetter))
+    }
+
+    private func clean(_ samples: [Float]) -> [Float] {
+        guard let denoiser, let out = SherpaOnnxOfflineSpeechDenoiserRun(denoiser, samples, Int32(samples.count), Int32(Self.rate)) else { return samples }
+        defer { SherpaOnnxDestroyDenoisedAudio(out) }
+        let n = Int(out.pointee.n)
+        guard n > 0, Int(out.pointee.sample_rate) == Self.rate, let first = out.pointee.samples else { return samples }
+        return Array(UnsafeBufferPointer(start: first, count: n))
+    }
+
+    /// Giữ các chuỗi C sống tới khi thư viện đọc xong cấu hình.
+    private final class Words {
+        private var kept: [UnsafeMutablePointer<CChar>] = []
+        subscript(_ text: String) -> UnsafePointer<CChar>? {
+            guard let copy = strdup(text) else { return nil }
+            kept.append(copy)
+            return UnsafePointer(copy)
+        }
+        deinit { kept.forEach { free($0) } }
+    }
+}
+
+/// Luồng nghe: lấy tiếng từ `PCMTap`, cắt câu, ra chữ. Mô hình mở một lần, dùng cho mọi lượt đọc của phim.
+final class Hearer: @unchecked Sendable {
+    enum Event: Sendable {
+        /// Các câu mới (mili giây trong phim) và đoạn đã nghe xong.
+        case heard(run: Int, [Cue], from: Int64, to: Int64)
+        /// Đã chắc phim nói tiếng gì.
+        case language(String)
+        /// Lượt đọc này hết tiếng; `at` là chỗ dừng.
+        case ended(run: Int, at: Int64)
+        case failed(String)
+    }
+
+    private struct Run {
+        let id: Int
+        let sound: SoundReader
+        /// Bỏ qua tiếng trước mốc này (khi phải đọc từ đầu phim).
+        let from: Int64
+    }
+
+    private let isVietnamese: Bool
+    private let denoises: Bool
+    private let report: @Sendable (Event) -> Void
+
+    private let lock = NSCondition()
+    private var waiting: Run?
+    private var current = 0
+    private var closed = false
+
+    // Chỉ luồng nghe đụng tới.
+    private var language: String
+    private var votes: [String: Int] = [:]
+    private var voted = 0
+
+    init(vietnamese: Bool, language: String, denoises: Bool, report: @escaping @Sendable (Event) -> Void) {
+        isVietnamese = vietnamese
+        self.language = language.isEmpty ? "auto" : language
+        self.denoises = denoises
+        self.report = report
+        let thread = Thread { [weak self] in self?.loop() }
+        thread.name = "nghe-phim"
+        thread.stackSize = 8 << 20
+        thread.qualityOfService = .userInitiated
+        thread.start()
+    }
+
+    /// Bắt đầu nghe từ một nguồn mới; nguồn cũ bị bỏ.
+    func hear(_ sound: SoundReader, run id: Int, from: Int64) {
+        lock.lock()
+        waiting?.sound.stop()
+        waiting = Run(id: id, sound: sound, from: from)
+        current = id
+        lock.signal()
+        lock.unlock()
+    }
+
+    func pause() {
+        lock.lock()
+        waiting?.sound.stop()
+        waiting = nil
+        current = -1
+        lock.unlock()
+    }
+
+    func close() {
+        lock.lock()
+        closed = true
+        waiting?.sound.stop()
+        waiting = nil
+        current = -1
+        lock.broadcast()
+        lock.unlock()
+    }
+
+    private func isCurrent(_ id: Int) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return !closed && current == id
+    }
+
+    private func loop() {
+        var engine: SpeechEngine?
+        while true {
+            lock.lock()
+            while !closed && waiting == nil { lock.wait() }
+            let run = waiting
+            waiting = nil
+            let stop = closed
+            lock.unlock()
+            guard !stop, let run else { return }
+            do {
+                if engine == nil { engine = try SpeechEngine(vietnamese: isVietnamese, language: language, denoises: denoises) }
+                if let engine { listen(run, engine) }
+            } catch {
+                run.sound.stop()
+                report(.failed(errorText(error) ?? "không mở được mô hình nghe"))
+                return
+            }
+        }
+    }
+
+    // MARK: - Một lượt đọc
+
+    private static let window = 512
+    /// Tiếng giữ thêm trước và sau mỗi câu, để không mất âm đầu và âm cuối.
+    private static let pad = Int64(SpeechEngine.rate / 5)
+    private static let keep = SpeechEngine.rate * 40
+
+    private func listen(_ run: Run, _ engine: SpeechEngine) {
+        defer { run.sound.stop() }
+        engine.reset()
+        var ring = [Float](repeating: 0, count: Self.keep)
+        var buffer = [Int16](repeating: 0, count: 3200)
+        var window: [Float] = []
+        window.reserveCapacity(Self.window)
+        var fed: Int64 = 0          // mẫu đã đưa vào bộ dò từ mốc `base`
+        var base: Int64 = -1        // mili giây trong phim của mẫu số 0
+        var expected: Int64 = -1
+        var speechFrom: Int64?      // câu đang nói dở bắt đầu ở đâu
+        var reported: Int64 = -1
+        var cues: [Cue] = []
+
+        func time(_ sample: Int64) -> Int64 { base + sample * 1000 / Int64(SpeechEngine.rate) }
+
+        func collect() {
+            while let segment = engine.next() {
+                let n = Int64(segment.samples.count)
+                guard n >= Int64(SpeechEngine.rate / 5) else { continue }
+                let from = max(0, segment.start - Self.pad), to = min(fed, segment.start + n + Self.pad)
+                var sound = segment.samples
+                if from >= fed - Int64(Self.keep), to - from > n, to - from <= Int64(Self.keep) {
+                    sound = (from..<to).map { ring[Int($0 % Int64(Self.keep))] }
+                }
+                let (text, spoken) = engine.hear(sound)
+                let start = time(segment.start)
+                cues += SpeechText.cues(isVietnamese ? SpeechText.sentenceCase(text) : text, from: start, to: start + n * 1000 / Int64(SpeechEngine.rate))
+                vote(spoken, n, text, engine)
+            }
+        }
+        /// Báo phần đã chắc: không tính câu còn đang nói dở.
+        func tell(_ to: Int64) {
+            guard reported >= 0, to > reported || !cues.isEmpty else { return }
+            report(.heard(run: run.id, cues, from: reported, to: max(reported, to)))
+            cues = []
+            reported = max(reported, to)
+        }
+
+        while isCurrent(run.id) {
+            let (count, at) = run.sound.read(&buffer)
+            if count == 0 {
+                guard run.sound.isOver else { continue }
+                // Bị dừng giữa chừng: bỏ câu đang nói dở, lượt sau nghe lại trọn câu.
+                guard isCurrent(run.id) else { return }
+                if base >= 0 {
+                    engine.flush()
+                    collect()
+                    tell(time(fed))
+                }
+                if isCurrent(run.id) { report(.ended(run: run.id, at: base < 0 ? run.from : time(fed))) }
+                return
+            }
+            if at + Int64(count) * 1000 / Int64(SpeechEngine.rate) < run.from { continue }
+            if base >= 0 && abs(at - expected) > 400 {
+                // Tiếng bị hở một quãng: chốt phần trước, đếm lại từ đây.
+                engine.flush()
+                collect()
+                tell(at)
+                engine.reset()
+                base = -1
+            }
+            if base < 0 {
+                base = at
+                fed = 0
+                window.removeAll(keepingCapacity: true)
+                speechFrom = nil
+                reported = at
+            }
+            expected = at + Int64(count) * 1000 / Int64(SpeechEngine.rate)
+            for i in 0..<count {
+                window.append(Float(buffer[i]) / 32768)
+                guard window.count == Self.window else { continue }
+                for value in window {
+                    ring[Int(fed % Int64(Self.keep))] = value
+                    fed += 1
+                }
+                engine.feed(window)
+                window.removeAll(keepingCapacity: true)
+                if engine.isSpeaking {
+                    if speechFrom == nil { speechFrom = max(reported, time(fed) - 700) }
+                } else {
+                    speechFrom = nil
+                }
+                collect()
+            }
+            let sure = speechFrom ?? time(fed) - 700
+            if !cues.isEmpty || sure - reported > 3000 { tell(sure) }
+        }
+    }
+
+    // MARK: - Phim nói tiếng gì
+
+    /// Đoán từng câu thì câu ngắn hay bị nhầm tiếng. Mười hai câu dài đầu tiên phần lớn cùng một tiếng thì
+    /// giữ bộ nghe ở tiếng đó cho cả phim.
+    private func vote(_ spoken: String, _ samples: Int64, _ text: String, _ engine: SpeechEngine) {
+        guard !isVietnamese, language == "auto", voted < 40, samples >= Int64(SpeechEngine.rate), text.count >= 2,
+              ["zh", "en", "ja", "ko", "yue"].contains(spoken) else { return }
+        votes[spoken, default: 0] += 1
+        voted += 1
+        guard voted >= 12, let top = votes.max(by: { $0.value < $1.value }), top.value * 4 >= voted * 3 else { return }
+        do {
+            try engine.open(top.key)
+            language = top.key
+            report(.language(top.key))
+        } catch {
+            // Mở lại không được: mở kiểu tự đoán như cũ, thôi không thử nữa.
+            voted = 40
+            try? engine.open("auto")
+        }
+    }
+}
+
+/// Chỉnh chữ máy nghe ra cho giống phụ đề.
+enum SpeechText {
+    /// Chia câu dài ở chỗ ngắt, mỗi phần được chia giờ theo độ dài chữ.
+    static func cues(_ raw: String, from: Int64, to: Int64) -> [Cue] {
+        let text = joinCJK(raw.trimmingCharacters(in: .whitespacesAndNewlines))
+        guard text.contains(where: { $0.isLetter || $0.isNumber }) else { return [] }
+        let parts = split(text)
+        let total = max(1, parts.reduce(0) { $0 + $1.count })
+        var out: [Cue] = []
+        var at = from
+        for (i, part) in parts.enumerated() {
+            let end = i == parts.count - 1 ? to : at + (to - from) * Int64(part.count) / Int64(total)
+            out.append(Cue(start: at, end: end, text: part))
+            at = end
+        }
+        return out
+    }
+
+    private static func isCJK(_ c: Character) -> Bool {
+        guard let v = c.unicodeScalars.first?.value else { return false }
+        return (0x3000...0x30FF).contains(v) || (0x3400...0x4DBF).contains(v) || (0x4E00...0x9FFF).contains(v)
+            || (0xF900...0xFAFF).contains(v) || (0xFF01...0xFF60).contains(v) || (0xFF66...0xFF9F).contains(v)
+    }
+
+    private static func isHangul(_ c: Character) -> Bool {
+        guard let v = c.unicodeScalars.first?.value else { return false }
+        return (0xAC00...0xD7AF).contains(v) || (0x1100...0x11FF).contains(v)
+    }
+
+    /// Tiếng Trung và Nhật viết liền, mô hình lại chèn dấu cách giữa các từ. Tiếng Hàn thì giữ.
+    static func joinCJK(_ text: String) -> String {
+        let all = Array(text)
+        var out = ""
+        for (i, c) in all.enumerated() {
+            if c.isWhitespace, let last = out.last, isCJK(last), let next = all[(i + 1)...].first(where: { !$0.isWhitespace }), isCJK(next) { continue }
+            out.append(c)
+        }
+        return out
+    }
+
+    static func split(_ text: String) -> [String] {
+        let dense = text.contains { isCJK($0) || isHangul($0) }
+        let most = dense ? 24 : 46, least = dense ? 8 : 16
+        guard text.count > most else { return [text] }
+        var out: [String] = []
+        var now = ""
+        for c in text {
+            now.append(c)
+            let stop = "。！？!?.,，、;；".contains(c) && now.count >= least
+            let space = !dense && c == " " && now.count >= most
+            if stop || space || (dense && now.count >= most + 6) {
+                out.append(now.trimmingCharacters(in: .whitespaces))
+                now = ""
+            }
+        }
+        let rest = now.trimmingCharacters(in: .whitespaces)
+        if !rest.isEmpty {
+            if rest.count < least / 2, let last = out.popLast() { out.append(last + (dense ? "" : " ") + rest) } else { out.append(rest) }
+        }
+        return out
+    }
+
+    /// Mô hình tiếng Việt viết hoa hết, không dấu câu: "XIN CHÀO CÁC BẠN" thành "Xin chào các bạn".
+    static func sentenceCase(_ text: String) -> String {
+        let low = text.split(whereSeparator: \.isWhitespace).joined(separator: " ").lowercased(with: Locale(identifier: "vi"))
+        return low.prefix(1).uppercased() + low.dropFirst()
+    }
+}

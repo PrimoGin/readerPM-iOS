@@ -24,6 +24,8 @@ struct StorageScreen: View {
              folders: [.cachesDirectory.appending(path: (Bundle.main.bundleIdentifier ?? "") + "/WebKit")]),
         Part(id: "translations", name: "Phụ đề đã dịch", note: "Xoá thì lần sau phải dịch lại",
              folders: [.cachesDirectory.appending(path: "translations")]),
+        Part(id: "heard", name: "Phụ đề AI đã nghe", note: "Xoá thì lần sau phải nghe và dịch lại",
+             folders: [.applicationSupportDirectory.appending(path: "nghe")]),
         Part(id: "subtitles", name: "Phụ đề đã tải", note: "Tải từ SubtitleCat", folders: [.applicationSupportDirectory.appending(path: "subtitles")]),
         Part(id: "movies", name: "Thông tin phim và ảnh bìa", note: "Tra theo mã phim", folders: [MovieLibrary.home]),
         Part(id: "python", name: "Bộ nhớ tạm của yt-dlp", note: "Tự tạo lại khi dùng",
@@ -45,7 +47,8 @@ struct StorageScreen: View {
             Section {
                 value("Phim trong thư mục readerPM", films)
                 value("Phần đang tải dở", downloads.active.reduce(Int64(0)) { $0 + $1.bytes })
-            } header: { Text("Trên iPhone") } footer: { Text("Xoá phim ở Thư viện → Trên máy; bỏ việc tải dở ở tab Tải về.") }
+                value("Mô hình nghe", SpeechModel.allCases.filter(\.isReady).reduce(Int64(0)) { $0 + $1.parts.reduce(0) { $0 + $1.size } })
+            } header: { Text("Trên iPhone") } footer: { Text("Xoá mô hình ở Cài đặt → Mô hình nghe. Xoá phim ở Thư viện → Trên máy; bỏ việc tải dở ở tab Tải về.") }
             Section("Dọn được") {
                 ForEach(parts) { part in
                     HStack {

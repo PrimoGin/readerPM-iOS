@@ -1,12 +1,22 @@
 import Foundation
 import Network
 
-/// Máy chủ web nhỏ chỉ nghe trong chính iPhone, để đưa cho VLC luồng đã làm sạch.
+/// Máy chủ web nhỏ chỉ nghe trong chính iPhone, để đưa cho VLC luồng đã làm sạch hoặc file còn đang tải.
 final class LocalServer: @unchecked Sendable {
     struct Answer: Sendable {
         var status = 200
         var type = "text/plain"
         var body = Data()
+        /// Có thì gửi dần từ đây, bỏ qua `body`.
+        var stream: Stream?
+    }
+
+    /// File lớn, đọc tới đâu gửi tới đó.
+    struct Stream: Sendable {
+        let size: Int64
+        /// Từ byte nào, tối đa bao nhiêu byte. Trả trống là hết.
+        let read: @Sendable (Int64, Int) async throws -> Data
+        var close: @Sendable () -> Void = {}
     }
 
     private let handler: @Sendable (String) async throws -> Answer
@@ -50,6 +60,14 @@ final class LocalServer: @unchecked Sendable {
         Task {
             var reply: Answer
             do { reply = try await handler(words[1]) } catch { reply = Answer(status: 502) }
+            if let stream = reply.stream {
+                let (from, to) = range.flatMap { Self.span($0, total: Int(stream.size)) } ?? (0, Int(stream.size) - 1)
+                let head = "HTTP/1.1 \(range == nil ? "200 OK" : "206 Partial Content")\r\nContent-Type: \(reply.type)\r\nAccept-Ranges: bytes\r\n"
+                    + (range == nil ? "" : "Content-Range: bytes \(from)-\(to)/\(stream.size)\r\n")
+                    + "Content-Length: \(to - from + 1)\r\nConnection: close\r\n\r\n"
+                if words[0] == "HEAD" { return self.send(link, Data(head.utf8), Data()) }
+                return Self.pour(link, Data(head.utf8), stream, Int64(from), Int64(to))
+            }
             var extra = ""
             let total = reply.body.count
             if reply.status == 200, let range, let (from, to) = Self.span(range, total: total), from > 0 || to < total - 1 {
@@ -70,6 +88,37 @@ final class LocalServer: @unchecked Sendable {
             if error != nil { return link.cancel() }
             link.receive(minimumIncompleteLength: 1, maximumLength: 1024) { _, _, _, _ in link.cancel() }
         })
+    }
+
+    private static func pour(_ link: NWConnection, _ head: Data, _ stream: Stream, _ from: Int64, _ to: Int64) {
+        let work = Task {
+            defer {
+                stream.close()
+                link.cancel()
+            }
+            do {
+                try await push(link, head)
+                var at = from
+                while at <= to {
+                    let data = try await stream.read(at, Int(min(262_144, to - at + 1)))
+                    guard !data.isEmpty else { return }
+                    try await push(link, data)
+                    at += Int64(data.count)
+                }
+                // Để bên nhận lấy nốt phần cuối rồi mới đóng.
+                try await Task.sleep(for: .seconds(5))
+            } catch {}
+        }
+        // Trình phát tua hoặc đóng phim thì cắt kết nối: thôi đọc ngay.
+        link.receive(minimumIncompleteLength: 1, maximumLength: 1024) { _, _, _, _ in work.cancel() }
+    }
+
+    private static func push(_ link: NWConnection, _ data: Data) async throws {
+        try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, Error>) in
+            link.send(content: data, completion: .contentProcessed { error in
+                if let error { done.resume(throwing: error) } else { done.resume() }
+            })
+        }
     }
 
     /// "Range: bytes=100-" hoặc "bytes=100-199".

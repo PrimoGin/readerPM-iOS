@@ -42,6 +42,8 @@ jobs:
           mkdir -p Payload && cp -R build/Build/Products/Release-iphoneos/readerPM.app Payload/
           # bỏ phần armv7 của VLC cho nhẹ
           for f in Payload/readerPM.app/Frameworks/*.framework; do b="$f/$(basename "$f" .framework)"; if [ "$(lipo -archs "$b" | wc -w)" -gt 1 ]; then lipo "$b" -thin arm64 -output "$b"; fi; done
+          # bỏ bảng tên hàm (TDLib và onnxruntime nằm thẳng trong app, bảng này nặng hàng chục MB)
+          strip -x Payload/readerPM.app/readerPM; ls -l Payload/readerPM.app/readerPM
           # mọi thư viện động app cần phải nằm trong gói, thiếu là app văng khi mở
           cd Payload/readerPM.app
           for b in readerPM Frameworks/*.framework/*; do
