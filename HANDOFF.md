@@ -4,12 +4,12 @@ Bàn giao cho phiên làm app iPhone. Viết 22/12/2026 11:30. **Đọc mục 0 
 Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ ghi tên secret.
 
 ## 0. Trạng thái
-- **Đã có mã app bước 1 của giai đoạn 1** (22/12, chưa dựng): `Sources/` gồm `readerPMApp.swift`, `Theme.swift` (bảng màu lấy từ minh hoạ), `RootView.swift` (4 tab), `Models.swift`, `LibraryView.swift` (màn Thư viện, dữ liệu mẫu), `Assets.xcassets` (LaunchBg #15122B; **AppIcon chưa có ảnh**, chờ Sơn gửi). Chưa chạy CI lần nào, chưa có .ipa nào.
+- **Đã có mã app bước 1 của giai đoạn 1** (22/12, chưa dựng): `Sources/` gồm `readerPMApp.swift`, `Theme.swift` (bảng màu lấy từ minh hoạ), `RootView.swift` (4 tab), `Models.swift`, `LibraryView.swift` (màn Thư viện, dữ liệu mẫu), `Assets.xcassets` (LaunchBg #15122B; AppIcon đã có ảnh 1024×1024). Chưa chạy CI lần nào, chưa có .ipa nào.
 - Mã Swift viết trên Linux, **chưa biên dịch thử**; lỗi chỉ biết khi dựng.
 - Đã có: khung `project.yml` (XcodeGen), `.github/workflows/build.yml`, bản thử bắt link và minh hoạ trong `research/`. Khung mới chỉ kiểm tra đúng cú pháp YAML, **chưa dựng thử**.
 - Sơn đã duyệt minh hoạ ("Minh họa đẹp, ok"), đã tạo repo này, máy là **iPhone 15 Pro** (chưa biết phiên bản iOS; máy ra đời với iOS 17 nên đặt tối thiểu iOS 17).
 - Phiên cũ giữ lại cho app Android; **app iOS làm ở phiên mới**.
-- **Việc kế tiếp:** giai đoạn 1 bước 2 (PikPak: đăng nhập, token, liệt kê, captcha). Chờ Sơn gửi ảnh icon.
+- **Việc kế tiếp:** giai đoạn 1 bước 2 (PikPak: đăng nhập, token, liệt kê, captcha). Icon đã đặt.
 - Quyết định 22/12 (Sơn): bắt đầu bằng khung + màn Main; NAS làm SMB, FTP, WebDAV cùng lúc (bước 3); icon do Sơn gửi.
 
 **Câu mở đầu Sơn dán vào phiên mới:**
@@ -52,6 +52,7 @@ Minh hoạ đã duyệt: https://claude.ai/artifact/UnrRBgVAYFknGXtbrC4Tty (riê
 Việc cụ thể khi mở giai đoạn 1:
 - [x] Thêm `Sources/Assets.xcassets` có màu **LaunchBg** (#15122B). **AppIcon**: khung đã có, chờ ảnh.
 - [x] Viết app SwiftUI theo minh hoạ (bước 1: khung + màn Thư viện, dữ liệu mẫu). Xoá `Sources/.gitkeep`.
+- [x] Icon: AppIcon.png 1024×1024 nền #15122B (Sơn gửi, đã đặt vào asset)
 - [ ] Bước 2: PikPak (đăng nhập, token, liệt kê, captcha).
 - [ ] Bước 3: NAS (SMB, FTP, WebDAV).
 - [ ] Bước 4: trình phát VLC, phụ đề, dịch Gemini/Groq.
