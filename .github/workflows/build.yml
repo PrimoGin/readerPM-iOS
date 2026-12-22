@@ -1,4 +1,5 @@
 name: Dựng ipa
+# Mỗi lần dựng là một bản đánh số (thẻ ban-1, ban-2...), Releases giữ 3 bản mới nhất.
 # Commit không cần dựng thì ghi [skip ci]. Chỉ dựng khi Sơn nói "build": máy macOS tốn phút hơn Linux nhiều.
 on:
   push: { branches: [main] }
@@ -11,6 +12,22 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Đánh số bản
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          # một lần duy nhất: bản "test" dựng trước khi có đánh số trở thành Bản 1
+          if gh release view test >/dev/null 2>&1 && ! gh release view ban-1 >/dev/null 2>&1; then
+            sha=$(git rev-list -n 1 test)
+            gh release edit test --tag ban-1 --target "$sha" --title "Bản 1 (22/12 14:34)" --prerelease=false \
+              --notes "Bản đầy đủ đầu tiên của giai đoạn 1: PikPak, trình phát VLC, NAS, phụ đề rời và dịch, nút +, tìm kiếm, Trên máy."
+            git push -q origin :refs/tags/test
+            git fetch -q --tags
+          fi
+          # bản trước là thẻ ban-N lớn nhất trong Releases
+          last=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name' | sed -n 's/^ban-\([0-9][0-9]*\)$/\1/p' | sort -n | tail -1)
+          echo "LAST=${last:-0}" >> "$GITHUB_ENV"
+          echo "BAN=$(( ${last:-0} + 1 ))" >> "$GITHUB_ENV"
       - name: Tạo project
         run: |
           brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
@@ -20,7 +37,7 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild -project readerPM.xcodeproj -scheme readerPM -configuration Release -sdk iphoneos \
-            -destination 'generic/platform=iOS' -derivedDataPath build ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
+            -destination 'generic/platform=iOS' -derivedDataPath build CURRENT_PROJECT_VERSION="$BAN" ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tee build.log | grep -E "error:|warning: unre|BUILD|Resolved" || (grep -E "error" build.log | head -60; exit 1)
       - name: Đóng gói
         run: |
@@ -36,9 +53,16 @@ jobs:
             done
           done
           ls Frameworks; cd ../..
-          zip -qry readerPM.ipa Payload && ls -l readerPM.ipa
-      - name: Lên bản thử
+          zip -qry "readerPM-ban$BAN.ipa" Payload && ls -l "readerPM-ban$BAN.ipa"
+      - name: Phát hành, giữ 3 bản mới nhất
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          gh release delete test --yes --cleanup-tag 2>/dev/null || true
-          gh release create test readerPM.ipa --prerelease --target "$GITHUB_SHA" --title "Bản thử $(date -u +%d/%m)" --notes "$(git log -1 --pretty=%B)"
+          # ghi chú: các thay đổi từ bản trước tới giờ
+          from=""; git rev-parse -q --verify "refs/tags/ban-$LAST" >/dev/null && from="ban-$LAST.."
+          if [ -n "$from" ]; then git log "ban-$LAST..HEAD" --no-merges --pretty='- %s' | sed 's/ *\[skip ci\]//' | grep -v '^- HANDOFF' > list.md || true; else git log -1 --pretty='- %s' > list.md; fi
+          { echo "Thay đổi so với bản $LAST:"; cat list.md; } > notes.md
+          gh release create "ban-$BAN" "readerPM-ban$BAN.ipa" --target "$GITHUB_SHA" --title "Bản $BAN ($(TZ=Asia/Ho_Chi_Minh date '+%d/%m %H:%M'))" --notes-file notes.md
+          # có bản mới rồi mới xoá bản cũ; chỉ đụng tới thẻ ban-N
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name' | sed -n 's/^ban-\([0-9][0-9]*\)$/\1/p' | sort -rn | tail -n +4 | while read -r n; do
+            gh release delete "ban-$n" --yes --cleanup-tag
+          done

@@ -23,6 +23,10 @@ struct SettingsView: View {
                         line
                         key(.gemini)
                     }
+                    Text("readerPM bản \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?")")
+                        .font(.footnote)
+                        .foregroundStyle(Palette.textMuted)
+                        .frame(maxWidth: .infinity)
                 }
                 .foregroundStyle(Palette.text)
                 .padding(16)

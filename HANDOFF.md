@@ -18,6 +18,7 @@ Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ gh
   - `Assets.xcassets`: LaunchBg #15122B, AppIcon 1024×1024 nền kem #FFF3DC (con rồng giấy Sơn gửi).
 - Sơn đã duyệt minh hoạ ("Minh họa đẹp, ok"), đã tạo repo này, máy là **iPhone 15 Pro** (chưa biết phiên bản iOS; máy ra đời với iOS 17 nên đặt tối thiểu iOS 17).
 - Phiên cũ giữ lại cho app Android; **app iOS làm ở phiên mới**.
+- Đã đổi workflow sang đánh số bản và giữ 3 bản (mục 7), **chưa chạy thử**; dựng lần tới xem kỹ hai bước "Đánh số bản" và "Phát hành".
 - **Việc kế tiếp:**
   1. Sơn cài bản `test`, thử theo mục 8, 9, 10, 11; gom lỗi sửa một lượt rồi mới dựng.
   2. Việc nhỏ còn để dành: SubtitleCat.
@@ -121,7 +122,9 @@ Việc cụ thể khi mở giai đoạn 1:
 - yt-dlp chỉ đọc trang lấy link, app tự tải (cách của MDM). iOS không chạy chương trình con: ffmpeg phải là thư viện.
 
 ## 7. Dựng và cài
-- Workflow: máy `macos-15` → `xcodegen generate` → `xcodebuild` không ký → bỏ phần armv7 → đóng `readerPM.ipa` → đăng release tag `test` của repo này (private, tải phải đăng nhập GitHub).
+- Workflow: máy `macos-15` → đánh số bản → `xcodegen generate` → `xcodebuild` không ký → bỏ phần armv7 → kiểm thư viện động → đóng `readerPM-banN.ipa` → đăng release (private, tải phải đăng nhập GitHub).
+- **Đánh số và giữ 3 bản (Sơn yêu cầu 22/12 15:11):** mỗi lần dựng là một release `ban-N`, có ghi chú thay đổi lấy từ tên các commit kể từ bản trước (bỏ commit bắt đầu bằng "HANDOFF"). Dựng bản 4 thì xoá bản 1, để Sơn lùi lại bản cũ mà dò lỗi. Vì vậy tên commit phải viết cho Sơn đọc hiểu. Số bản hiện ở cuối tab Cài đặt.
+- Bản hiện ở release `test` (`6181c5b`) là **Bản 1**; lần dựng kế tiếp workflow tự đổi thẻ nó thành `ban-1`. Phiên Claude không sửa release trực tiếp được (403), chỉ workflow làm được.
 - Cài như readestPM: ký bằng Apple ID miễn phí, hạn 7 ngày, tối đa 3 app mỗi máy (SideStore/AltStore tính một).
 - Bundle id `com.sonhoang.readerpm.ios`.
 - Môi trường Linux của Claude không có trình dịch Swift, nên lỗi biên dịch chỉ biết khi CI chạy.
@@ -170,4 +173,4 @@ Việc cụ thể khi mở giai đoạn 1:
 - Trang xác minh: tấm "Thêm link" tự hiện (`captchaInSheet`), RootView nhường.
 - **Cần thử:** link chia sẻ có và không có mật khẩu; magnet; tìm trong kho lớn có bị PikPak chặn không; chép phim nặng từ Tệp, clip từ Ảnh; xoá phim.
 
-**Dựng từ phiên Claude:** `gh workflow run build.yml` để chạy; xem release bằng `gh api repos/PrimoGin/readerPM-iOS/releases/tags/test` (`gh release` dùng GraphQL nên bị chặn). Dựng xong phải mở .ipa kiểm tra trước khi báo Sơn.
+**Dựng từ phiên Claude:** `gh workflow run build.yml` để chạy; xem release bằng `gh api repos/PrimoGin/readerPM-iOS/releases` (`gh release` dùng GraphQL nên bị chặn). Dựng xong phải mở .ipa kiểm tra trước khi báo Sơn.
