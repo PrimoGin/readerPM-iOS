@@ -264,7 +264,7 @@ final class DownloadManager {
             || ["mp3", "m4a", "aac", "flac", "ogg", "opus", "wav", "zip", "rar", "7z", "pdf", "epub", "txt", "jpg", "png"].contains(e)
     }
 
-    static func safe(_ name: String) -> String {
+    nonisolated static func safe(_ name: String) -> String {
         let clean = String(name.map { "/:\\\n\r".contains($0) ? " " : $0 }).trimmingCharacters(in: .whitespaces)
         let ext = (clean as NSString).pathExtension
         var base = String((clean as NSString).deletingPathExtension.drop { $0 == "." }.prefix(90))
