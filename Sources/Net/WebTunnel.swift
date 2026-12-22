@@ -43,8 +43,10 @@ final class WebTunnel: @unchecked Sendable {
     private let lock = NSLock()
     private var current = Setting.load()
     private var openPort: UInt16?
-    private var contexts: [String: NWParameters.PrivacyContext] = [:]
     private var webSession: (port: UInt16?, session: URLSession)?
+    /// Hỏi DNS cũng đi qua proxy này, vì ở đây biết sẵn địa chỉ số của máy chủ DNS.
+    private var dnsSession: (port: UInt16, session: URLSession)?
+    private var known: [String: (addresses: [String], until: Date)] = [:]
     private var entry: LocalPort!
     private var lines = 0
 
@@ -68,7 +70,7 @@ final class WebTunnel: @unchecked Sendable {
         new.save()
         lock.lock()
         current = new
-        contexts = [:]
+        known = [:]
         // Kết nối cũ đi theo cài đặt cũ: việc mới thì mở phiên mới, việc đang tải vẫn chạy nốt.
         webSession?.session.finishTasksAndInvalidate()
         webSession = nil
@@ -135,25 +137,65 @@ final class WebTunnel: @unchecked Sendable {
             || [".local", ".lan", ".home", ".internal", ".ts.net", ".arpa"].contains { host.lowercased().hasSuffix($0) }
     }
 
-    /// Các cách hỏi tên miền, thử lần lượt; `nil` là DNS của máy.
-    func routes(for host: String) -> [NWParameters.PrivacyContext?] {
-        if Self.isLocal(host) { return [nil] }
+    enum Way: Sendable {
+        /// Để iPhone tự hỏi DNS của mạng đang dùng.
+        case machine
+        case dns(SecureDNS)
+    }
+
+    /// Các cách hỏi tên miền, thử lần lượt tới khi nối được.
+    func ways(for host: String) -> [Way] {
+        if Self.isLocal(host) || SecureDNS.fixed[host] != nil { return [.machine] }
         let s = setting
-        var out: [NWParameters.PrivacyContext?] = []
-        if let chosen = context(s.dns, s.nextId) { out.append(chosen) } else { out.append(nil) }
-        if s.rescues {
-            if let spare = context(s.dns == "cloudflare" ? "google" : "cloudflare", "") { out.append(spare) }
-        }
+        let chosen = SecureDNS.named(s.dns)
+        var out: [Way] = [chosen.map { .dns($0) } ?? .machine]
+        if s.rescues, let spare = SecureDNS.named(s.dns.hasPrefix("cloudflare") ? "google" : "cloudflare") { out.append(.dns(spare)) }
         return out
     }
 
-    private func context(_ id: String, _ profile: String) -> NWParameters.PrivacyContext? {
-        guard let dns = SecureDNS.named(id) else { return nil }
+    enum Found: Sendable {
+        case places([String])
+        /// DNS anh chọn cố ý chặn, hoặc không có trang này: đừng hỏi chỗ khác.
+        case nothing
+        case unreachable
+    }
+
+    func find(_ host: String, _ way: Way) async -> Found {
+        if let fixed = SecureDNS.fixed[host] { return .places(fixed) }
+        guard case let .dns(dns) = way else { return .places([host]) }
+        let key = dns.id + "|" + host
+        if let had = remembered(key) { return had.isEmpty ? .nothing : .places(had) }
+        guard let session = askingSession() else { return .unreachable }
+        guard let answer = try? await dns.lookup(host, profile: setting.nextId, session: session) else { return .unreachable }
+        remember(key, answer)
+        return answer.addresses.isEmpty ? .nothing : .places(answer.addresses)
+    }
+
+    private func remembered(_ key: String) -> [String]? {
         lock.lock()
         defer { lock.unlock() }
-        if let known = contexts[id] { return known }
-        let made = dns.context(profile: profile)
-        contexts[id] = made
+        guard let had = known[key], had.until > Date() else { return nil }
+        return had.addresses
+    }
+
+    private func remember(_ key: String, _ answer: SecureDNS.Answer) {
+        lock.lock()
+        defer { lock.unlock() }
+        if known.count > 2000 { known = [:] }
+        known[key] = (answer.addresses, Date().addingTimeInterval(answer.seconds))
+    }
+
+    private func askingSession() -> URLSession? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let openPort, var proxy = proxy(openPort) else { return nil }
+        if let dnsSession, dnsSession.port == openPort { return dnsSession.session }
+        proxy.allowFailover = false
+        let config = URLSessionConfiguration.ephemeral
+        config.proxyConfigurations = [proxy]
+        config.urlCache = nil
+        let made = URLSession(configuration: config)
+        dnsSession = (openPort, made)
         return made
     }
 }
@@ -206,7 +248,7 @@ private final class TunnelLine: @unchecked Sendable {
                 guard words.count >= 2, words[0].uppercased() == "CONNECT", let place = Self.place(String(words[1])) else {
                     return self.refuse("405 Method Not Allowed")
                 }
-                self.connect(place.host, place.port, self.tunnel.routes(for: place.host), early: Array(all[end...]))
+                self.look(place.host, place.port, self.tunnel.ways(for: place.host), early: Array(all[end...]))
             } else if complete || error != nil || all.count > 16_384 {
                 self.close()
             } else {
@@ -232,24 +274,39 @@ private final class TunnelLine: @unchecked Sendable {
         near.send(content: Data("HTTP/1.1 \(text)\r\nConnection: close\r\n\r\n".utf8), completion: .contentProcessed { _ in self.close() })
     }
 
-    private func connect(_ host: String, _ port: NWEndpoint.Port, _ routes: [NWParameters.PrivacyContext?], early: [UInt8]) {
-        guard let route = routes.first else { return refuse("502 Bad Gateway") }
+    /// Hỏi địa chỉ theo cách đầu danh sách rồi nối; không được thì sang cách sau.
+    private func look(_ host: String, _ port: NWEndpoint.Port, _ ways: [WebTunnel.Way], early: [UInt8]) {
+        guard let way = ways.first else { return refuse("502 Bad Gateway") }
+        let rest = Array(ways.dropFirst())
+        Task {
+            let found = await self.tunnel.find(host, way)
+            self.queue.async {
+                switch found {
+                case let .places(places): self.connect(Array(places.prefix(3)), port, early: early) { self.look(host, port, rest, early: early) }
+                case .nothing: self.refuse("502 Bad Gateway")
+                case .unreachable: self.look(host, port, rest, early: early)
+                }
+            }
+        }
+    }
+
+    private func connect(_ places: [String], _ port: NWEndpoint.Port, early: [UInt8], otherwise: @escaping @Sendable () -> Void) {
+        guard let place = places.first else { return otherwise() }
         let tcp = NWProtocolTCP.Options()
         tcp.noDelay = true // mỗi mảnh đi thành một gói riêng
-        tcp.connectionTimeout = 10
+        tcp.connectionTimeout = 8
         tcp.enableKeepalive = true
         tcp.keepaliveIdle = 60
         let rules = NWParameters(tls: nil, tcp: tcp)
         rules.preferNoProxies = true
-        if let route { rules.setPrivacyContext(route) }
-        let made = NWConnection(host: .init(host), port: port, using: rules)
+        let made = NWConnection(host: .init(place), port: port, using: rules)
         far = made
         let once = Once()
         let giveUp: @Sendable () -> Void = {
             guard once.take() else { return }
             made.stateUpdateHandler = nil
             made.cancel()
-            self.connect(host, port, Array(routes.dropFirst()), early: early)
+            self.connect(Array(places.dropFirst()), port, early: early, otherwise: otherwise)
         }
         made.stateUpdateHandler = { state in
             switch state {
@@ -265,7 +322,7 @@ private final class TunnelLine: @unchecked Sendable {
             }
         }
         made.start(queue: queue)
-        queue.asyncAfter(deadline: .now() + 11) { giveUp() }
+        queue.asyncAfter(deadline: .now() + 9) { giveUp() }
     }
 
     // MARK: - Gói đầu

@@ -8,6 +8,7 @@ struct NetworkSettings: View {
 
     var body: some View {
         Form {
+            Group {
             Section {
                 Toggle("Tách gói để qua chặn tên trang", isOn: $setting.cuts)
                 if setting.cuts {
@@ -53,6 +54,9 @@ struct NetworkSettings: View {
             } footer: {
                 Text("Đổi xong thì tải lại trang đang mở.")
             }
+            }
+            .listRowBackground(Palette.surface)
+            .listRowSeparatorTint(Palette.border)
         }
         .tint(Palette.accentButton)
         .foregroundStyle(Palette.text)

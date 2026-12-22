@@ -25,7 +25,7 @@ struct PikPakLoginForm: View {
 
             VStack(alignment: .leading, spacing: 8) {
                 Text("Email hoặc số điện thoại").font(.footnote.weight(.semibold))
-                TextField("", text: $username, prompt: Text("ten@email.com").foregroundStyle(Palette.textMuted))
+                TextField("", text: $username, prompt: Text(verbatim: "ten@email.com").foregroundStyle(Palette.textMuted))
                     .textContentType(.username)
                     .keyboardType(.emailAddress)
                     .submitLabel(.next)

@@ -34,7 +34,16 @@ struct BrowserView: View {
             }
         }
         .background(Palette.tabBar.ignoresSafeArea(edges: .top))
-        .task { await browser.appeared() }
+        .task {
+            await browser.appeared()
+            #if DEBUG
+            if CommandLine.arguments.contains("--ytdlp") {
+                try? await Task.sleep(for: .seconds(8))
+                sheet = .videos
+                await browser.active.readWithYtDlp()
+            }
+            #endif
+        }
         .onAppear {
             ScreenOrientation.setBase(.allButUpsideDown)
             browser.onDownload = { downloads.add($0) }

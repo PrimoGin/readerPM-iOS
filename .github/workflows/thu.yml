@@ -45,6 +45,7 @@ jobs:
           xcrun simctl launch "$sim" $id >/dev/null; sleep 5; xcrun simctl terminate "$sim" $id
           chup thu-vien 6 -tab 0
           chup trinh-duyet 20 -tab 1 -open https://www.w3schools.com/html/html5_video.asp
+          chup yt-dlp 40 -tab 1 -open https://archive.org/details/BigBuckBunny_124 --ytdlp
           chup tai-ve 5 -tab 2
           chup cai-dat 5 -tab 3
           chup mang 5 --net
