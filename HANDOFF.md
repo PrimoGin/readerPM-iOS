@@ -30,8 +30,8 @@ Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ gh
 - **Việc kế tiếp:**
   1. **Chờ Sơn thử Bản 4.** Kết quả thử Bản 3 (22/12 20:38): app mở được, trình duyệt chạy, yanhh3d.ee xem trên trang được, tải HLS ở trang khác được. Lỗi báo về: ô địa chỉ không bấm sửa được; Xem ngay ở yanhh3d.ee không chạy; HLS tải về là `.ts`, Sơn muốn MP4. **Cả ba đã sửa trong mã Bản 4** (mục 14). 20:50: **Tải về ở yanhh3d.ee cũng hỏng** (báo lỗi, hoặc ra file mp4 40 KB); Sơn không biết phim tải về nằm đâu. File 40 KB Sơn gửi 20:55 đúng là **danh sách HLS bị ghi tên mp4**: 352 mẩu, 58 phút 40 giây, không khoá, mọi mẩu ở một kho **ảnh** (địa chỉ không đuôi). Chưa xem được ruột một mẩu (mạng của phiên không vào được kho đó), nên phần bỏ đầu ảnh chưa kiểm với dữ liệu thật. 20:56 Sơn gửi ảnh: bảng video ghi "Trực tiếp" nên nút Tải về bị tắt, Xem ngay báo "VLC không phát được phim này": app nhận nhầm phim là luồng trực tiếp (danh sách thiếu dấu kết thúc, hoặc máy chủ không đưa đủ cho app; chưa biết là cách nào). Đã sửa cho cả hai. 21:05: **PikPak và NAS thử sơ qua đều ổn.** Chưa có kết quả: phụ đề, dịch, tải tiếp sau khi khoá máy, phiên bản iOS.
   2. **Bản 4 (Sơn chốt 22/12 16:35):** sửa lỗi Sơn báo từ Bản 3; kéo ngang để tua; xem ngay phim web qua `HLSProxy`; tải từ NAS. Tất cả **đã dựng** (mục 14).
-  0. **Mã cho bản kế tiếp (chưa dựng, CHỜ SƠN CHO PHÉP):** xem phim ngay trên trình phát của trang, báo rõ link chỉ xem được trong trang (mục 18). Đã qua bài thử giả lập lúc 23:20 22/12 (chạy 51104100864, không phát hành gì).
-  3. **Sau Bản 6:** phụ đề AI và Telegram, mỗi cái một bản riêng (mục 16). Chờ Sơn chọn cái nào trước.
+  0. **BẢN 7 ĐÃ VIẾT XONG, CHƯA DỰNG ĐƯỢC (23/12 01:30):** xem phim trên trang (mục 18), phụ đề AI và Telegram (mục 19). GitHub không cho chạy máy macOS nữa: "recent account payments have failed or your spending limit needs to be increased" (tài khoản hết phút hoặc hết hạn mức). **Chờ Sơn mở lại trong Settings → Billing.** Mở được rồi thì: (1) chạy `thu.yml`, phải đạt mục "đọc trước tiếng phim đúng mốc giờ" vì phần cắt tiếng MP4 (`SoundCuts`) chưa biên dịch lần nào; (2) Sơn 23:21 "Em làm luôn subai với telegram luôn đi a test luôn": đạt thì dựng Bản 7 (hỏi lại một câu nếu Sơn chưa nói gì thêm).
+  3. Phụ đề AI và Telegram: Sơn chốt làm cùng lúc (22/12 23:21), xem mục 19.
   4. Giai đoạn 3: phụ đề AI SenseVoice, Moonshine. Giai đoạn 4: Telegram.
 - Minh hoạ 6, 7, 8 (Đăng nhập, Xác minh, Cài đặt) Sơn đã duyệt 22/12 11:47.
 - Quyết định 22/12 (Sơn): bắt đầu bằng khung + màn Main; NAS làm SMB, FTP, WebDAV cùng lúc; icon do Sơn gửi, nền kem.
@@ -120,8 +120,8 @@ Việc cụ thể khi mở giai đoạn 1:
 ## 5. Thư viện đã xem
 - **VLC:** gói SPM `tylerjonesio/vlckit-spm`, thẻ `3.6.0` (có thật). Sản phẩm **VLCKitSPM**, trong mã `import VLCKitSPM` (xuất lại MobileVLCKit). 14,5 MB nén. Giao diện 3.x: `drawable`, `time`, `media.length`, `currentVideoSubTitleIndex`, `addPlaybackSlave(_:type:enforce:)`, `videoAspectRatio` là `char*`.
 - **SMB:** `amosavian/AMSMB2` 4.0.3, cần Swift tools 6.0 (Xcode 16 trở lên). `SMB2Manager(url:credential:)`, `connectShare(name:)`, `contentsOfDirectory(atPath:)` trả `[[URLResourceKey: Any]]`, `listShares()`. Chỉ dùng để duyệt; VLC có libsmb2 nên dự tính phát thẳng `smb://` (chưa thử). FTP, WebDAV chưa chọn cách làm.
-- **Telegram:** TDLibFramework (Swiftgram) 1.8.71, 22,7 MB nén.
-- **Phụ đề AI:** sherpa-onnx, chưa tìm thấy bản iOS dựng sẵn; repo đó có `.github/workflows/ios.yaml` để dựng xcframework. Ước khoảng 11 MB. Mô hình tải từ release `asr-models` của `PrimoGin/readerPM-Public-APK`.
+- **Telegram:** TDLibFramework (Swiftgram) 1.8.71, gọi thẳng giao diện JSON.
+- **Phụ đề AI:** sherpa-onnx 2.0.4 CÓ bản iOS dựng sẵn (release `xcframework` của k2-fsa), cùng onnxruntime 1.28.2. Cả ba thư viện khai ở `Packages/Libs/Package.swift`. Mô hình tải từ release `asr-models` của `PrimoGin/readerPM-Public-APK`.
 - Cả .ipa ước 65–75 MB, chưa kể mô hình.
 
 ## 6. Bắt link và tải video
@@ -253,3 +253,25 @@ Việc cụ thể khi mở giai đoạn 1:
   - `BrowserTab.probe`: link `.file` trả 401/403/404/410 thì `refused` có mã, bảng ghi "Chỉ xem được trong trang", bỏ hai nút Xem ngay và Tải về.
   - Đang cửa sổ nhỏ thì đổi tab không dừng phim.
 - Kiểm: `research/capture/film_test.py` (Chrome) đạt; giả lập đạt: phim trong khung, tua, 1,5x, toàn màn hình thật, link 404 nhận đúng mà link tốt không bị báo nhầm. **Chưa kiểm:** cửa sổ nhỏ (giả lập không có), chính trang yanhh3d, xoay ngang khi phóng to.
+
+## 19. Phụ đề AI và Telegram (viết 22–23/12, chưa dựng bản cài)
+
+**Phụ đề AI** (`Sources/Speech/`), chỉ mô hình nhẹ như Sơn chốt: SenseVoice (Trung, Anh, Nhật, Hàn, Quảng), Zipformer tiếng Việt, DPDFNet lọc nhạc, Silero cắt câu. Moonshine bỏ vì bản này luôn nghe trước, SenseVoice nghe tốt hơn.
+- `SpeechModels`: tải từ release `asr-models` của readerPM-Public-APK, kiểm SHA-256, cất ở Application Support/models. Màn Cài đặt → Mô hình nghe.
+- `SoundReader` + `pcm_tap.c`: một VLC thứ hai chạy ngầm, `sout` = `duplicate` (tiếng → `transcode` 16 kHz → `smem`; hình → `dummy`). Nhanh khoảng 300 lần thời gian thực trên Linux. Đừng bỏ nhánh `dummy`: `vcodec=none` làm lỗi luồng hình, `no-sout-video` làm MKV nhảy sai chỗ.
+- **Mốc giờ, đã đo bằng tiếng có tần số theo giây (`research/tieng`):** VLC nhảy tới giữa MP4, HLS thì lùi về hình khoá, đầu mẩu mà không báo (lệch tới 13 giây). MP4 qua HTTP cỡ phim thật còn mất luôn tiếng (38/60 lần; file nhỏ thì hầu như không gặp nên phải thử bằng file lớn). `start-paused` không chữa được, trên iOS còn làm luồng mạng đứng im.
+  - HLS: tính theo EXTINF. MKV: VLC đúng chỗ (lệch 0,12 giây). TS trên máy: đúng.
+  - MP4: `mp4_sound.c` tự cắt rãnh tiếng (AAC có ADTS, AC-3, MP3) từ đúng giây cần, `SoundCuts` đưa cho VLC qua máy chủ trong máy. Linux: lệch dưới 0,03 giây ở 8 kiểu file, 40/40 lần qua VLC, 120.000 bản phá với ASan/UBSan không lỗi. **Phần Swift chưa biên dịch.**
+  - Loại khác (AVI, MP4 cắt mảnh, FTP): đọc từ đầu phim.
+- `SpeechEngine.swift`: `Hearer` là một luồng riêng; 12 câu đầu cùng tiếng thì khoá SenseVoice ở tiếng đó. `HeardFilm`: phim trên máy nghe hết; phim trên mạng nghe trước tối đa 20 phút rồi dừng hẳn, còn dưới 12 phút thì đọc tiếp. Câu và bản dịch cất ở Application Support/nghe, mở lại phim tự bật.
+- `SubtitleModel`: câu AI chen vào giữa nên bản dịch nhớ theo mã câu (`ids`), không theo thứ tự. `PlayerModel.checkReady`: đứng phim chờ khoảng 60 giây chữ, có nút "Xem luôn", tắt ở Cài đặt.
+- PikPak: nghe từ bản nhỏ nhất PikPak đổi sẵn (`smallLink`) cho đỡ tốn mạng. HLS: `HLSProxy` giữ tới 400 mẩu để hai bên dùng chung.
+
+**Telegram** (`Sources/Telegram/`): `TelegramLink` (luồng nhận JSON), `TelegramModel` (đăng nhập, chat, tìm), `TelegramFiles` (phát khi đang tải), `TelegramViews`.
+- API ID, API hash nằm trong Keychain; dữ liệu TDLib khoá bằng chuỗi ngẫu nhiên trong Keychain. Giữ tối đa khoảng 2 GB phim xem tạm.
+- Có: Phim / File / Ảnh trong từng chat, chủ đề của nhóm, tìm trong chat và mọi chat, xem ngay, tải về, Tiếp tục xem, tập kế, proxy t.me/proxy. Tin bị chặn lưu thì chỉ xem.
+- **Không có:** đọc và gửi tin nhắn như bản Android.
+- Mở phim lưu bằng `chat:tin`, vì mã file của TDLib đổi theo phiên.
+
+**Đã qua bài thử giả lập (chạy 51126405172):** tải mô hình, nghe tiếng Anh (17 câu, 66 giây tiếng mất 8 giây), Nhật, Việt; bật AI trong trình phát, chờ chữ, tua, mở lại có sẵn; TDLib mở và trả lời; phát file dần đúng từng byte.
+**Chưa kiểm:** đăng nhập và phim Telegram thật (cần tài khoản của Sơn), dịch câu AI bằng khoá thật, tốc độ và độ nóng trên iPhone, SMB, PikPak thật, cỡ .ipa.

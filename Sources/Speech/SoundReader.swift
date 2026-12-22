@@ -109,13 +109,18 @@ final class SoundReader: @unchecked Sendable {
 }
 
 /// Bắt đầu đọc tiếng ở đâu để biết chính xác mốc giờ.
-/// VLC nhảy tới giữa phim MP4 và HLS thì lùi về hình khoá hoặc đầu mẩu phía trước, và không báo lùi bao nhiêu
-/// (đã đo: tới 13 giây). Nên app tự tìm đúng chỗ đó; không tìm được thì đọc từ đầu phim.
+/// VLC nhảy tới giữa phim thì lùi về hình khoá hoặc đầu mẩu phía trước mà không báo lùi bao nhiêu (đã đo: tới
+/// 13 giây), còn với MP4 qua mạng thì phần lớn các lần mất luôn tiếng. Nên: MP4 thì app tự cắt lấy phần tiếng, HLS thì
+/// tính theo danh sách mẩu; loại không tính được thì đọc từ đầu phim.
 struct SoundStart: Sendable {
     /// Giây đưa cho VLC.
     var seek: Double = 0
     /// Mili giây thật của mẫu tiếng đầu tiên.
     var base: Int64 = 0
+    /// Có giá trị thì đọc link này thay cho link phim.
+    var link: PlayLink?
+    /// Bảng mục lục của MP4, giữ lại để lượt sau khỏi tải lại.
+    var index: [UInt8]?
 
     typealias Read = @Sendable (ClosedRange<Int64>) async throws -> Data
 
@@ -123,14 +128,18 @@ struct SoundStart: Sendable {
         seconds <= 0 ? SoundStart() : SoundStart(seek: seconds + 0.02, base: Int64(seconds * 1000))
     }
 
-    static func find(_ link: PlayLink, wanted ms: Int64, isHLS: Bool, read: Read?) async -> SoundStart {
-        guard ms > 2000 else { return SoundStart() }
+    static func find(_ link: PlayLink, wanted ms: Int64, isHLS: Bool, track: Int32? = nil, read: Read?, index: [UInt8]? = nil) async -> SoundStart {
+        guard ms > 2000 else { return SoundStart(index: index) }
         let want = Double(ms) / 1000
         if isHLS { return (try? await playlist(link, want)) ?? SoundStart() }
         guard let read = read ?? link.reader, let head = try? await read(0...15), head.count == 16 else { return SoundStart() }
         let b = [UInt8](head)
         if b[4..<8].elementsEqual(Array("ftyp".utf8)) {
-            return at((try? await MP4Keys.last(before: want, read)) ?? 0)
+            var moov = index
+            if moov == nil { moov = try? await MP4Index.read(read) }
+            guard let moov else { return SoundStart() }
+            guard let cut = try? await SoundCuts.shared.add(moov, track: track, from: want, read) else { return SoundStart(index: moov) }
+            return SoundStart(base: Int64(cut.start * 1000), link: cut.link, index: moov)
         }
         // MKV và WebM: VLC tự bỏ phần thừa nên đúng chỗ. TS chỉ đúng khi là file trên máy.
         if b.starts(with: [0x1A, 0x45, 0xDF, 0xA3]) || (b[0] == 0x47 && link.url.isFileURL) { return at(want) }
@@ -203,29 +212,18 @@ extension PlayLink {
     }
 }
 
-/// Đọc bảng hình khoá của file MP4.
-enum MP4Keys {
-    private struct Box {
-        let type: String
-        let body: Range<Int>
-    }
-
-    /// Giây của hình khoá gần nhất không muộn hơn `want`; `nil` khi file kiểu cắt mảnh hoặc không đọc được.
-    static func last(before want: Double, _ read: SoundStart.Read) async throws -> Double? {
-        guard let moov = try await movie(read) else { return nil }
-        return find(moov, want)
-    }
-
-    /// Tìm khối `moov`, có thể nằm đầu hoặc cuối file.
-    private static func movie(_ read: SoundStart.Read) async throws -> [UInt8]? {
+/// Tìm khối mục lục `moov` của file MP4, có thể nằm đầu hoặc cuối file.
+enum MP4Index {
+    static func read(_ read: SoundStart.Read) async throws -> [UInt8]? {
         var at: Int64 = 0
         for _ in 0..<64 {
             let head = [UInt8](try await read(at...(at + 15)))
             guard head.count == 16 else { return nil }
-            var size = Int64(number(head, 0, 4)), skip: Int64 = 8
+            func number(_ from: Int, _ count: Int) -> UInt64 { head[from..<(from + count)].reduce(0) { $0 << 8 | UInt64($1) } }
+            var size = Int64(number(0, 4)), skip: Int64 = 8
             let type = String(decoding: head[4..<8], as: UTF8.self)
             if size == 1 {
-                size = Int64(clamping: number(head, 8, 8))
+                size = Int64(clamping: number(8, 8))
                 skip = 16
             }
             guard size > skip, type != "moof" else { return nil }
@@ -237,82 +235,58 @@ enum MP4Keys {
         }
         return nil
     }
+}
 
-    static func find(_ moov: [UInt8], _ want: Double) -> Double? {
-        let top = boxes(moov, 0..<moov.count)
-        guard !top.contains(where: { $0.type == "mvex" }) else { return nil }
-        for trak in top where trak.type == "trak" {
-            let parts = boxes(moov, trak.body)
-            guard let mdia = parts.first(where: { $0.type == "mdia" }) else { continue }
-            let media = boxes(moov, mdia.body)
-            guard let hdlr = media.first(where: { $0.type == "hdlr" }), hdlr.body.count >= 12,
-                  String(decoding: moov[(hdlr.body.lowerBound + 8)..<(hdlr.body.lowerBound + 12)], as: UTF8.self) == "vide",
-                  let mdhd = media.first(where: { $0.type == "mdhd" }), let minf = media.first(where: { $0.type == "minf" }),
-                  let stbl = boxes(moov, minf.body).first(where: { $0.type == "stbl" }) else { continue }
-            let scale = Double(number(moov, mdhd.body.lowerBound + (moov[mdhd.body.lowerBound] == 1 ? 20 : 12), 4))
-            let tables = boxes(moov, stbl.body)
-            guard scale > 0, let stts = tables.first(where: { $0.type == "stts" }) else { return nil }
-            // Không có bảng hình khoá nghĩa là hình nào cũng nhảy tới được.
-            guard let stss = tables.first(where: { $0.type == "stss" }) else { return want }
+/// Đưa cho VLC riêng phần tiếng của phim MP4, bắt đầu đúng giây cần nghe (phần cắt nằm ở `mp4_sound.c`).
+/// Vừa khỏi bắt VLC nhảy, vừa đỡ tải phần hình khi file có hình nặng.
+actor SoundCuts {
+    static let shared = SoundCuts()
 
-            // Phần đầu bị cắt theo danh sách chỉnh sửa (thường là độ trễ của khung B).
-            var cut = 0.0
-            if let edts = parts.first(where: { $0.type == "edts" }), let elst = boxes(moov, edts.body).first(where: { $0.type == "elst" }) {
-                let long = moov[elst.body.lowerBound] == 1, size = long ? 20 : 12
-                for i in 0..<Int(number(moov, elst.body.lowerBound + 4, 4)) where elst.body.lowerBound + 8 + (i + 1) * size <= elst.body.upperBound {
-                    let spot = elst.body.lowerBound + 8 + i * size + (long ? 8 : 4)
-                    let media = long ? Int64(bitPattern: number(moov, spot, 8)) : Int64(Int32(bitPattern: UInt32(number(moov, spot, 4))))
-                    if media >= 0 {
-                        cut = Double(media) / scale
-                        break
-                    }
-                }
-            }
-
-            // Giờ của từng hình khoá, tính dần theo bảng độ dài khung.
-            let runs = Int(number(moov, stts.body.lowerBound + 4, 4)), keys = Int(number(moov, stss.body.lowerBound + 4, 4))
-            guard stts.body.lowerBound + 8 + runs * 8 <= stts.body.upperBound, stss.body.lowerBound + 8 + keys * 4 <= stss.body.upperBound else { return nil }
-            var run = 0, first: Int64 = 1, start: Int64 = 0, best = 0.0
-            for k in 0..<keys {
-                let sample = Int64(number(moov, stss.body.lowerBound + 8 + k * 4, 4))
-                while run < runs {
-                    let count = Int64(number(moov, stts.body.lowerBound + 8 + run * 8, 4))
-                    guard sample >= first + count else { break }
-                    start += count * Int64(number(moov, stts.body.lowerBound + 12 + run * 8, 4))
-                    first += count
-                    run += 1
-                }
-                guard run < runs else { break }
-                let time = Double(start + (sample - first) * Int64(number(moov, stts.body.lowerBound + 12 + run * 8, 4))) / scale - cut
-                if time > want { break }
-                best = max(0, time)
-            }
-            return best
+    /// Bảng của C chỉ đọc sau khi tạo nên dùng từ luồng nào cũng được.
+    private final class Cut: @unchecked Sendable {
+        let raw: OpaquePointer
+        let source: SoundStart.Read
+        init(_ raw: OpaquePointer, _ source: @escaping SoundStart.Read) {
+            self.raw = raw
+            self.source = source
         }
-        return want // chỉ có tiếng: nhảy đâu cũng đúng
+        deinit { mp4_sound_free(raw) }
+
+        func piece(_ at: Int64, _ most: Int) async throws -> Data {
+            var from: Int64 = 0, to: Int64 = 0
+            guard mp4_sound_need(raw, at, Int64(most), &from, &to) == 1 else { return Data() }
+            let got = [UInt8](try await source(from...to))
+            var out = [UInt8](repeating: 0, count: most)
+            let count = mp4_sound_cut(raw, at, Int64(most), got, from, Int64(got.count), &out)
+            guard count > 0 else { throw NasError("Đọc thiếu phần tiếng của phim.") }
+            return Data(out.prefix(Int(count)))
+        }
     }
 
-    private static func boxes(_ d: [UInt8], _ span: Range<Int>) -> [Box] {
-        var out: [Box] = []
-        var at = span.lowerBound
-        while at + 8 <= span.upperBound {
-            var size = Int(clamping: number(d, at, 4)), skip = 8
-            if size == 1, at + 16 <= span.upperBound {
-                size = Int(clamping: number(d, at + 8, 8))
-                skip = 16
-            } else if size == 0 {
-                size = span.upperBound - at
-            }
-            guard size >= skip, size <= span.upperBound - at else { break }
-            out.append(Box(type: String(decoding: d[(at + 4)..<(at + 8)], as: UTF8.self), body: (at + skip)..<(at + size)))
-            at += size
-        }
-        return out
+    private let token = UUID().uuidString
+    private var cuts: [(id: Int, cut: Cut)] = []
+    private var next = 0
+    private lazy var server = LocalServer { try await SoundCuts.shared.answer($0) }
+
+    func add(_ moov: [UInt8], track: Int32?, from seconds: Double, _ read: @escaping SoundStart.Read) async throws -> (link: PlayLink, start: Double)? {
+        guard let raw = mp4_sound_new(moov, moov.count, track ?? -1, seconds) else { return nil }
+        let cut = Cut(raw, read)
+        let port = try await server.start()
+        next += 1
+        cuts.append((next, cut))
+        if cuts.count > 3 { cuts.removeFirst() } // lượt đọc cũ đã dừng từ lâu
+        let type = String(cString: mp4_sound_type(raw))
+        guard let url = URL(string: "http://127.0.0.1:\(port)/\(token)/\(next)/tieng.\(type)") else { return nil }
+        return (PlayLink(url: url), mp4_sound_start(raw))
     }
 
-    /// Số nguyên đầu lớn; đọc quá cuối thì coi là 0.
-    private static func number(_ d: [UInt8], _ at: Int, _ bytes: Int) -> UInt64 {
-        guard at >= 0, at + bytes <= d.count else { return 0 }
-        return d[at..<(at + bytes)].reduce(0) { $0 << 8 | UInt64($1) }
+    private func answer(_ path: String) async throws -> LocalServer.Answer {
+        let parts = path.split(separator: "/")
+        guard parts.count == 3, parts[0] == token, let id = Int(parts[1]), let cut = cuts.first(where: { $0.id == id })?.cut else {
+            return LocalServer.Answer(status: 404)
+        }
+        var reply = LocalServer.Answer(type: "audio/" + (parts[2].hasSuffix("mp3") ? "mpeg" : parts[2].hasSuffix("ac3") ? "ac3" : "aac"))
+        reply.stream = LocalServer.Stream(size: mp4_sound_size(cut.raw), read: { try await cut.piece($0, $1) })
+        return reply
     }
 }

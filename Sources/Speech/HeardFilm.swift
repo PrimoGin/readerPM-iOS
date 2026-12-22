@@ -60,6 +60,8 @@ final class HeardFilm {
     @ObservationIgnored private var runFrom: Int64 = 0
     @ObservationIgnored private var readTo: Int64 = 0
     @ObservationIgnored private var isLocal = false
+    /// Mục lục của phim MP4; cùng một phim thì lượt nào cũng dùng lại được.
+    @ObservationIgnored private var index: [UInt8]?
     /// Quá lúc này mà chưa có thêm tiếng thì coi như lượt đọc bị treo.
     @ObservationIgnored private var stallAt = Date.distantFuture
     @ObservationIgnored private var patience = 25.0
@@ -194,12 +196,13 @@ final class HeardFilm {
             defer { opening = nil }
             do {
                 let from = try await source()
-                let start = await SoundStart.find(from.link, wanted: place, isHLS: from.isHLS, read: from.read)
+                let start = await SoundStart.find(from.link, wanted: place, isHLS: from.isHLS, track: track, read: from.read, index: index)
                 guard !Task.isCancelled, mine == run else { return }
+                index = start.index ?? index
                 isLocal = from.isLocal
                 patience = from.isSlow ? 180 : 25
                 stallAt = Date().addingTimeInterval(patience)
-                let reader = try SoundReader(from.link, start: start, track: track)
+                let reader = try SoundReader(start.link ?? from.link, start: start, track: start.link == nil ? track : nil)
                 sound = reader
                 if hearer == nil {
                     let denoises = UserDefaults.standard.object(forKey: "ai.denoise") as? Bool ?? true

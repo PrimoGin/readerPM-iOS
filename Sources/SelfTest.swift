@@ -354,7 +354,7 @@ private final class SelfTest {
             for wanted: Int64 in [0, 60_000] {
                 let link = PlayLink(url: url)
                 let start = await SoundStart.find(link, wanted: wanted, isHLS: isHLS, read: nil)
-                let sound = try SoundReader(link, start: start, track: nil)
+                let sound = try SoundReader(start.link ?? link, start: start, track: nil)
                 defer { sound.stop() }
                 var worst = 0.0, checked = 0, last: Int64 = 0
                 let limit = Date().addingTimeInterval(12)
