@@ -51,6 +51,8 @@ struct FolderContent: View {
 
     @Environment(Catalog.self) private var catalog
     @Environment(Playback.self) private var playback
+    @State private var removing: LibraryEntry?
+    @State private var removeError: String?
     @AppStorage("pikpak.sort") private var sort = FolderSort.name
 
     var body: some View {
@@ -101,9 +103,28 @@ struct FolderContent: View {
                     .padding(.top, 60)
             }
         }
+        .confirmationDialog("Xoá “\(removing?.name ?? "")” khỏi iPhone?",
+                            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+                            titleVisibility: .visible, presenting: removing) { file in
+            Button("Xoá", role: .destructive) { remove(file) }
+            Button("Huỷ", role: .cancel) {}
+        } message: { file in
+            Text(file.isFolder ? "Xoá cả thư mục và mọi phim bên trong, không lấy lại được." : "Xoá hẳn, không lấy lại được.")
+        }
+        .alert("Chưa xoá được", isPresented: Binding(get: { removeError != nil }, set: { if !$0 { removeError = nil } })) {
+            Button("Đóng", role: .cancel) {}
+        } message: { Text(removeError ?? "") }
         .task {
             if loader.files == nil && !loader.loading { await loader.load(from: catalog) }
         }
+    }
+
+    private func remove(_ file: LibraryEntry) {
+        do {
+            try LocalFiles.remove(file.playItem.fileId)
+            playback.history.remove(file.playItem.id)
+        } catch { removeError = error.localizedDescription }
+        Task { await loader.load(from: catalog) }
     }
 
     private func sorted(_ files: [LibraryEntry]) -> [LibraryEntry] {
@@ -117,18 +138,25 @@ struct FolderContent: View {
     private func rows(_ files: [LibraryEntry]) -> some View {
         LazyVStack(spacing: 0) {
             ForEach(files) { file in
-                if let folder = file.folder {
-                    NavigationLink(value: FolderPlace(folder: folder, name: file.name)) { FileRow(file: file) }
+                Group {
+                    if let folder = file.folder {
+                        NavigationLink(value: FolderPlace(folder: folder, name: file.name)) { FileRow(file: file) }
+                            .buttonStyle(.plain)
+                    } else if file.isVideo {
+                        Button {
+                            playback.play(file.playItem, folder: files)
+                        } label: {
+                            FileRow(file: file, progress: playback.history.entries[file.playItem.id]?.progress)
+                        }
                         .buttonStyle(.plain)
-                } else if file.isVideo {
-                    Button {
-                        playback.play(file.playItem, folder: files)
-                    } label: {
-                        FileRow(file: file, progress: playback.history.entries[file.playItem.id]?.progress)
+                    } else {
+                        FileRow(file: file)
                     }
-                    .buttonStyle(.plain)
-                } else {
-                    FileRow(file: file)
+                }
+                .contextMenu {
+                    if file.playItem.source == .local {
+                        Button("Xoá khỏi máy", systemImage: "trash", role: .destructive) { removing = file }
+                    }
                 }
                 if file.id != files.last?.id {
                     Divider().overlay(Palette.border)
@@ -168,9 +196,11 @@ struct FolderScreen: View {
     }
 }
 
-private struct FileRow: View {
+struct FileRow: View {
     let file: LibraryEntry
     var progress: Double?
+    /// Thư mục chứa, chỉ hiện ở kết quả tìm kiếm.
+    var place = ""
 
     var body: some View {
         HStack(spacing: 14) {
@@ -183,7 +213,8 @@ private struct FileRow: View {
                 Text(file.name)
                     .lineLimit(2)
                     .truncationMode(.middle)
-                Text(file.detail)
+                Text(place.isEmpty ? file.detail : file.detail + " · " + place)
+                    .lineLimit(2)
                     .font(.footnote)
                     .foregroundStyle(Palette.textMuted)
                 if let progress {

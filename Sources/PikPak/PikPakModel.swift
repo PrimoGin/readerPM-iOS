@@ -17,6 +17,8 @@ final class PikPakModel {
     var notice: String?
     private(set) var storageWarning: String?
     private(set) var captcha: CaptchaRequest?
+    /// Một tấm khác đang mở và tự lo hiện trang xác minh.
+    var captchaInSheet = false
 
     @ObservationIgnored private let api: PikPakAPI
     @ObservationIgnored private var captchaWaiters: [CheckedContinuation<String?, Never>] = []
@@ -59,6 +61,22 @@ final class PikPakModel {
 
     func file(id: String) async throws -> PikPakFile {
         try await run { try await $0.file(id: id) }
+    }
+
+    func addOffline(_ link: String) async throws {
+        try await run { try await $0.addOffline(link) }
+    }
+
+    func offlineTasks() async throws -> [PikPakTask] {
+        try await run { try await $0.offlineTasks() }
+    }
+
+    func open(_ share: PikPakShare) async throws -> PikPakShareContent {
+        try await run { try await $0.open(share) }
+    }
+
+    func save(_ share: PikPakShare, token: String, fileIds: [String]) async throws {
+        try await run { try await $0.save(share, token: token, fileIds: fileIds) }
     }
 
     /// Gọi API; PikPak đòi xác minh thì mở trang rồi gọi lại một lần.

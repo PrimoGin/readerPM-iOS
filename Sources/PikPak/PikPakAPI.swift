@@ -7,6 +7,8 @@ enum PikPakError: LocalizedError {
     case needCaptcha(url: URL, signIn: Bool)
     /// Hết phiên và không tự đăng nhập lại được.
     case sessionExpired(String)
+    /// Link chia sẻ có mật khẩu mà chưa nhập, hoặc nhập sai.
+    case needPassCode(wrong: Bool)
     case message(String)
 
     var errorDescription: String? {
@@ -14,6 +16,7 @@ enum PikPakError: LocalizedError {
         case let .api(code, reason, message): return message.isEmpty ? "\(reason) (\(code))" : message
         case .needCaptcha: return "PikPak yêu cầu xác minh"
         case let .sessionExpired(text): return text
+        case let .needPassCode(wrong): return wrong ? "Sai mật khẩu chia sẻ" : "Link này cần mật khẩu"
         case let .message(text): return text
         }
     }
@@ -282,7 +285,7 @@ actor PikPakAPI {
     }
 
     /// Gọi kho; tự làm mới token và xin lại captcha, mỗi thứ một lần.
-    private func drive(_ method: String, _ path: String, query: [(String, String)] = [],
+    func drive(_ method: String, _ path: String, query: [(String, String)] = [],
                        body: JSONMap? = nil) async throws -> JSONMap {
         var refreshed = false
         var recaptcha = false

@@ -11,15 +11,17 @@ Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ gh
   - `readerPMApp`, `RootView` (4 tab, tấm xác minh), `Theme` (màu), `Keychain`.
   - `PikPak/`: `PikPakAPI` (actor, gọi mạng), `PikPakSession` (phiên trong Keychain), `PikPakFile` (đọc JSON), `PikPakModel` (trạng thái cho giao diện), `CaptchaSheet`, `PikPakLoginForm`.
   - `Nas/`: `NasServer` (cấu hình, Keychain), `NasConnection` (dò đường, liệt kê, link phát), `TCPLink`, `FTPClient`, `WebDAVClient`, `NasModel` (danh sách máy, quét wifi), `NasViews` (danh sách, màn thêm/sửa).
+  - `Local/`: `LocalFiles` (thư mục Documents, chép vào, xoá), `LocalView`. `PikPak/PikPakLinks` + `AddLinksSheet`: nút "+". `Library/SearchScreen`: tìm kiếm.
   - `Subtitles/`: `SubtitleFile` (đọc srt/vtt/ass, đoán bảng mã, tiếng, khớp tên), `SubtitleModel` (tự bật, dịch trước, đưa câu lên hình), `TranslateFormat` (lời dặn, JSON, `parse`), `GroqClient`, `GeminiClient`, `Translators` (Groq trước), `SubtitleViews` (chữ trên hình, bảng Phụ đề, màn nhập khoá).
   - `Library/`: `LibraryView` (chọn nguồn), `Catalog` (cổng chung mọi nguồn: liệt kê, link phát, tập cùng thư mục), `FolderContent` (danh sách, thư mục con, sắp xếp). `Settings/SettingsView`.
   - `Player/`: `PlayerModel` (điều khiển VLC), `PlayerView` (nút, bảng chọn), `PlayerGestures` (cử chỉ), `ScreenOrientation` (xoay), `WatchHistory` (chỗ xem dở, `PlayItem`), `Playback` (mở/đóng).
   - `Assets.xcassets`: LaunchBg #15122B, AppIcon 1024×1024 nền kem #FFF3DC (con rồng giấy Sơn gửi).
 - Sơn đã duyệt minh hoạ ("Minh họa đẹp, ok"), đã tạo repo này, máy là **iPhone 15 Pro** (chưa biết phiên bản iOS; máy ra đời với iOS 17 nên đặt tối thiểu iOS 17).
 - Phiên cũ giữ lại cho app Android; **app iOS làm ở phiên mới**.
+- **Sau bản `2583b53`, viết thêm và CHƯA DỰNG** (22/12): nút "+", tìm kiếm, tab "Trên máy" (mục 11).
 - **Việc kế tiếp:**
   1. Sơn cài bản `test`, thử theo mục 8, 9, 10; gom lỗi sửa một lượt rồi mới dựng.
-  2. Việc nhỏ để dành: nút "+" (link chia sẻ, link/magnet cho PikPak tải), SubtitleCat, tìm kiếm trong Thư viện, tab "Trên máy".
+  2. Việc nhỏ còn để dành: SubtitleCat.
   3. Giai đoạn 2: trình duyệt bắt link, tải về, thử yt-dlp (mục 6). Bàn trước.
   4. Giai đoạn 3: phụ đề AI SenseVoice, Moonshine. Giai đoạn 4: Telegram.
 - Minh hoạ 6, 7, 8 (Đăng nhập, Xác minh, Cài đặt) Sơn đã duyệt 22/12 11:47.
@@ -71,7 +73,8 @@ Việc cụ thể khi mở giai đoạn 1:
 - [x] (đã dựng, chưa thử máy) Bước 3: trình phát VLC cơ bản (phát phim PikPak), rồi dựng lần đầu khi Sơn nói build.
 - [x] (đã dựng, chưa thử máy) Bước 4: NAS (SMB, FTP, WebDAV).
 - [x] (đã dựng, chưa thử máy) Bước 5: phụ đề rời, dịch Groq/Gemini.
-- [ ] Để sau: tìm phụ đề trên SubtitleCat; nút "+" (link chia sẻ, link/magnet cho PikPak tải).
+- [x] (viết xong, chưa dựng) Nút "+", tìm kiếm, tab "Trên máy".
+- [ ] Để sau: tìm phụ đề trên SubtitleCat.
 - Dựng lần đầu nên làm sớm (khi Sơn đồng ý) để biết VLC và SMB có biên dịch, liên kết được không.
 
 ## 4. Mã Android để chuyển sang (không dùng lại trực tiếp được)
@@ -160,5 +163,12 @@ Việc cụ thể khi mở giai đoạn 1:
 - Lời dặn mô hình giữ như Android, trừ câu "do máy nghe ra" chỉ dùng cho phụ đề AI (`heard: true`, giai đoạn 3).
 - Khoá: Keychain `groq.key`, `gemini.key`; số lượt trong UserDefaults.
 - **Cần thử:** srt/ass/vtt, phụ đề tiếng Trung bảng mã cũ, tua rồi phụ đề có khớp không, nút Thử khoá, hết lượt Groq có sang Gemini không, mở lại phim có dùng bản dịch cũ không.
+
+## 11. Nút "+", tìm kiếm, "Trên máy"
+- **Nút "+"** (tab PikPak): dán nhiều link một lúc. `mypikpak.com/s/...` thì mở xem bên trong, chọn mục rồi lưu (`share/restore`, PikPak đặt ở "Pack From Shared"); link http, magnet, ed2k thì gửi PikPak tự tải (`UPLOAD_TYPE_URL`). Dưới có danh sách PikPak đang tải, 6 giây hỏi một lần. Mới xem được lớp ngoài cùng của link chia sẻ, chưa phát thẳng từ link.
+- **Tìm kiếm** (kính lúp): API PikPak trong mã Android không có lệnh tìm, nên app đi hết các thư mục (3 thư mục một lượt, tối đa 2000), giữ trong bộ nhớ 10 phút rồi lọc; gõ không dấu cũng ra. Kho lớn thì lần đầu lâu.
+- **Trên máy:** thư mục Documents của app, thấy được trong app Tệp. Chọn từ Tệp hoặc Ảnh là chép vào (tốn thêm chỗ). Giữ tay vào phim để xoá.
+- Trang xác minh: tấm "Thêm link" tự hiện (`captchaInSheet`), RootView nhường.
+- **Cần thử:** link chia sẻ có và không có mật khẩu; magnet; tìm trong kho lớn có bị PikPak chặn không; chép phim nặng từ Tệp, clip từ Ảnh; xoá phim.
 
 **Dựng từ phiên Claude:** `gh workflow run build.yml` để chạy; xem release bằng `gh api repos/PrimoGin/readerPM-iOS/releases/tags/test` (`gh release` dùng GraphQL nên bị chặn). Dựng xong phải mở .ipa kiểm tra trước khi báo Sơn.

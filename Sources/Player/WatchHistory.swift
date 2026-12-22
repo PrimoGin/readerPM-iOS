@@ -1,9 +1,9 @@
 import Foundation
 import Observation
 
-/// Một phim để phát, không phụ thuộc nguồn. Với NAS, `fileId` và `folderId` là đường dẫn.
+/// Một phim để phát, không phụ thuộc nguồn. Với NAS và phim trên máy, `fileId` và `folderId` là đường dẫn.
 struct PlayItem: Codable, Hashable, Identifiable, Sendable {
-    enum Source: String, Codable, Sendable { case pikPak, nas }
+    enum Source: String, Codable, Sendable { case pikPak, nas, local }
 
     var source = Source.pikPak
     /// Máy NAS chứa phim.

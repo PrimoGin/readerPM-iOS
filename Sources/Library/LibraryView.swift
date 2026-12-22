@@ -15,8 +15,11 @@ struct LibraryView: View {
     @Environment(Catalog.self) private var catalog
     @Environment(Playback.self) private var playback
     @AppStorage("library.source") private var source = LibrarySource.pikPak
-    @State private var path: [FolderPlace] = []
+    @State private var path = NavigationPath()
+    @State private var index = SearchIndex()
+    @State private var adds = false
     @State private var root = FolderLoader(.pikPak(id: ""))
+    @State private var local = FolderLoader(.local(path: ""))
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -29,17 +32,48 @@ struct LibraryView: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .refreshable {
-                guard source == .pikPak, pikpak.isLoggedIn else { return }
-                await Task { await root.load(from: catalog) }.value
+                if source == .pikPak && pikpak.isLoggedIn {
+                    await Task { await root.load(from: catalog) }.value
+                } else if source == .local {
+                    await Task { await local.load(from: catalog) }.value
+                }
             }
             .background(Palette.background.ignoresSafeArea())
             .navigationTitle("Thư viện")
             .toolbarBackground(Palette.background, for: .navigationBar)
+            .toolbar {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    if source == .pikPak && pikpak.isLoggedIn {
+                        Button("Thêm link vào PikPak", systemImage: "plus") { adds = true }
+                    }
+                    if canSearch {
+                        Button("Tìm kiếm", systemImage: "magnifyingglass") { path.append(SearchRoute(source: source)) }
+                    }
+                }
+            }
             .navigationDestination(for: FolderPlace.self) { FolderScreen(place: $0) }
+            .navigationDestination(for: SearchRoute.self) { SearchScreen(source: $0.source, index: index) }
+        }
+        .sheet(isPresented: $adds) {
+            AddLinksSheet {
+                index.stop()
+                Task { await root.load(from: catalog) }
+            }
         }
         .onChange(of: pikpak.isLoggedIn) {
-            path = []
+            path = NavigationPath()
+            adds = false
             root.reset()
+            index.stop()
+        }
+    }
+
+    private var canSearch: Bool {
+        switch source {
+        case .pikPak: return pikpak.isLoggedIn
+        case .nas: return !catalog.nas.servers.isEmpty
+        case .local: return true
+        case .telegram: return false
         }
     }
 
@@ -66,11 +100,14 @@ struct LibraryView: View {
                 .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20))
                 .padding(.horizontal, 16)
                 .padding(.top, 18)
-        case .telegram, .local:
+        case .local:
+            if let entry = playback.history.latest(.local) { ContinueCard(entry: entry) }
+            LocalView(loader: local)
+        case .telegram:
             ContentUnavailableView(
                 "Chưa có",
                 systemImage: "externaldrive",
-                description: Text("Nguồn này sẽ được nối ở bước sau.")
+                description: Text("Telegram sẽ được nối ở giai đoạn 4.")
             )
             .foregroundStyle(Palette.textMuted)
             .padding(.top, 40)

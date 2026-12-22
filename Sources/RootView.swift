@@ -36,8 +36,8 @@ struct RootView: View {
         .environment(catalog)
         .environment(translators)
         .environment(playback)
-        // Đang mở phim thì tấm xác minh phải hiện từ trình phát, không hiện được từ màn nằm dưới.
-        .captchaSheet(pikpak, active: playback.current == nil)
+        // Đang mở phim hoặc tấm "Thêm link" thì tấm xác minh phải hiện từ đó, không hiện được từ màn nằm dưới.
+        .captchaSheet(pikpak, active: playback.current == nil && !pikpak.captchaInSheet)
         .fullScreenCover(item: Binding(get: { playback.current }, set: { _ in })) { player in
             PlayerView(model: player)
                 .captchaSheet(pikpak, active: true)
@@ -46,13 +46,6 @@ struct RootView: View {
 }
 
 private extension View {
-    /// Tấm xác minh chỉ đóng qua finishCaptcha, nên bỏ qua lệnh gán từ SwiftUI.
-    func captchaSheet(_ pikpak: PikPakModel, active: Bool) -> some View {
-        sheet(item: Binding(get: { active ? pikpak.captcha : nil }, set: { _ in })) { request in
-            CaptchaSheet(request: request) { pikpak.finishCaptcha($0) }
-        }
-    }
-
     /// Nền thanh dưới phải đặt trên từng tab, đặt trên TabView thì không ăn.
     func tabChrome(_ title: String, icon: String) -> some View {
         self
@@ -76,6 +69,15 @@ struct ComingSoonView: View {
             }
             .navigationTitle(title)
             .toolbarBackground(Palette.background, for: .navigationBar)
+        }
+    }
+}
+
+extension View {
+    /// Tấm xác minh chỉ đóng qua finishCaptcha, nên bỏ qua lệnh gán từ SwiftUI.
+    func captchaSheet(_ pikpak: PikPakModel, active: Bool) -> some View {
+        sheet(item: Binding(get: { active ? pikpak.captcha : nil }, set: { _ in })) { request in
+            CaptchaSheet(request: request) { pikpak.finishCaptcha($0) }
         }
     }
 }

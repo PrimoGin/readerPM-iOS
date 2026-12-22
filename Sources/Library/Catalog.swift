@@ -5,6 +5,7 @@ import Observation
 enum Folder: Hashable {
     case pikPak(id: String)
     case nas(server: String, path: String)
+    case local(path: String)
 }
 
 /// Thư mục kèm tên, dùng để chuyển màn.
@@ -41,17 +42,24 @@ struct LibraryEntry: Identifiable, Hashable {
         playItem = PlayItem(source: .pikPak, fileId: f.id, folderId: f.parentId, name: f.name)
     }
 
-    init(_ f: NasFile, server: String) {
+    /// `server` là `nil` với phim trên máy.
+    init(_ f: NasFile, server: String?) {
         let ext = (f.name as NSString).pathExtension.lowercased()
         id = f.path
         name = f.name
         detail = f.isFolder ? "Thư mục" : f.size > 0 ? PikPakFile.sizeText(f.size) : ext.uppercased()
-        folder = f.isFolder ? .nas(server: server, path: f.path) : nil
+        if !f.isFolder {
+            folder = nil
+        } else if let server {
+            folder = .nas(server: server, path: f.path)
+        } else {
+            folder = .local(path: f.path)
+        }
         isVideo = !f.isFolder && PikPakFile.videoExtensions.contains(ext)
         isSubtitle = !f.isFolder && PikPakFile.subtitleExtensions.contains(ext)
         size = f.size
         modified = f.modified.map { String(format: "%014.0f", $0.timeIntervalSince1970) } ?? ""
-        playItem = PlayItem(source: .nas, server: server, fileId: f.path, folderId: NasPath.parent(f.path), name: f.name)
+        playItem = PlayItem(source: server == nil ? .local : .nas, server: server, fileId: f.path, folderId: NasPath.parent(f.path), name: f.name)
     }
 }
 
@@ -81,6 +89,8 @@ final class Catalog {
             entries = try await pikpak.list(folder: id).map { LibraryEntry($0) }
         case let .nas(server, path):
             entries = try await nas.list(server: server, path: path).map { LibraryEntry($0, server: server) }
+        case let .local(path):
+            entries = try await LocalFiles.list(path).map { LibraryEntry($0, server: nil) }
         }
         return entries.sorted { a, b in
             if a.isFolder != b.isFolder { return a.isFolder }
@@ -90,8 +100,12 @@ final class Catalog {
 
     /// Mọi mục cùng thư mục với phim: các tập khác và file phụ đề.
     func neighbours(of item: PlayItem) async throws -> [LibraryEntry] {
-        let folder: Folder = item.source == .pikPak
-            ? .pikPak(id: item.folderId) : .nas(server: item.server ?? "", path: item.folderId)
+        let folder: Folder
+        switch item.source {
+        case .pikPak: folder = .pikPak(id: item.folderId)
+        case .nas: folder = .nas(server: item.server ?? "", path: item.folderId)
+        case .local: folder = .local(path: item.folderId)
+        }
         return try await list(folder)
     }
 
@@ -100,6 +114,8 @@ final class Catalog {
         guard entry.size <= Int64(limit) else { throw NasError("file quá lớn") }
         let item = entry.playItem
         switch item.source {
+        case .local:
+            return try Data(contentsOf: LocalFiles.url(item.fileId))
         case .nas:
             return try await nas.read(server: item.server ?? "", path: item.fileId, limit: limit)
         case .pikPak:
@@ -116,6 +132,10 @@ final class Catalog {
 
     func links(for item: PlayItem) async throws -> [PlayLink] {
         switch item.source {
+        case .local:
+            let url = LocalFiles.url(item.fileId)
+            guard FileManager.default.fileExists(atPath: url.path) else { throw NasError("Phim này không còn trên máy.") }
+            return [PlayLink(url: url)]
         case .nas:
             return [try await nas.link(server: item.server ?? "", path: item.fileId)]
         case .pikPak:
