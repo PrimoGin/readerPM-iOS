@@ -23,6 +23,15 @@ struct HLSPlaylist: Equatable, Sendable {
     /// Khoá bản quyền (FairPlay, Widevine...): app không phát và không tải.
     var isProtected = false
 
+    private(set) var pieces = 0
+    /// Độ dài mẩu dài nhất, giây.
+    private(set) var target = 6.0
+    private(set) var lastPiece = ""
+    /// Máy chủ không đưa cho app, phải dùng bản trang đã nhận.
+    private(set) var fromPage = false
+    private var body = ""
+    private var base: URL?
+
     /// Tiêu đề và dòng phụ cho bảng "Tìm thấy video".
     var title: String {
         let heights = variants.map(\.height).filter { $0 > 0 }
@@ -41,19 +50,41 @@ struct HLSPlaylist: Equatable, Sendable {
         return parts.joined(separator: " · ")
     }
 
-    static func read(_ url: URL, headers: [String: String]) async throws -> HLSPlaylist {
-        let (text, final) = try await fetch(url, headers)
-        guard text.contains("#EXTM3U") || text.contains("#EXTINF") else { throw NasError("không phải danh sách HLS") }
+    /// `known`: danh sách trang đã nhận được, dùng khi máy chủ không đưa lại cho app (link chỉ dùng một lần...).
+    static func read(_ url: URL, headers: [String: String], known: [URL: String] = [:]) async throws -> HLSPlaylist {
+        let top = try await fetch(url, headers, known)
         var out = HLSPlaylist()
-        out.variants = variants(in: text, base: final)
+        out.fromPage = top.fromPage
+        out.variants = variants(in: top.text, base: top.base)
         if let best = out.variants.first {
-            out.isProtected = hasDRM(text)
-            let (inner, _) = try await fetch(best.url, headers)
-            out.readSegments(inner)
+            out.isProtected = hasDRM(top.text)
+            let inner = try await fetch(best.url, headers, known)
+            out.fromPage = out.fromPage || inner.fromPage
+            out.readSegments(inner.text, base: inner.base)
         } else {
-            out.readSegments(text)
+            out.readSegments(top.text, base: top.base)
         }
         return out
+    }
+
+    /// Danh sách không ghi dấu kết thúc: hỏi lại sau ít giây. Không thêm mẩu nào thì là phim trọn, trang chỉ quên ghi.
+    static func stillGrowing(_ first: HLSPlaylist, _ url: URL, headers: [String: String], known: [URL: String]) async -> Bool {
+        try? await Task.sleep(for: .seconds(min(max(first.target, 4) + 2, 12)))
+        guard let second = try? await read(url, headers: headers, known: known) else { return false }
+        return second.isLive && (second.pieces != first.pieces || second.lastPiece != first.lastPiece)
+    }
+
+    /// Bản chép đầy đủ của danh sách mẩu: địa chỉ tuyệt đối, có dấu kết thúc. `nil` khi tiếng nằm ở luồng riêng.
+    var complete: String? {
+        guard pieces > 0, let base, variants.first?.audio == nil else { return nil }
+        var lines = body.split(whereSeparator: \.isNewline).map { raw -> String in
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            if !line.hasPrefix("#") { return URL(string: line, relativeTo: base)?.absoluteString ?? line }
+            guard let m = line.firstMatch(of: #/URI="([^"]*)"/#), let full = URL(string: String(m.1), relativeTo: base) else { return line }
+            return line.replacingCharacters(in: m.1.startIndex..<m.1.endIndex, with: full.absoluteString)
+        }
+        if !body.contains("#EXT-X-ENDLIST") { lines.append("#EXT-X-ENDLIST") }
+        return lines.joined(separator: "\n") + "\n"
     }
 
     static func variants(in text: String, base: URL) -> [Variant] {
@@ -81,12 +112,24 @@ struct HLSPlaylist: Equatable, Sendable {
         return out.sorted { ($0.height, $0.bandwidth) > ($1.height, $1.bandwidth) }
     }
 
-    private mutating func readSegments(_ text: String) {
+    private mutating func readSegments(_ text: String, base: URL) {
+        body = text
+        self.base = base
         isLive = !text.contains("#EXT-X-ENDLIST") && !text.contains("#EXT-X-PLAYLIST-TYPE:VOD")
         isProtected = isProtected || Self.hasDRM(text)
-        for line in text.split(whereSeparator: \.isNewline) where line.hasPrefix("#EXTINF:") {
-            seconds += Double(line.dropFirst(8).prefix { $0 != "," }.trimmingCharacters(in: .whitespaces)) ?? 0
+        var longest = 0.0
+        for raw in text.split(whereSeparator: \.isNewline) {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            if line.hasPrefix("#EXTINF:") {
+                let length = Double(line.dropFirst(8).prefix { $0 != "," }.trimmingCharacters(in: .whitespaces)) ?? 0
+                seconds += length
+                longest = max(longest, length)
+            } else if !line.isEmpty && !line.hasPrefix("#") {
+                pieces += 1
+                lastPiece = line
+            }
         }
+        if longest > 0 { target = longest }
     }
 
     /// AES-128 thường là khoá mở được như mọi trình phát; SAMPLE-AES và KEYFORMAT riêng là bản quyền.
@@ -95,13 +138,23 @@ struct HLSPlaylist: Equatable, Sendable {
             || text.contains("urn:uuid:edef8ba9") || text.contains("com.microsoft.playready")
     }
 
-    private static func fetch(_ url: URL, _ headers: [String: String]) async throws -> (String, URL) {
-        if url.isFileURL { return (try SavedPlaylist.read(url), url) }
-        var request = URLRequest(url: url, timeoutInterval: 15)
-        for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
-        let (data, response) = try await URLSession.shared.data(for: request)
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard (200..<300).contains(status) else { throw NasError("máy chủ trả lỗi \(status)") }
-        return (String(decoding: data.prefix(4_000_000), as: UTF8.self), response.url ?? url)
+    private static func fetch(_ url: URL, _ headers: [String: String],
+                              _ known: [URL: String]) async throws -> (text: String, base: URL, fromPage: Bool) {
+        if url.isFileURL { return (try SavedPlaylist.read(url), url, false) }
+        func useful(_ text: String) -> Bool { text.contains("#EXTINF") || text.contains("#EXT-X-STREAM-INF") }
+        var failure: Error = NasError("không phải danh sách HLS")
+        do {
+            var request = URLRequest(url: url, timeoutInterval: 15)
+            for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
+            let (data, response) = try await URLSession.shared.data(for: request)
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            guard (200..<300).contains(status) else { throw NasError("máy chủ trả lỗi \(status)") }
+            let text = String(decoding: data.prefix(4_000_000), as: UTF8.self)
+            // Có máy chủ chỉ đưa app một đoạn ngắn: bản trang đã nhận dài hơn thì dùng bản đó.
+            func count(_ list: String) -> Int { list.components(separatedBy: "#EXTINF").count }
+            if useful(text), known[url].map({ count($0) <= count(text) }) ?? true { return (text, response.url ?? url, false) }
+        } catch { failure = error }
+        if let text = known[url], useful(text) { return (text, url, true) }
+        throw failure
     }
 }

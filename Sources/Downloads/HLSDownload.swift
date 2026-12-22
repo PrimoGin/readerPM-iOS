@@ -176,7 +176,17 @@ enum HLSDownload {
         let list = HLSSegments(text, base: base)
         if list.isProtected { throw DownloadRefused("Video có khoá bản quyền, app không tải.") }
         if list.pieces.isEmpty { throw DownloadRefused("Danh sách video trống.") }
-        if list.isLive { throw DownloadRefused("Đây là luồng trực tiếp, app chưa tải được.") }
+        if list.isLive {
+            // Có trang quên ghi dấu kết thúc: hỏi lại, danh sách đứng yên thì là phim trọn.
+            let longest = text.split(whereSeparator: \.isNewline).filter { $0.hasPrefix("#EXTINF:") }
+                .compactMap { Double($0.dropFirst(8).prefix { $0 != "," }) }.max() ?? 6
+            try await Task.sleep(for: .seconds(min(max(longest, 4) + 2, 12)))
+            let (again, _) = try await Self.text(url, headers)
+            let later = HLSSegments(again, base: base)
+            if later.pieces.count != list.pieces.count || later.pieces.last?.sequence != list.pieces.last?.sequence {
+                throw DownloadRefused("Đây là luồng trực tiếp, app chưa tải được.")
+            }
+        }
         return list
     }
 

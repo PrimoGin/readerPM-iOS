@@ -15,6 +15,11 @@ struct FoundVideo: Identifiable, Equatable {
     var detail: String
     var isProtected = false
     var playlist: HLSPlaylist?
+    /// Bản chép danh sách trên máy, dùng thay link gốc khi link gốc không đủ.
+    var copy: URL?
+
+    /// Địa chỉ để xem và tải.
+    var source: URL { copy ?? url }
 
     var id: URL { url }
     /// Có máy chủ đòi cả Origin, như trình phát của trang vẫn gửi.
@@ -54,6 +59,8 @@ final class BrowserTab: NSObject, Identifiable {
     @ObservationIgnored private var seen = Set<URL>()
     /// Link từng chất lượng của một danh sách đã có, khỏi hiện trùng.
     @ObservationIgnored private var inner = Set<URL>()
+    /// Chữ của các danh sách HLS trang đã nhận.
+    @ObservationIgnored private var known: [URL: String] = [:]
     @ObservationIgnored private var rulesInUse: [ObjectIdentifier] = []
 
     init(browser: BrowserModel, url: String = "", title: String = "") {
@@ -213,11 +220,14 @@ final class BrowserTab: NSObject, Identifiable {
     fileprivate func received(_ body: Any) {
         guard let info = body as? JSONMap, videos.count < 20 else { return }
         let list = info.text("text")
-        guard let address = list.isEmpty ? URL(string: info.text("url")) : SavedPlaylist.save(list), !inner.contains(address) else { return }
+        let link = info.text("url")
+        guard let address = link.isEmpty ? SavedPlaylist.save(list) : URL(string: link) else { return }
+        if !link.isEmpty && !list.isEmpty { known[address] = list }
+        guard !inner.contains(address) else { return }
         // Lần đầu tưởng là file thường, sau mới thấy nội dung là HLS: sửa lại dòng cũ.
         if seen.contains(address) {
             if info.text("type").lowercased().contains("mpegurl"),
-               let i = videos.firstIndex(where: { $0.url == address && $0.kind == .file }) {
+               let i = videos.firstIndex(where: { $0.url == address }), videos[i].kind == .file || videos[i].playlist == nil {
                 videos[i].kind = .hls
                 videos[i].title = "HLS"
                 let video = videos[i]
@@ -255,7 +265,17 @@ final class BrowserTab: NSObject, Identifiable {
         switch video.kind {
         case .hls:
             do {
-                let list = try await HLSPlaylist.read(video.url, headers: headers)
+                var list = try await HLSPlaylist.read(video.url, headers: headers, known: known)
+                if list.isLive && !list.isProtected {
+                    result.detail = "Đang xem có phải phát trực tiếp không"
+                    if let i = videos.firstIndex(where: { $0.url == video.url }) { videos[i] = result }
+                    if await !HLSPlaylist.stillGrowing(list, video.url, headers: headers, known: known) {
+                        list.isLive = false
+                        result.copy = list.complete.flatMap { SavedPlaylist.save($0) }
+                    }
+                } else if list.fromPage {
+                    result.copy = list.complete.flatMap { SavedPlaylist.save($0) }
+                }
                 result.title = list.title
                 result.detail = list.detail
                 result.isProtected = list.isProtected
@@ -264,7 +284,7 @@ final class BrowserTab: NSObject, Identifiable {
                 inner.formUnion(own)
                 videos.removeAll { own.contains($0.url) && $0.url != video.url }
             } catch {
-                result.detail = "Chưa đọc được luồng, anh vẫn thử xem được"
+                result.detail = "Chưa đọc được danh sách phim (\(errorText(error) ?? "bị ngắt")). Anh vẫn thử được."
             }
         case .file:
             guard let head = try? await DownloadNet.head(video.url, headers) else { break }
@@ -288,6 +308,7 @@ final class BrowserTab: NSObject, Identifiable {
         videos = []
         seen = []
         inner = []
+        known = [:]
         blockedPopups = 0
         blockedJumps = 0
     }

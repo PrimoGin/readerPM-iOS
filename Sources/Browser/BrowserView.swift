@@ -261,7 +261,9 @@ struct BrowserView: View {
         let best = quality ?? video.playlist?.variants.first
         downloads.add(DownloadJob(name: DownloadManager.safe(title.replacingOccurrences(of: ".", with: " ")),
                                   kind: video.kind == .hls ? .hls : .file,
-                                  url: best?.url ?? video.url, audio: best?.audio, headers: video.headers))
+                                  // Có bản chép thì bản chép đã là chất lượng cao nhất, trừ khi anh chọn chất lượng khác.
+                                  url: video.copy != nil && best == video.playlist?.variants.first ? video.source : best?.url ?? video.url,
+                                  audio: best?.audio, headers: video.headers))
         sheet = nil
         browser.notice = BrowserModel.Notice(text: "Đã thêm vào tab Tải về.")
     }
@@ -273,7 +275,7 @@ struct BrowserView: View {
         Task {
             // Chờ tấm này trượt xuống xong mới mở trình phát, mở chồng thì iOS bỏ qua.
             try? await Task.sleep(for: .seconds(0.6))
-            playback.play(PlayItem(source: .web, fileId: video.url.absoluteString, folderId: "", name: name,
+            playback.play(PlayItem(source: .web, fileId: video.source.absoluteString, folderId: "", name: name,
                                    headers: video.headers, isHLS: video.kind == .hls), folder: [])
         }
     }

@@ -26,7 +26,7 @@ srv=http.server.ThreadingHTTPServer(('',8099),H);threading.Thread(target=srv.ser
 with sync_playwright() as p:
     b=p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-proxy-server'])
     for k in P:
-        c=b.new_context();got=[];c.expose_binding('__m',lambda s,m:got.append((m['how'],m['type'][-7:],m['url'][-14:] or len(m['text']))))
+        c=b.new_context();got=[];c.expose_binding('__m',lambda s,m:got.append((m['how'],m['type'][-7:],m['url'][-14:],len(m['text']))))
         c.add_init_script("window.webkit={messageHandlers:{media:{postMessage:m=>window.__m(m)}}};"+open('capture.js').read())
         g=c.new_page();g.goto('http://127.0.0.1:8099/'+k);g.wait_for_timeout(700);print('OK ' if got else 'MISS',k,got);c.close()
     b.close()
