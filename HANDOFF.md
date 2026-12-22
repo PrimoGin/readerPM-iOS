@@ -4,7 +4,8 @@ Bàn giao cho phiên làm app iPhone. Viết 22/12/2026 11:30. **Đọc mục 0 
 Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ ghi tên secret.
 
 ## 0. Trạng thái
-- **Bản mới nhất: Bản 4** (22/12 21:07, commit `c758e15`, thẻ `ban-4`, Sơn cho dựng lúc 21:05): mọi thứ ở mục 14. Biên dịch qua ngay lượt đầu, gói đã kiểm. **ĐANG CHỜ SƠN THỬ.** Workflow đã tự xoá Bản 1 (thẻ `test`), Releases còn 2, 3, 4.
+- **Bản mới nhất: Bản 5** (22/12, thẻ `ban-5`, Sơn 21:11 "Em dựng bản 5 đi"): Mạng và DNS, yt-dlp (mục 15). Đã qua bài thử trên iPhone giả lập. **ĐANG CHỜ SƠN THỬ.** Releases còn 3, 4, 5.
+- Bản 4 (22/12 21:07, commit `c758e15`, thẻ `ban-4`, Sơn cho dựng lúc 21:05): mọi thứ ở mục 14. Biên dịch qua ngay lượt đầu, gói đã kiểm. Sơn chưa báo kết quả. Workflow đã tự xoá Bản 1 (thẻ `test`), Releases còn 2, 3, 4.
 - Bản 3 (22/12 16:12, commit `c1ea046`, thẻ `ban-3`, Sơn cho dựng lúc 16:09): thêm trình duyệt (mục 12) và tải về (mục 13). Gói đã kiểm, đủ hai thư viện. Lần dựng đầu lỗi ở `webView(_:contextMenuConfigurationForElement:)`: phải viết dạng `completionHandler`, không dùng `async`.
 - Bản 2 (22/12 15:21, commit `a172cbc`, thẻ `ban-2`): giai đoạn 1 xong hết mã: PikPak, VLC, NAS, phụ đề rời và dịch, SubtitleCat, nút "+", tìm kiếm, Trên máy. Biên dịch được, **chưa chạy thử trên máy lần nào.** Bản 1 (`6181c5b`, thẻ `test`) còn giữ để so lỗi.
 - Lần dựng đầu (`f9148c4`) thiếu `AMSMB2.framework` trong gói, mở là văng: **đừng cài bản đó**. Đã thêm `embed: true` và bước kiểm thư viện động trong workflow.
@@ -15,7 +16,8 @@ Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ gh
   - `Nas/`: `NasServer` (cấu hình, Keychain), `NasConnection` (dò đường, liệt kê, link phát), `TCPLink`, `FTPClient`, `WebDAVClient`, `NasModel` (danh sách máy, quét wifi), `NasViews` (danh sách, màn thêm/sửa).
   - `Local/`: `LocalFiles` (thư mục Documents, chép vào, xoá), `LocalView`. `PikPak/PikPakLinks` + `AddLinksSheet`: nút "+". `Library/SearchScreen`: tìm kiếm.
   - `Browser/`: `BrowserModel` (thẻ, lời nhắc), `BrowserTab` (WKWebView, luật mở trang, bắt video), `CaptureScript`, `HLSPlaylist`, `AdBlocker` + `FilterConverter`, `SavedPlaylist` (danh sách HLS lấy từ blob), `BrowserStore` (ghim, lịch sử), `BrowserView`.
-  - `Browser/LocalServer` (máy chủ nhỏ trong máy), `Browser/HLSProxy` (làm sạch HLS cho VLC), `Downloads/NasDownload` (tải từ NAS).
+  - `Browser/HLSProxy` (làm sạch HLS cho VLC), `Downloads/NasDownload` (tải từ NAS).
+  - `Net/`: `WebTunnel` (proxy CONNECT trong máy), `SecureDNS` (hỏi DNS qua HTTPS), `ClientHello` (tách gói), `LocalPort`, `LocalServer`. `YtDlp/`: `YtDlp.swift`, `pybridge.c`. `python/rpm_ytdl.py`, `scripts/python.sh`, `scripts/embed_python.sh`. `SelfTest.swift` (chỉ bản Debug). `Settings/NetworkSettings`, `YtDlpRow`.
   - `Downloads/`: `DownloadManager` (danh sách, chạy hai việc một lúc), `FileDownload` (nhiều kết nối), `HLSDownload` (mẩu, giải mã, nối), `DownloadNet`, `DownloadJob`, `DownloadsView`, `ScreenAwake`.
   - `Subtitles/`: `SubtitleFile` (đọc srt/vtt/ass, đoán bảng mã, tiếng, khớp tên), `SubtitleModel` (tự bật, dịch trước, đưa câu lên hình), `TranslateFormat` (lời dặn, JSON, `parse`), `GroqClient`, `GeminiClient`, `Translators` (Groq trước), `SubtitleViews` (chữ trên hình, bảng Phụ đề, màn nhập khoá).
   - `Library/`: `LibraryView` (chọn nguồn), `Catalog` (cổng chung mọi nguồn: liệt kê, link phát, tập cùng thư mục), `FolderContent` (danh sách, thư mục con, sắp xếp). `Settings/SettingsView`.
@@ -27,7 +29,7 @@ Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ gh
 - **Việc kế tiếp:**
   1. **Chờ Sơn thử Bản 4.** Kết quả thử Bản 3 (22/12 20:38): app mở được, trình duyệt chạy, yanhh3d.ee xem trên trang được, tải HLS ở trang khác được. Lỗi báo về: ô địa chỉ không bấm sửa được; Xem ngay ở yanhh3d.ee không chạy; HLS tải về là `.ts`, Sơn muốn MP4. **Cả ba đã sửa trong mã Bản 4** (mục 14). 20:50: **Tải về ở yanhh3d.ee cũng hỏng** (báo lỗi, hoặc ra file mp4 40 KB); Sơn không biết phim tải về nằm đâu. File 40 KB Sơn gửi 20:55 đúng là **danh sách HLS bị ghi tên mp4**: 352 mẩu, 58 phút 40 giây, không khoá, mọi mẩu ở một kho **ảnh** (địa chỉ không đuôi). Chưa xem được ruột một mẩu (mạng của phiên không vào được kho đó), nên phần bỏ đầu ảnh chưa kiểm với dữ liệu thật. 20:56 Sơn gửi ảnh: bảng video ghi "Trực tiếp" nên nút Tải về bị tắt, Xem ngay báo "VLC không phát được phim này": app nhận nhầm phim là luồng trực tiếp (danh sách thiếu dấu kết thúc, hoặc máy chủ không đưa đủ cho app; chưa biết là cách nào). Đã sửa cho cả hai. 21:05: **PikPak và NAS thử sơ qua đều ổn.** Chưa có kết quả: phụ đề, dịch, tải tiếp sau khi khoá máy, phiên bản iOS.
   2. **Bản 4 (Sơn chốt 22/12 16:35):** sửa lỗi Sơn báo từ Bản 3; kéo ngang để tua; xem ngay phim web qua `HLSProxy`; tải từ NAS. Tất cả **đã dựng** (mục 14).
-  3. **Bản 5: yt-dlp.** Sơn ít xem YouTube, cần yt-dlp cho **các trang khác**: chưa cần bộ chạy JS cho YouTube. Việc yt-dlp tự cập nhật trong app: Sơn chưa trả lời rõ, hỏi lại khi làm Bản 5.
+  3. **Bản sau (chờ Sơn chọn):** bảng so với readerPM ở mục 16.
   4. Giai đoạn 3: phụ đề AI SenseVoice, Moonshine. Giai đoạn 4: Telegram.
 - Minh hoạ 6, 7, 8 (Đăng nhập, Xác minh, Cài đặt) Sơn đã duyệt 22/12 11:47.
 - Quyết định 22/12 (Sơn): bắt đầu bằng khung + màn Main; NAS làm SMB, FTP, WebDAV cùng lúc; icon do Sơn gửi, nền kem.
@@ -53,7 +55,7 @@ Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ gh
 | Dịch bằng API Gemini và Groq | Dịch trên máy (Hy-MT3) |
 | Phụ đề AI bằng mô hình nhẹ (SenseVoice, Moonshine) | Mô hình nặng (Qwen3, Haas, Parakeet) |
 | Trình duyệt bắt link, tải video | |
-| Thử gắn Python + yt-dlp | Tự cập nhật trong app |
+| Python + yt-dlp (Bản 5) | App tự cập nhật (yt-dlp thì có nút cập nhật riêng) |
 | Telegram | |
 
 Minh hoạ đã duyệt: https://claude.ai/artifact/UnrRBgVAYFknGXtbrC4Tty (riêng tư của Sơn), nguồn HTML ở `research/mockup/`:
@@ -183,7 +185,7 @@ Việc cụ thể khi mở giai đoạn 1:
 **Sơn chốt 22/12 15:37:** làm trình duyệt trước; làm như bên readerPM. **Tải nền thì Sơn không muốn bỏ hẳn:** phần Tải về phải giữ màn hình sáng khi đang tải, mở lại app thì tải tiếp. Trang Sơn hay xem là trang phim hoạt hình 3D; vẫn theo ranh giới mục 1: bắt link chung cho mọi trang, không viết riêng cho trang nào, không ghim sẵn.
 
 - **Có:** nhiều thẻ (giữ 5 trang trong bộ nhớ, mở lại app còn thẻ), trang đầu với ô ghim và trang vừa xem, lịch sử, thanh địa chỉ có gợi ý, tìm trong trang, trang cho máy tính, giữ link để mở thẻ mới, chia sẻ, mở bằng Safari, chặn quảng cáo, giữ cửa sổ bật lên và chuyển trang lạ (bấm lời nhắc để mở), link chia sẻ PikPak/magnet/ed2k mở tấm "Thêm vào PikPak".
-- **Khác readerPM, iPhone không làm được hoặc chưa làm:** không có scriptlet và luật `:has-text` của uBlock, không đếm được số mục đã chặn, chưa có chọn phần tử để ẩn, chưa nhận diện banner tự chế của trang, không có DNS riêng và tách gói.
+- **Khác readerPM, iPhone không làm được hoặc chưa làm:** không có scriptlet và luật `:has-text` của uBlock, không đếm được số mục đã chặn, chưa có chọn phần tử để ẩn, chưa nhận diện banner tự chế của trang, DNS riêng và tách gói: có từ Bản 5 (mục 15).
 - **Chặn quảng cáo:** tải EasyList, ABPVN, uBlock, Peter Lowe (EasyPrivacy tắt sẵn vì nặng), đổi sang `WKContentRuleList`, 25.000 quy tắc một danh sách, danh sách hỏng thì chia đôi. Bản nháp Python thử trên danh sách thật ra khoảng 60.000 quy tắc chặn, 12.500 ẩn; **bản Swift và việc WebKit có nhận hay không thì chưa thử**. Mỗi tuần tự làm mới.
 - **Bắt video:** `capture.js` (chuỗi trong `CaptureScript.swift` phải giống `research/capture/capture.js`, thêm `ua`). Chạy lại bài thử Chromium 7/7. App đọc trước HLS để hiện chất lượng, độ dài; luồng có khoá bản quyền thì không cho phát.
 - **Phát:** VLC, gửi kèm Referer và User-Agent. VLC 3 không nhận cookie nên trang đòi cookie có thể không phát được. Đoạn HLS có "đầu giả" chưa làm sạch (làm chung với phần Tải về). Phim web không lưu vào Tiếp tục xem.
@@ -212,5 +214,19 @@ Việc cụ thể khi mở giai đoạn 1:
 - **Màn Tải về** ghi rõ phim nằm ở Thư viện → Trên máy / app Tệp → Trên iPhone → readerPM.
 - **Ô địa chỉ:** lỗi do `opacity(0)` làm iOS không nhận chạm; giờ dùng chữ trong suốt.
 - **Cần thử:** file MP4 tải về có lưu vào app Ảnh, mở bằng app khác được không; xem ngay ở trang giấu phim dưới dạng ảnh, tua, nghỉ rồi mở lại app; luồng có tiếng riêng; luồng trực tiếp; tải NAS cả ba kiểu, rời app rồi tiếp; kéo ngang có lẫn với vuốt dọc không.
+
+## 15. Bản 5: Mạng và DNS, yt-dlp, bài thử tự động
+- **Mạng và DNS** (Cài đặt → Duyệt web), chuyển từ `WebFrag`, `WebDoh`: proxy CONNECT ở 127.0.0.1, gắn vào `WKWebsiteDataStore.proxyConfigurations` và `URLSession` của phim web (iOS 17). PikPak, NAS, dịch phụ đề nối thẳng. Mặc định: tách gói bật (kiểu `both`), DNS của máy, tự vượt chặn bật (nối không được thì hỏi lại ở Cloudflare, hoặc Google nếu đang dùng Cloudflare).
+- **Hai cái bẫy đã gặp, đừng quay lại:** (1) `NWParameters.PrivacyContext.requireEncryptedNameResolution` không đổi DNS thật, phải tự hỏi (`SecureDNS.lookup`, RFC 8484, đi qua chính proxy với địa chỉ số ghi sẵn). (2) `ProxyConfiguration.allowFailover = true` làm trang DNS đã chặn vẫn mở theo đường thường: phải để `false`.
+- VLC mở thẳng link mp4 trên web (không phải HLS) chưa đi qua proxy.
+- **yt-dlp:** Python 3.13 (BeeWare b20) + yt-dlp 2026.12.12, chỉ đọc trang lấy link (`rpm_ytdl.py`), app tự xem và tải. Nút "Đọc trang bằng yt-dlp" trong bảng video, và "Tìm video bằng yt-dlp" trong menu trang. Hình tiếng riêng (mp4 + m4a) thì tải hai file rồi ghép bằng AVFoundation. DASH chia mẩu, webm bị bỏ qua. YouTube chưa có bộ chạy JS nên có thể thiếu chất lượng hoặc lỗi (Sơn không cần). Cập nhật bằng nút ở Cài đặt (tải từ PyPI, kiểm mã băm), mở lại app mới có hiệu lực.
+- Module `.so` của Python thành framework trong gói (`embed_python.sh`); phải dịch `.pyc` bằng đúng Python 3.13.
+- **Bài thử trên iPhone giả lập:** `gh workflow run thu.yml`, khoảng 5 phút máy macOS, chạy `SelfTest.swift` và chụp màn hình (ảnh in base64 trong log, dòng `ANH`, vì tài khoản đã hết chỗ chứa artifact). 22/12: đạt hết, trừ Mullvad (máy GitHub không nối tới được, chưa rõ ở Việt Nam). Nên chạy trước mỗi lần dựng bản có mã khó. Bài thử cũng xác nhận phần Bản 4: HLS ra MP4, phim giấu trong ảnh xem ngay, tua và tải được.
+- **ffmpeg:** chưa gắn. FFmpegKit bản cũ đã ngừng (1/2025); bản nối tiếp FFmpegKitNext (7/2026) chỉ phát hành mã nguồn, phải tự dựng. Hiện không cần: đổi `.ts` có `ts2mp4.c`, ghép hình tiếng có AVFoundation. Cần khi: webm/mkv, AC-3, đốt phụ đề, hoặc phụ đề AI phải đọc tiếng từ mọi loại file.
+
+## 16. So với readerPM Android (22/12, để Sơn chọn)
+- **Đã có:** PikPak, NAS, VLC, phụ đề rời, SubtitleCat, dịch Groq/Gemini, trình duyệt, chặn quảng cáo, DNS, tách gói, bắt video, HLS, yt-dlp, tải về, tua bằng kéo ngang.
+- **Chưa có, làm được:** Telegram; phụ đề AI; hẹn giờ tắt; PiP; chế độ kín đáo; khoá app; chọn phần tử để ẩn, danh sách lọc riêng; dọn dung lượng; đo tốc độ; màu giao diện khác; thông tin phim theo mã; xem trước ảnh, đọc file chữ; "Tải tạm"; Lưu rồi phát link chia sẻ; qBittorrent trên NAS.
+- **Bỏ theo ý Sơn:** torrent trên máy, dịch trên máy, mô hình AI nặng, app tự cập nhật, tìm torrent.
 
 **Dựng từ phiên Claude:** `gh workflow run build.yml` để chạy; xem release bằng `gh api repos/PrimoGin/readerPM-iOS/releases` (`gh release` dùng GraphQL nên bị chặn). Dựng xong phải mở .ipa kiểm tra trước khi báo Sơn.
