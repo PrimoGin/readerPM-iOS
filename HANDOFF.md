@@ -1,0 +1,98 @@
+# HANDOFF – readerPM-iOS
+
+Bàn giao cho phiên làm app iPhone. Viết 22/12/2026 11:30. **Đọc mục 0 trước.**
+Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ ghi tên secret.
+
+## 0. Trạng thái
+- **Chưa có mã app.** Chưa chạy CI lần nào, chưa có .ipa nào.
+- Đã có: khung `project.yml` (XcodeGen), `.github/workflows/build.yml`, bản thử bắt link và minh hoạ trong `research/`. Khung mới chỉ kiểm tra đúng cú pháp YAML, **chưa dựng thử**.
+- Sơn đã duyệt minh hoạ ("Minh họa đẹp, ok"), đã tạo repo này, máy là **iPhone 15 Pro** (chưa biết phiên bản iOS; máy ra đời với iOS 17 nên đặt tối thiểu iOS 17).
+- Phiên cũ giữ lại cho app Android; **app iOS làm ở phiên mới**.
+- **Việc kế tiếp:** giai đoạn 1 (mục 3).
+
+**Câu mở đầu Sơn dán vào phiên mới:**
+> Anh làm app readerPM cho iPhone. Repo private PrimoGin/readerPM-iOS, nhánh main. Em đọc HANDOFF.md rồi làm tiếp với anh từ giai đoạn 1. Mã Android để tham khảo ở PrimoGin/readerPM, nhánh claude/project-thread-4u05yu. Nhớ: viết tiếng Việt, bàn với anh trước, chỉ dựng khi anh nói build; commit chưa dựng thêm [skip ci]; làm đến đâu viết HANDOFF đến đấy.
+
+## 1. Cách làm việc với Sơn
+- Trả lời tiếng Việt, xưng em gọi anh. Bàn trước, đổi giao diện lớn thì vẽ minh hoạ trước.
+- **Chỉ dựng khi Sơn nói "build".** Workflow chạy khi push `main`, nên mọi commit khác phải có `[skip ci]`. Repo private, phút máy macOS đắt hơn Linux: gom việc rồi mới dựng.
+- Làm đến đâu cập nhật HANDOFF đến đấy, kể cả mục 0.
+- Nói rõ cái gì đã thử, cái gì chưa. Có gì chưa rõ mục đích thì hỏi trước, đừng từ chối ngay.
+- App chỉ để Sơn tự dùng giải trí, không chia sẻ.
+- Khoá, mật khẩu (PikPak, NAS, Gemini, Groq, Telegram api_id/api_hash): Sơn tự nhập trong app, lưu Keychain, không gửi qua chat, không cho vào log hay bản sao lưu.
+
+**Ranh giới đã thống nhất:** không gắn bộ tìm phim/torrent (Torrentio, kho Stremio, "tự thêm nguồn rồi hiện bảng kết quả"); không lách giới hạn phía máy chủ PikPak; không phá DRM. Đoạn HLS có "đầu giả" trước byte 0x47 thì làm sạch chung cho mọi luồng, không viết riêng cho một trang: được.
+
+## 2. Phạm vi Sơn chốt (22/12 11:18)
+| Làm | Bỏ |
+|---|---|
+| PikPak, NAS, lõi VLC, phụ đề | Torrent |
+| Dịch bằng API Gemini và Groq | Dịch trên máy (Hy-MT3) |
+| Phụ đề AI bằng mô hình nhẹ (SenseVoice, Moonshine) | Mô hình nặng (Qwen3, Haas, Parakeet) |
+| Trình duyệt bắt link, tải video | Tải nền |
+| Thử gắn Python + yt-dlp | Tự cập nhật trong app |
+| Telegram | |
+
+Minh hoạ đã duyệt: https://claude.ai/artifact/UnrRBgVAYFknGXtbrC4Tty (riêng tư của Sơn), nguồn HTML ở `research/mockup/`:
+- **Main**: tab nguồn PikPak / NAS / Telegram / Trên máy, hàng Tiếp tục xem, danh sách thư mục; thanh dưới Thư viện / Trình duyệt / Tải về / Cài đặt.
+- **Browser**: bảng "Tìm thấy 2 video" có Xem ngay / Tải về và "Không đúng video? Đọc trang bằng yt-dlp".
+- **Downloads**: ô dán link, Đang tải, Đã xong.
+- **Ai**: Bộ nghe (Tự chọn / SenseVoice), Bộ dịch (Groq / Gemini, là lựa chọn), Hiện cả tiếng gốc, Chờ phụ đề khi tua.
+- **Player**: nằm ngang, viên "AI · Groq", phụ đề hai dòng, Tốc độ / Khung hình / Khoá màn hình / Tập kế.
+- Màu: nền #15122B, bề mặt #211D40, bề mặt 2 #2E2955, viền #3D3769, chữ #FFF4FA, chữ phụ #C9BCD9, nhấn #E6468E (nút #C42E73), nhấn 2 #B98AE0.
+
+## 3. Thứ tự làm
+1. PikPak, NAS, trình phát VLC, phụ đề, dịch Groq/Gemini.
+2. Trình duyệt bắt link, tải về, thử yt-dlp.
+3. Phụ đề AI: SenseVoice, Moonshine, Silero VAD.
+4. Telegram (TDLib).
+
+Việc cụ thể khi mở giai đoạn 1:
+- Thêm `Sources/Assets.xcassets` có **AppIcon** và màu **LaunchBg** (#15122B): `project.yml` đã nhắc tới, hiện chưa có.
+- Viết app SwiftUI theo minh hoạ, xoá `Sources/.gitkeep`.
+- Dựng lần đầu nên làm sớm (khi Sơn đồng ý) để biết VLC và SMB có biên dịch, liên kết được không.
+
+## 4. Mã Android để chuyển sang (không dùng lại trực tiếp được)
+Ở `PrimoGin/readerPM`, thư mục `app/src/main/java/com/sonhoang/pikpakreader/`:
+
+| File | Cần lấy |
+|---|---|
+| `PikPakApi.java` | Đăng nhập, làm mới token, captcha, liệt kê, lấy link |
+| `CaptchaActivity.java` | Trang xác minh, bắt `captcha_token` từ địa chỉ `xlaccsdk01:` |
+| `Nas.java`, `NasFs.java` | NAS smb / ftp / webdav; thử địa chỉ wifi nhà trước rồi Tailscale |
+| `Gemini.java`, `Groq.java` | Dịch, đếm lượt, chuyển mô hình |
+| `SubFile.java`, `AutoSub.java`, `AutoSubUi.java` | Đọc phụ đề, phụ đề AI |
+| `HlsGrab.java`, `HlsProxy.java`, `LocalServer.java` | Tải HLS, làm sạch đoạn cho VLC |
+
+**PikPak, những chỗ dễ sai:**
+- Hằng số (client id, version, SALTS, device id) và `captchaSign` chép nguyên từ `PikPakApi.java`; chữ ký là md5 nối lần lượt từng salt, thêm "1." ở đầu.
+- Làm mới token có 3 cách gửi (không secret / secret + User-Agent rỗng / secret + User-Agent trình duyệt), nhớ cách chạy được (`refresh_mode`). `invalid_grant`, 4126, 4011 là token chết: đăng nhập lại bằng mật khẩu đã nhớ.
+- Chỉ một yêu cầu làm mới token tại một lúc, các yêu cầu khác chờ (Swift: dùng actor, nhớ actor vẫn cho chen ở mỗi `await`, nên giữ chung một Task làm mới).
+- Mã 16, 4121, 4122 hoặc HTTP 401: làm mới token rồi thử lại một lần. Mã 9, 4002, `captcha_invalid`: xoá captcha rồi thử lại một lần.
+- Captcha trả về `url` thì mở WKWebView cho Sơn xác minh.
+- `getFile` dùng `usage=CACHE`; thiếu link gốc thì hỏi lại `usage=FETCH`. Liệt kê có phân trang, sắp xếp kiểu "Tập 2" trước "Tập 10".
+
+**Dịch:**
+- Gemini: hỏi danh sách mô hình của khoá rồi xếp chuỗi theo `PLAN`; hết lượt ngày của một mô hình thì sang mô hình sau; ngày tính theo giờ Los Angeles; tắt/giảm "thinking", bị báo lỗi 400 về thinking thì gửi lại không kèm.
+- Groq: mặc định `openai/gpt-oss-120b`, cách nhau ít nhất 2,5 giây; bị từ chối `response_format`/`reasoning` thì gửi lại không kèm.
+- Dùng chung lời dặn `Gemini.system(...)` (tên Trung đọc Hán-Việt, tên Nhật romaji) và `salvage` khi trả lời bị cắt.
+
+## 5. Thư viện đã xem
+- **VLC:** gói SPM `tylerjonesio/vlckit-spm`, thẻ `3.6.0` (có thật). Sản phẩm **VLCKitSPM**, trong mã `import VLCKitSPM` (xuất lại MobileVLCKit). 14,5 MB nén. Giao diện 3.x: `drawable`, `time`, `media.length`, `currentVideoSubTitleIndex`, `addPlaybackSlave(_:type:enforce:)`, `videoAspectRatio` là `char*`.
+- **SMB:** `amosavian/AMSMB2` 4.0.3, cần Swift tools 6.0 (Xcode 16 trở lên). `SMB2Manager(url:credential:)`, `connectShare(name:)`, `contentsOfDirectory(atPath:)` trả `[[URLResourceKey: Any]]`, `listShares()`. Chỉ dùng để duyệt; VLC có libsmb2 nên dự tính phát thẳng `smb://` (chưa thử). FTP, WebDAV chưa chọn cách làm.
+- **Telegram:** TDLibFramework (Swiftgram) 1.8.71, 22,7 MB nén.
+- **Phụ đề AI:** sherpa-onnx, chưa tìm thấy bản iOS dựng sẵn; repo đó có `.github/workflows/ios.yaml` để dựng xcframework. Ước khoảng 11 MB. Mô hình tải từ release `asr-models` của `PrimoGin/readerPM-Public-APK`.
+- Cả .ipa ước 65–75 MB, chưa kể mô hình.
+
+## 6. Bắt link và tải video
+- iPhone dùng WebKit (WKWebView), không có `shouldInterceptRequest`. `research/capture/capture.js` chèn bằng WKUserScript (atDocumentStart, mọi khung, content world = page), gửi về `webkit.messageHandlers.media` dạng `{url,how,type,page,top}`. Cookie lấy từ WKHTTPCookieStore. Chặn quảng cáo bằng WKContentRuleList.
+- `capture_test.py` chạy trên **Chromium, chưa phải WebKit**: 7/7 ca bắt được (m3u8 gốc, thẻ source, XHR kiểu hls.js, link không đuôi, iframe khác tên miền, worker, worker không đuôi). Không bắt được: worker không phải blob, trang chống hook, DRM. Chạy trong thư mục `research/capture`.
+- **yt-dlp:** Python 3.13-b20 iOS (BeeWare Python-Apple-support) rút gọn + yt-dlp 2026.12.12 = **11,4 MB nén**, ~34 MB sau cài. Bộ rút gọn mới thử trên Linux, **chưa chạy trên iPhone**. YouTube cần bộ chạy JS: thử plugin yt-dlp-apple-webkit-jsi.
+- yt-dlp chỉ đọc trang lấy link, app tự tải (cách của MDM). iOS không chạy chương trình con: ffmpeg phải là thư viện.
+
+## 7. Dựng và cài
+- Workflow: máy `macos-15` → `xcodegen generate` → `xcodebuild` không ký → bỏ phần armv7 → đóng `readerPM.ipa` → đăng release tag `test` của repo này (private, tải phải đăng nhập GitHub).
+- Cài như readestPM: ký bằng Apple ID miễn phí, hạn 7 ngày, tối đa 3 app mỗi máy (SideStore/AltStore tính một).
+- Bundle id `com.sonhoang.readerpm.ios`.
+- Môi trường Linux của Claude không có trình dịch Swift, nên lỗi biên dịch chỉ biết khi CI chạy.
+- Commit: `git -c user.name="Claude" -c user.email="noreply@anthropic.com" commit`.

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Trình duyệt bắt link</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:#FFF4FA}a:hover{color:#FFFFFF}
+button,input{font-family:inherit}
+</style>
+</helmet>
+<div style="position: relative; width: 390px; height: 844px; box-sizing: border-box; background: #15122B; color: #FFF4FA; font-family: -apple-system, 'SF Pro Text', system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+<div style="padding: 58px 12px 10px; display: flex; gap: 8px; align-items: center; background: #1B1735">
+<button aria-label="Quay lại" style="width: 44px; height: 44px; flex: none; border: 0; border-radius: 22px; background: #211D40; color: #FFF4FA; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"></path></svg></button>
+<label style="flex: 1; min-width: 0; height: 44px; border-radius: 14px; background: #211D40; display: flex; align-items: center; padding: 0 14px"><input aria-label="Địa chỉ trang" value="trang-phim.example" style="width: 100%; border: 0; background: transparent; color: #FFF4FA; font-size: 15px; outline: 0"></label>
+<button aria-label="Lưu dấu trang" style="width: 44px; height: 44px; flex: none; border: 0; border-radius: 22px; background: #211D40; color: #FFF4FA; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4l2.5 5.2 5.7.7-4.2 3.9 1.1 5.6L12 16.6l-5.1 2.8L8 13.8 3.8 9.9l5.7-.7z"></path></svg></button>
+</div>
+<div style="background: #F4F2F8; color: #2A1F3D; height: 330px; flex: none; padding: 18px 16px; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px">
+<div style="height: 196px; border-radius: 10px; background: #2A2536; color: #FFFFFF; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5.5v13l11-6.5z"></path></svg></div>
+<div style="font-size: 20px; font-weight: 700">Phim mẫu, tập 3</div>
+<div style="font-size: 14px; color: #5A4E6B">Trang web hiện bình thường ở phần này.</div>
+</div>
+<div style="flex: 1; margin-top: -22px; background: #211D40; border-radius: 24px 24px 0 0; padding: 10px 16px 0; display: flex; flex-direction: column; gap: 12px">
+<div style="width: 40px; height: 4px; border-radius: 2px; background: #6A60A0; align-self: center"></div>
+<h1 style="margin: 0; font-size: 20px; font-weight: 700">Tìm thấy 2 video</h1>
+<div style="background: #2E2955; border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 12px">
+<div><div style="font-size: 16px; font-weight: 600">HLS · 1080p</div><div style="font-size: 13px; color: #C9BCD9; margin-top: 3px">Có sẵn tiếng · dài 1 giờ 42 phút</div></div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px"><button style="height: 44px; border: 0; border-radius: 12px; background: #C42E73; color: #FFFFFF; font-size: 15px; font-weight: 600">Xem ngay</button><button style="height: 44px; border: 0; border-radius: 12px; background: #4A4280; color: #FFF4FA; font-size: 15px">Tải về</button></div>
+</div>
+<div style="background: #2E2955; border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 12px">
+<div><div style="font-size: 16px; font-weight: 600">MP4 · 720p</div><div style="font-size: 13px; color: #C9BCD9; margin-top: 3px">860 MB</div></div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px"><button style="height: 44px; border: 0; border-radius: 12px; background: #C42E73; color: #FFFFFF; font-size: 15px; font-weight: 600">Xem ngay</button><button style="height: 44px; border: 0; border-radius: 12px; background: #4A4280; color: #FFF4FA; font-size: 15px">Tải về</button></div>
+</div>
+<button style="height: 48px; border: 1px solid #6A60A0; border-radius: 14px; background: #211D40; color: #FFF4FA; font-size: 15px">Không đúng video? Đọc trang bằng yt-dlp</button>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

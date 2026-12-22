@@ -1,0 +1,35 @@
+name: Dựng ipa
+# Commit không cần dựng thì ghi [skip ci]. Chỉ dựng khi Sơn nói "build": máy macOS tốn phút hơn Linux nhiều.
+on:
+  push: { branches: [main] }
+  workflow_dispatch:
+permissions: { contents: write }
+concurrency: { group: ipa, cancel-in-progress: true }
+jobs:
+  ipa:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tạo project
+        run: |
+          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+          xcodegen generate
+          xcodebuild -version
+      - name: Dựng (không ký, Sơn tự ký lúc cài)
+        run: |
+          set -o pipefail
+          xcodebuild -project readerPM.xcodeproj -scheme readerPM -configuration Release -sdk iphoneos \
+            -destination 'generic/platform=iOS' -derivedDataPath build ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tee build.log | grep -E "error:|warning: unre|BUILD|Resolved" || (grep -E "error" build.log | head -60; exit 1)
+      - name: Đóng gói
+        run: |
+          mkdir -p Payload && cp -R build/Build/Products/Release-iphoneos/readerPM.app Payload/
+          # bỏ phần armv7 của VLC cho nhẹ
+          for f in Payload/readerPM.app/Frameworks/*.framework; do b="$f/$(basename "$f" .framework)"; if [ "$(lipo -archs "$b" | wc -w)" -gt 1 ]; then lipo "$b" -thin arm64 -output "$b"; fi; done
+          zip -qry readerPM.ipa Payload && ls -l readerPM.ipa
+      - name: Lên bản thử
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release delete test --yes --cleanup-tag 2>/dev/null || true
+          gh release create test readerPM.ipa --prerelease --target "$GITHUB_SHA" --title "Bản thử $(date -u +%d/%m)" --notes "$(git log -1 --pretty=%B)"
