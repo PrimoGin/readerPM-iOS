@@ -72,7 +72,8 @@ final class PlayerModel: NSObject, Identifiable {
     private(set) var subtitleTrack: Int32 = -1
     private(set) var speed: Float = 1
     private(set) var fit = PictureFit.fit
-    private var siblings: [PlayItem]?
+    private var folder: [LibraryEntry]?
+    let subtitles: SubtitleModel
 
     @ObservationIgnored var onClose: (() -> Void)?
     @ObservationIgnored let surface = PlayerSurface(frame: .zero)
@@ -88,6 +89,7 @@ final class PlayerModel: NSObject, Identifiable {
     @ObservationIgnored private var hintTask: Task<Void, Never>?
     @ObservationIgnored private var levelTask: Task<Void, Never>?
     @ObservationIgnored private var started = false
+    @ObservationIgnored private var ticks = 0
     @ObservationIgnored private var lastTime: Int64 = -1
     @ObservationIgnored private var lastMove = Date.distantPast
     @ObservationIgnored private var lastSave = Date()
@@ -100,9 +102,11 @@ final class PlayerModel: NSObject, Identifiable {
     @ObservationIgnored private var firstBrightness: CGFloat?
     @ObservationIgnored private var closed = false
 
-    init(item: PlayItem, siblings: [PlayItem]?, history: WatchHistory, catalog: Catalog) {
+    init(item: PlayItem, folder: [LibraryEntry]?, history: WatchHistory, catalog: Catalog,
+         subtitles: SubtitleModel) {
         self.item = item
-        self.siblings = siblings
+        self.folder = folder
+        self.subtitles = subtitles
         self.history = history
         self.catalog = catalog
         super.init()
@@ -120,16 +124,17 @@ final class PlayerModel: NSObject, Identifiable {
             name: AVAudioSession.interruptionNotification, object: nil)
         ticker = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: .milliseconds(500))
+                try? await Task.sleep(for: .milliseconds(100))
                 guard let self else { return }
                 self.tick()
             }
         }
-        if siblings == nil {
+        if folder == nil {
             let first = item
             Task { [weak self] in
-                guard let found = try? await self?.catalog.siblings(of: first) else { return }
-                self?.siblings = found
+                guard let found = try? await self?.catalog.neighbours(of: first), let self, !self.closed else { return }
+                self.folder = found
+                self.subtitles.open(for: self.item, folder: found)
             }
         }
         open(item, at: history.entries[item.id]?.position ?? 0)
@@ -141,6 +146,7 @@ final class PlayerModel: NSObject, Identifiable {
         save()
         opening?.cancel()
         ticker?.cancel()
+        subtitles.close()
         dropPlayer()
         NotificationCenter.default.removeObserver(self)
         UIApplication.shared.isIdleTimerDisabled = false
@@ -162,6 +168,9 @@ final class PlayerModel: NSObject, Identifiable {
         audioTracks = []
         subtitleTracks = []
         shapeDecided = false
+        subtitles.close()
+        subtitles.show(at: start)
+        if let folder { subtitles.open(for: next, folder: folder) }
         opening = Task {
             do {
                 let found = try await catalog.links(for: next)
@@ -182,6 +191,7 @@ final class PlayerModel: NSObject, Identifiable {
         let caching = 3000 // mili giây VLC đọc sẵn trước khi phát, như readerPM
         let p = VLCMediaPlayer(options: [
             "--http-reconnect", "--network-caching=\(caching)", "--audio-time-stretch", "--subsdec-encoding=UTF-8",
+            "--no-sub-autodetect-file", // app tự lo phụ đề rời
         ])
         // Mỗi lần phát một khung hình riêng, để VLC cũ dọn dẹp muộn không đụng khung mới.
         let view = UIView(frame: surface.bounds)
@@ -234,7 +244,7 @@ final class PlayerModel: NSObject, Identifiable {
         guard let p = player else { return }
         let now = Date()
         let length = Int64(p.media?.length.intValue ?? 0)
-        if length > 0 { duration = length }
+        if length > 0 && length != duration { duration = length }
 
         let time = Int64(p.time.intValue)
         if time > 0 && time != lastTime {
@@ -248,9 +258,16 @@ final class PlayerModel: NSObject, Identifiable {
             if let target = seekTarget, abs(time - target) < 3000 || now > seekDeadline { seekTarget = nil }
             if seekTarget == nil { position = time }
         }
+        // Đồng hồ VLC nhảy từng quãng khoảng 0,3 giây; tính thêm phần đã trôi để phụ đề lên đúng lúc.
+        if isPlaying && started {
+            let drift = min(now.timeIntervalSince(lastMove), 0.6) * Double(p.rate) * 1000
+            subtitles.show(at: position + (seekTarget == nil ? Int64(drift) : 0))
+        }
         // VLC báo "đang đệm" cả lúc phát êm, nên nhìn đồng hồ phim có chạy không.
-        isLoading = isPlaying && now.timeIntervalSince(lastMove) > 1.2
-        if started {
+        let waiting = isPlaying && now.timeIntervalSince(lastMove) > 1.2
+        if isLoading != waiting { isLoading = waiting }
+        ticks += 1
+        if started && ticks % 5 == 0 {
             refreshTracks(p)
             checkShape(p)
             if now.timeIntervalSince(lastSave) > 10 { save() }
@@ -323,6 +340,7 @@ final class PlayerModel: NSObject, Identifiable {
         seekDeadline = Date().addingTimeInterval(4)
         lastMove = Date()
         player.time = VLCTime(int: Int32(clamping: t))
+        subtitles.show(at: t)
     }
 
     /// Tua 10 giây; bấm liền tay thì số giây hiện ra cộng dồn.
@@ -385,10 +403,9 @@ final class PlayerModel: NSObject, Identifiable {
     // MARK: - Tập kế
 
     var nextItem: PlayItem? {
-        guard let siblings, let i = siblings.firstIndex(where: { $0.id == item.id }), i + 1 < siblings.count else {
-            return nil
-        }
-        return siblings[i + 1]
+        guard let films = folder?.filter(\.isVideo),
+              let i = films.firstIndex(where: { $0.playItem.id == item.id }), i + 1 < films.count else { return nil }
+        return films[i + 1].playItem
     }
 
     func playNext() {
@@ -401,10 +418,12 @@ final class PlayerModel: NSObject, Identifiable {
 
     private func refreshTracks(_ p: VLCMediaPlayer) {
         let audio = Self.tracks(p.audioTrackNames, p.audioTrackIndexes)
-        let subtitles = Self.tracks(p.videoSubTitlesNames, p.videoSubTitlesIndexes)
+        let inside = Self.tracks(p.videoSubTitlesNames, p.videoSubTitlesIndexes)
         if audio != audioTracks { audioTracks = audio }
-        if subtitles != subtitleTracks { subtitleTracks = subtitles }
+        if inside != subtitleTracks { subtitleTracks = inside }
         if audioTrack != p.currentAudioTrackIndex { audioTrack = p.currentAudioTrackIndex }
+        // Đang dùng file rời thì tắt phụ đề VLC tự bật trong phim, khỏi chồng chữ.
+        if subtitles.selected != nil && p.currentVideoSubTitleIndex != -1 { p.currentVideoSubTitleIndex = -1 }
         if subtitleTrack != p.currentVideoSubTitleIndex { subtitleTrack = p.currentVideoSubTitleIndex }
     }
 
@@ -420,7 +439,9 @@ final class PlayerModel: NSObject, Identifiable {
         audioTrack = id
     }
 
+    /// Phụ đề trong phim; -1 là tắt hết, kể cả file rời.
     func selectSubtitle(_ id: Int32) {
+        subtitles.select(nil)
         player?.currentVideoSubTitleIndex = id
         subtitleTrack = id
     }

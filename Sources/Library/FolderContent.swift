@@ -122,7 +122,7 @@ struct FolderContent: View {
                         .buttonStyle(.plain)
                 } else if file.isVideo {
                     Button {
-                        playback.play(file.playItem, siblings: files.filter(\.isVideo).map(\.playItem))
+                        playback.play(file.playItem, folder: files)
                     } label: {
                         FileRow(file: file, progress: playback.history.entries[file.playItem.id]?.progress)
                     }

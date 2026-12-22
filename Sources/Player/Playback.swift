@@ -9,13 +9,19 @@ final class Playback {
     let history = WatchHistory()
 
     @ObservationIgnored private let catalog: Catalog
+    @ObservationIgnored private let translators: Translators
 
-    init(catalog: Catalog) { self.catalog = catalog }
+    init(catalog: Catalog, translators: Translators) {
+        self.catalog = catalog
+        self.translators = translators
+    }
 
-    /// `siblings`: các phim cùng thư mục, để có "Tập kế"; bỏ trống thì trình phát tự hỏi kho.
-    func play(_ item: PlayItem, siblings: [PlayItem]? = nil) {
+    /// `folder`: mọi mục cùng thư mục, để có "Tập kế" và phụ đề rời; bỏ trống thì trình phát tự hỏi kho.
+    func play(_ item: PlayItem, folder: [LibraryEntry]? = nil) {
         guard current == nil else { return }
-        let model = PlayerModel(item: item, siblings: siblings, history: history, catalog: catalog)
+        let model = PlayerModel(
+            item: item, folder: folder, history: history, catalog: catalog,
+            subtitles: SubtitleModel(catalog: catalog, translators: translators))
         model.onClose = { [weak self] in self?.current = nil }
         current = model
         model.begin()

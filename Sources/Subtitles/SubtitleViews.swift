@@ -1,0 +1,221 @@
+import SwiftUI
+
+/// Chữ phụ đề trên hình: tiếng gốc nhỏ ở trên, bản dịch to ở dưới (minh hoạ số 5).
+struct SubtitleOverlay: View {
+    let subtitles: SubtitleModel
+    /// Nút đang hiện: nhấc chữ lên khỏi thanh tua.
+    let lifted: Bool
+
+    @Environment(\.verticalSizeClass) private var height
+
+    var body: some View {
+        let big: CGFloat = height == .compact ? 22 : 18
+        VStack(spacing: 3) {
+            Spacer()
+            if subtitles.translated.isEmpty {
+                line(subtitles.original, size: big, weight: .semibold)
+            } else {
+                if subtitles.showsOriginal { line(subtitles.original, size: big * 0.72, weight: .regular) }
+                line(subtitles.translated, size: big, weight: .semibold)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 24)
+        .padding(.bottom, lifted ? 112 : 14)
+        .animation(.easeOut(duration: 0.2), value: lifted)
+        .allowsHitTesting(false)
+    }
+
+    @ViewBuilder private func line(_ text: String, size: CGFloat, weight: Font.Weight) -> some View {
+        if !text.isEmpty {
+            Text(text)
+                .font(.system(size: size, weight: weight))
+                .multilineTextAlignment(.center)
+                .foregroundStyle(.white)
+                .shadow(color: .black, radius: 1, x: 0, y: 1)
+                .shadow(color: .black.opacity(0.9), radius: 3)
+        }
+    }
+}
+
+/// Nội dung bảng "Phụ đề" trong trình phát.
+struct SubtitlePanel: View {
+    let model: PlayerModel
+    let done: () -> Void
+
+    var body: some View {
+        @Bindable var subtitles = model.subtitles
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                row("Tắt", selected: subtitles.selected == nil && model.subtitleTrack == -1) {
+                    model.selectSubtitle(-1)
+                    done()
+                }
+
+                if !subtitles.choices.isEmpty {
+                    header("File phụ đề cùng thư mục")
+                    ForEach(subtitles.choices) { choice in
+                        row(choice.entry.name, selected: subtitles.selected == choice.id) {
+                            subtitles.select(choice.id)
+                            done()
+                        }
+                    }
+                }
+
+                let inside = model.subtitleTracks.filter { $0.id != -1 }
+                if !inside.isEmpty {
+                    header("Có sẵn trong phim")
+                    ForEach(inside) { track in
+                        row(track.name, selected: subtitles.selected == nil && track.id == model.subtitleTrack) {
+                            model.selectSubtitle(track.id)
+                            done()
+                        }
+                    }
+                }
+
+                if subtitles.choices.isEmpty && inside.isEmpty {
+                    Text("Phim này chưa có phụ đề nào.")
+                        .font(.subheadline)
+                        .foregroundStyle(Palette.textMuted)
+                        .padding(.vertical, 8)
+                }
+
+                header("Dịch")
+                if subtitles.canTranslate {
+                    Toggle("Dịch sang tiếng Việt", isOn: $subtitles.translates).frame(minHeight: 48)
+                    if subtitles.translates {
+                        Toggle("Hiện cả tiếng gốc", isOn: $subtitles.showsOriginal).frame(minHeight: 48)
+                    }
+                } else {
+                    Text(explanation)
+                        .font(.footnote)
+                        .foregroundStyle(Palette.textMuted)
+                        .padding(.vertical, 6)
+                }
+                if let note = subtitles.note {
+                    Text(note)
+                        .font(.footnote)
+                        .foregroundStyle(Palette.tabActive)
+                        .padding(.vertical, 6)
+                }
+            }
+            .tint(Palette.accentButton)
+            .padding(.bottom, 16)
+        }
+    }
+
+    private var explanation: String {
+        if model.subtitles.isLoading { return "Đang tải phụ đề…" }
+        if model.subtitles.selected != nil {
+            return model.subtitles.language == "vi" ? "Phụ đề này đã là tiếng Việt." : "Chưa đọc được phụ đề này."
+        }
+        return "Chỉ dịch được file phụ đề rời. Phụ đề nằm trong phim thì chỉ hiện được."
+    }
+
+    private func header(_ text: String) -> some View {
+        Text(text)
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(Palette.textMuted)
+            .padding(.top, 14)
+            .padding(.bottom, 2)
+    }
+
+    private func row(_ text: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack {
+                Text(text).multilineTextAlignment(.leading).lineLimit(3)
+                Spacer()
+                if selected { Image(systemName: "checkmark").foregroundStyle(Palette.tabActive) }
+            }
+            .frame(minHeight: 48)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// Màn nhập khoá Groq hoặc Gemini.
+struct KeyForm: View {
+    let engine: Translators.Engine
+
+    @Environment(Translators.self) private var translators
+    @Environment(\.dismiss) private var dismiss
+    @State private var key = ""
+    @State private var busy = false
+    @State private var message: String?
+    @State private var work: Task<Void, Never>?
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text(engine == .groq
+                        ? "Bộ dịch chính. Hết lượt thì app tự chuyển sang Gemini."
+                        : "Bộ dịch dự phòng, dùng khi Groq hết lượt.")
+                        .foregroundStyle(Palette.textMuted)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Khoá \(engine.rawValue)").font(.footnote.weight(.semibold))
+                        SecureField("", text: $key, prompt: Text(translators.hints[engine].map { "Đang dùng khoá \($0)" }
+                            ?? "Dán khoá vào đây").foregroundStyle(Palette.textMuted))
+                            .modifier(FieldBox())
+                    }
+                    Text("Lấy khoá miễn phí ở \(engine.keyPage). Khoá chỉ lưu trong Keychain của iPhone này.")
+                        .font(.footnote)
+                        .foregroundStyle(Palette.textMuted)
+                    if let message { Text(message).font(.subheadline) }
+                    Button(action: save) {
+                        HStack(spacing: 10) {
+                            if busy { ProgressView().tint(.white) }
+                            Text(busy ? "Đang thử…" : key.isEmpty ? "Thử khoá" : "Lưu và thử")
+                                .font(.body.weight(.semibold))
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 52)
+                        .background(Palette.accentButton, in: RoundedRectangle(cornerRadius: 14))
+                        .foregroundStyle(.white)
+                    }
+                    .disabled(busy || (key.isEmpty && translators.hints[engine] == nil))
+                    if translators.hints[engine] != nil {
+                        Button("Xoá khoá") {
+                            Task {
+                                do {
+                                    try await translators.setKey("", for: engine)
+                                    message = "Đã xoá khoá."
+                                } catch { message = error.localizedDescription }
+                            }
+                        }
+                        .foregroundStyle(Palette.tabActive)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .disabled(busy)
+                    }
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Palette.text)
+                .padding(20)
+            }
+            .background(Palette.background.ignoresSafeArea())
+            .navigationTitle(engine.rawValue)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Xong") { dismiss() } } }
+        }
+        .tint(Palette.tabActive)
+        .onDisappear { work?.cancel() }
+    }
+
+    private func save() {
+        busy = true
+        message = nil
+        work = Task {
+            do {
+                if !key.isEmpty {
+                    try await translators.setKey(key, for: engine)
+                    key = ""
+                }
+                message = try await translators.test(engine)
+            } catch {
+                message = errorText(error)
+            }
+            busy = false
+        }
+    }
+}

@@ -23,6 +23,7 @@ struct PlayerView: View {
             if let error = model.error {
                 failure(error)
             } else {
+                SubtitleOverlay(subtitles: model.subtitles, lifted: showsControls && !locked)
                 if model.isLoading {
                     ProgressView().controlSize(.large).tint(.white).allowsHitTesting(false)
                 }
@@ -125,6 +126,17 @@ struct PlayerView: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            if model.subtitles.translates, let engine = model.subtitles.engine {
+                Button { panel = .subtitle } label: {
+                    Text("Dịch · " + engine.rawValue)
+                        .font(.footnote.weight(.semibold))
+                        .padding(.horizontal, 14)
+                        .frame(minHeight: 34)
+                        .background(Palette.accentButton, in: Capsule())
+                        .frame(minHeight: 44)
+                }
+                .buttonStyle(.plain)
+            }
             icon("rotate.right", "Xoay màn hình", size: 19) { model.rotate(); hideLater() }
             icon("captions.bubble", "Phụ đề", size: 19) { panel = .subtitle }
             icon("speaker.wave.2", "Âm thanh", size: 19) { panel = .audio }
@@ -296,12 +308,14 @@ struct PlayerView: View {
                     Spacer()
                     icon("xmark", "Đóng bảng", size: 16) { self.panel = nil; hideLater() }
                 }
-                if choices.isEmpty {
-                    Text(panel == .subtitle ? "Phim này không có phụ đề đi kèm." : "Chưa đọc được rãnh tiếng.")
+                if panel == .subtitle {
+                    SubtitlePanel(model: model) { self.panel = nil; hideLater() }
+                } else if choices.isEmpty {
+                    Text("Chưa đọc được rãnh tiếng.")
                         .font(.subheadline)
                         .foregroundStyle(Palette.textMuted)
                 }
-                ScrollView {
+                if !choices.isEmpty { ScrollView {
                     VStack(spacing: 0) {
                         ForEach(choices) { choice in
                             Button {
@@ -323,7 +337,8 @@ struct PlayerView: View {
                             .accessibilityAddTraits(choice.selected ? .isSelected : [])
                         }
                     }
-                }
+                } }
+                Spacer(minLength: 0)
             }
             .padding(.leading, 20)
             .padding(.trailing, 12)
@@ -359,11 +374,7 @@ struct PlayerView: View {
                 }
             }
         case .subtitle:
-            return model.subtitleTracks.map { track in
-                Choice(id: "\(track.id)", title: track.name, selected: track.id == model.subtitleTrack) {
-                    model.selectSubtitle(track.id)
-                }
-            }
+            return [] // SubtitlePanel lo riêng
         }
     }
 

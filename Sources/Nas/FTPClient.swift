@@ -1,6 +1,6 @@
 import Foundation
 
-/// Liệt kê thư mục FTP (kiểu bị động). Phát phim thì VLC tự nối FTP, không đi qua đây.
+/// Liệt kê thư mục và tải file nhỏ qua FTP (kiểu bị động). Phát phim thì VLC tự nối FTP, không đi qua đây.
 struct FTPClient {
     let host: String
     let port: Int
@@ -9,21 +9,9 @@ struct FTPClient {
 
     /// `path` tính từ thư mục đăng nhập, cùng cách VLC hiểu địa chỉ `ftp://máy/đường/dẫn`.
     func list(_ path: String) async throws -> [NasFile] {
-        guard !path.contains("\n"), !path.contains("\r") else { throw NasError("Tên thư mục có ký tự lạ") }
         let control = TCPLink(host: host, port: port)
         defer { control.close() }
-        try await control.open(timeout: 10)
-        guard try await reply(control).code < 400 else { throw NasError("Máy chủ FTP từ chối kết nối") }
-
-        var answer = try await command(control, "USER " + (user.isEmpty ? "anonymous" : user))
-        if answer.code == 331 {
-            answer = try await command(control, "PASS " + (user.isEmpty ? "readerpm@" : password))
-        }
-        guard (200..<300).contains(answer.code) else {
-            throw NasError("Sai tên đăng nhập hoặc mật khẩu FTP")
-        }
-        _ = try await command(control, "OPTS UTF8 ON")
-        _ = try await command(control, "TYPE I")
+        try await login(control, for: path)
         if !path.isEmpty {
             guard try await command(control, "CWD " + path).code < 400 else {
                 throw NasError("Không mở được thư mục “\(path)” trên FTP")
@@ -40,6 +28,33 @@ struct FTPClient {
             return lines.compactMap { verb == "MLSD" ? Self.machineLine($0, in: path) : Self.humanLine($0, in: path) }
         }
         throw NasError("Máy chủ FTP không cho xem thư mục")
+    }
+
+    /// `path` tính từ thư mục đăng nhập.
+    func read(_ path: String) async throws -> Data {
+        let control = TCPLink(host: host, port: port)
+        defer { control.close() }
+        try await login(control, for: path)
+        let data = try await openData(control)
+        defer { data.close() }
+        guard try await command(control, "RETR " + path).code < 400 else { throw NasError("Không mở được file trên FTP") }
+        return try await data.readToEnd()
+    }
+
+    private func login(_ control: TCPLink, for path: String) async throws {
+        guard !path.contains("\n"), !path.contains("\r") else { throw NasError("Đường dẫn có ký tự lạ") }
+        try await control.open(timeout: 10)
+        guard try await reply(control).code < 400 else { throw NasError("Máy chủ FTP từ chối kết nối") }
+
+        var answer = try await command(control, "USER " + (user.isEmpty ? "anonymous" : user))
+        if answer.code == 331 {
+            answer = try await command(control, "PASS " + (user.isEmpty ? "readerpm@" : password))
+        }
+        guard (200..<300).contains(answer.code) else {
+            throw NasError("Sai tên đăng nhập hoặc mật khẩu FTP")
+        }
+        _ = try await command(control, "OPTS UTF8 ON")
+        _ = try await command(control, "TYPE I")
     }
 
     private func command(_ link: TCPLink, _ text: String) async throws -> (code: Int, text: String) {

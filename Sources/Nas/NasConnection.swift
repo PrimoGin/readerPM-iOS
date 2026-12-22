@@ -23,15 +23,24 @@ actor NasConnection {
 
     /// `patient`: lần thử đầu trong màn thêm NAS, chờ lâu hơn vì iPhone có thể đang hỏi quyền mạng cục bộ.
     func list(_ path: String, patient: Bool = false) async throws -> [NasFile] {
+        try await retrying { try await self.listOnce(path, patient: patient) }
+    }
+
+    /// Tải trọn một file nhỏ (phụ đề).
+    func read(_ path: String, limit: Int) async throws -> Data {
+        try await retrying { try await self.readOnce(path, limit: limit) }
+    }
+
+    /// Vừa rời wifi nhà hoặc NAS ngắt kết nối cũ: dò đường lại một lần.
+    private func retrying<T>(_ work: () async throws -> T) async throws -> T {
         let hadRoute = route != nil
         do {
-            return try await listOnce(path, patient: patient)
+            return try await work()
         } catch {
             try Task.checkCancellation()
             reset()
-            // Vừa rời wifi nhà hoặc NAS ngắt kết nối cũ: dò đường lại một lần.
             guard hadRoute else { throw friendly(error) }
-            do { return try await listOnce(path, patient: patient) } catch {
+            do { return try await work() } catch {
                 reset()
                 throw friendly(error)
             }
@@ -112,7 +121,26 @@ actor NasConnection {
         }
     }
 
-    private func listSMB(_ path: String, host: String) async throws -> [NasFile] {
+    private func readOnce(_ path: String, limit: Int) async throws -> Data {
+        let host = try await currentHost(patient: false)
+        switch server.kind {
+        case .smb:
+            let (manager, base) = try await openShare(host)
+            let range: Range<Int64> = 0..<Int64(limit)
+            let data: Data = try await manager.contents(atPath: NasPath.join(base, path), range: range, progress: nil)
+            return data
+        case .ftp:
+            return try await FTPClient(host: host, port: server.actualPort, user: server.user, password: server.password)
+                .read(NasPath.join(server.path, path))
+        case .webdav:
+            let base = "\(server.https ? "https" : "http")://\(host):\(server.actualPort)"
+            return try await WebDAVClient(base: base, user: server.user, password: server.password)
+                .read(NasPath.join(server.path, path))
+        }
+    }
+
+    /// Nối tới thư mục chia sẻ; trả về cả phần thư mục con ghi kèm trong cấu hình.
+    private func openShare(_ host: String) async throws -> (manager: SMB2Manager, base: String) {
         let parts = NasPath.trim(server.path).split(separator: "/", maxSplits: 1).map(String.init)
         guard let share = parts.first else { throw NasError("Chưa nhập tên thư mục chia sẻ của NAS") }
         let manager: SMB2Manager
@@ -131,8 +159,12 @@ actor NasConnection {
             manager = made
         }
         try await manager.connectShare(name: share)
-        let folder = NasPath.join(parts.count > 1 ? parts[1] : "", path)
-        return try await manager.contentsOfDirectory(atPath: folder).compactMap { item in
+        return (manager, parts.count > 1 ? parts[1] : "")
+    }
+
+    private func listSMB(_ path: String, host: String) async throws -> [NasFile] {
+        let (manager, base) = try await openShare(host)
+        return try await manager.contentsOfDirectory(atPath: NasPath.join(base, path)).compactMap { item in
             guard let name = item[.nameKey] as? String, !name.hasPrefix(".") else { return nil }
             let isFolder = (item[.isDirectoryKey] as? NSNumber)?.boolValue ?? false
             return NasFile(

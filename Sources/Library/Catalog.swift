@@ -22,6 +22,7 @@ struct LibraryEntry: Identifiable, Hashable {
     let folder: Folder?
     let isVideo: Bool
     let isSubtitle: Bool
+    let size: Int64
     /// Chỉ so sánh được trong cùng một thư mục.
     let modified: String
     let playItem: PlayItem
@@ -34,7 +35,8 @@ struct LibraryEntry: Identifiable, Hashable {
         detail = f.detail
         folder = f.isFolder ? .pikPak(id: f.id) : nil
         isVideo = !f.isFolder && f.isVideo
-        isSubtitle = f.isSubtitle
+        isSubtitle = !f.isFolder && f.isSubtitle
+        size = f.size
         modified = f.modified
         playItem = PlayItem(source: .pikPak, fileId: f.id, folderId: f.parentId, name: f.name)
     }
@@ -46,7 +48,8 @@ struct LibraryEntry: Identifiable, Hashable {
         detail = f.isFolder ? "Thư mục" : f.size > 0 ? PikPakFile.sizeText(f.size) : ext.uppercased()
         folder = f.isFolder ? .nas(server: server, path: f.path) : nil
         isVideo = !f.isFolder && PikPakFile.videoExtensions.contains(ext)
-        isSubtitle = PikPakFile.subtitleExtensions.contains(ext)
+        isSubtitle = !f.isFolder && PikPakFile.subtitleExtensions.contains(ext)
+        size = f.size
         modified = f.modified.map { String(format: "%014.0f", $0.timeIntervalSince1970) } ?? ""
         playItem = PlayItem(source: .nas, server: server, fileId: f.path, folderId: NasPath.parent(f.path), name: f.name)
     }
@@ -85,10 +88,30 @@ final class Catalog {
         }
     }
 
-    func siblings(of item: PlayItem) async throws -> [PlayItem] {
+    /// Mọi mục cùng thư mục với phim: các tập khác và file phụ đề.
+    func neighbours(of item: PlayItem) async throws -> [LibraryEntry] {
         let folder: Folder = item.source == .pikPak
             ? .pikPak(id: item.folderId) : .nas(server: item.server ?? "", path: item.folderId)
-        return try await list(folder).filter(\.isVideo).map(\.playItem)
+        return try await list(folder)
+    }
+
+    /// Tải trọn một file nhỏ (phụ đề).
+    func data(of entry: LibraryEntry, limit: Int) async throws -> Data {
+        guard entry.size <= Int64(limit) else { throw NasError("file quá lớn") }
+        let item = entry.playItem
+        switch item.source {
+        case .nas:
+            return try await nas.read(server: item.server ?? "", path: item.fileId, limit: limit)
+        case .pikPak:
+            let link = try await pikpak.file(id: item.fileId).originalLink
+            guard let url = URL(string: link), !link.isEmpty else { throw PikPakError.message("PikPak không trả link") }
+            var request = URLRequest(url: url, timeoutInterval: 30)
+            request.setValue(PikPakAPI.userAgent, forHTTPHeaderField: "User-Agent")
+            let (data, response) = try await URLSession.shared.data(for: request)
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            guard (200..<300).contains(status) else { throw PikPakError.message("PikPak trả lỗi \(status)") }
+            return data
+        }
     }
 
     func links(for item: PlayItem) async throws -> [PlayLink] {

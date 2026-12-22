@@ -24,6 +24,10 @@ final class NasModel {
         try await connection(id).link(path)
     }
 
+    func read(server id: String, path: String, limit: Int) async throws -> Data {
+        try await connection(id).read(path, limit: limit)
+    }
+
     /// Nối thử với thông tin vừa nhập, chưa lưu. Trả về "thấy 12 mục, qua wifi nhà".
     func test(_ server: NasServer) async throws -> String {
         let connection = NasConnection(server)

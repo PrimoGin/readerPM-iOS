@@ -4,6 +4,7 @@ struct RootView: View {
     @State private var pikpak: PikPakModel
     @State private var nas: NasModel
     @State private var catalog: Catalog
+    @State private var translators: Translators
     @State private var playback: Playback
 
     init() {
@@ -13,7 +14,9 @@ struct RootView: View {
         let catalog = Catalog(pikpak: pikpak, nas: nas)
         _nas = State(initialValue: nas)
         _catalog = State(initialValue: catalog)
-        _playback = State(initialValue: Playback(catalog: catalog))
+        let translators = Translators()
+        _translators = State(initialValue: translators)
+        _playback = State(initialValue: Playback(catalog: catalog, translators: translators))
     }
 
     var body: some View {
@@ -31,6 +34,7 @@ struct RootView: View {
         .environment(pikpak)
         .environment(nas)
         .environment(catalog)
+        .environment(translators)
         .environment(playback)
         // Đang mở phim thì tấm xác minh phải hiện từ trình phát, không hiện được từ màn nằm dưới.
         .captchaSheet(pikpak, active: playback.current == nil)

@@ -11,23 +11,15 @@ struct WebDAVClient {
         guard let url = URL(string: base + "/" + (full.isEmpty ? "" : full + "/")) else {
             throw NasError("Địa chỉ WebDAV không hợp lệ")
         }
-        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
+        var request = self.request(url)
         request.httpMethod = "PROPFIND"
         request.setValue("1", forHTTPHeaderField: "Depth")
         request.setValue("application/xml; charset=utf-8", forHTTPHeaderField: "Content-Type")
-        if !user.isEmpty {
-            let pair = Data((user + ":" + password).utf8).base64EncodedString()
-            request.setValue("Basic " + pair, forHTTPHeaderField: "Authorization")
-        }
         request.httpBody = Data("""
         <?xml version="1.0"?><d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/><d:getcontentlength/>\
         <d:getlastmodified/></d:prop></d:propfind>
         """.utf8)
-        let (data, response) = try await URLSession.shared.data(for: request)
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        if status == 401 || status == 403 { throw NasError("Sai tên đăng nhập hoặc mật khẩu WebDAV") }
-        if status == 404 { throw NasError("Không thấy thư mục này trên WebDAV") }
-        guard (200..<300).contains(status) else { throw NasError("WebDAV trả lỗi \(status)") }
+        let data = try await send(request)
 
         let reader = DavReader()
         let parser = XMLParser(data: data)
@@ -43,6 +35,32 @@ struct WebDAVClient {
             return NasFile(name: name, path: NasPath.join(path, name), isFolder: entry.isFolder,
                            size: entry.size, modified: entry.modified)
         }
+    }
+
+    /// `path` tính từ gốc máy chủ.
+    func read(_ path: String) async throws -> Data {
+        guard let url = URL(string: base + "/" + NasPath.escapePath(path)) else {
+            throw NasError("Địa chỉ WebDAV không hợp lệ")
+        }
+        return try await send(request(url))
+    }
+
+    private func request(_ url: URL) -> URLRequest {
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
+        if !user.isEmpty {
+            let pair = Data((user + ":" + password).utf8).base64EncodedString()
+            request.setValue("Basic " + pair, forHTTPHeaderField: "Authorization")
+        }
+        return request
+    }
+
+    private func send(_ request: URLRequest) async throws -> Data {
+        let (data, response) = try await URLSession.shared.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if status == 401 || status == 403 { throw NasError("Sai tên đăng nhập hoặc mật khẩu WebDAV") }
+        if status == 404 { throw NasError("Không thấy thư mục này trên WebDAV") }
+        guard (200..<300).contains(status) else { throw NasError("WebDAV trả lỗi \(status)") }
+        return data
     }
 }
 

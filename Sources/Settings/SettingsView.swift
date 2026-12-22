@@ -2,6 +2,8 @@ import SwiftUI
 
 struct SettingsView: View {
     @Environment(PikPakModel.self) private var pikpak
+    @Environment(Translators.self) private var translators
+    @State private var editingKey: Translators.Engine?
 
     @State private var confirmsLogout = false
     @State private var asksPassword = false
@@ -17,9 +19,9 @@ struct SettingsView: View {
                     section("NAS") { NasList(opens: false) }
                     section("Nguồn khác") { later("Telegram") }
                     section("Dịch phụ đề") {
-                        later("Khoá Groq")
+                        key(.groq)
                         line
-                        later("Khoá Gemini")
+                        key(.gemini)
                     }
                 }
                 .foregroundStyle(Palette.text)
@@ -29,6 +31,7 @@ struct SettingsView: View {
             .navigationTitle("Cài đặt")
             .toolbarBackground(Palette.background, for: .navigationBar)
         }
+        .sheet(item: $editingKey) { KeyForm(engine: $0) }
         .confirmationDialog("Đăng xuất PikPak?", isPresented: $confirmsLogout, titleVisibility: .visible) {
             Button("Đăng xuất", role: .destructive) { Task { await pikpak.logout() } }
             Button("Huỷ", role: .cancel) {}
@@ -99,6 +102,14 @@ struct SettingsView: View {
     }
 
     private var line: some View { Divider().overlay(Palette.border) }
+
+    private func key(_ engine: Translators.Engine) -> some View {
+        Button { editingKey = engine } label: {
+            row("Khoá " + engine.rawValue, note: translators.hints[engine] ?? "Chưa nhập")
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
 
     private func later(_ name: String) -> some View { row(name, note: "Sắp có") }
 

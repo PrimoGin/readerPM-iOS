@@ -107,7 +107,7 @@ func errorText(_ error: Error) -> String? {
         case .cancelled: return nil
         case .timedOut: return "Hết thời gian chờ, anh thử lại nhé."
         case .notConnectedToInternet, .cannotFindHost, .cannotConnectToHost, .networkConnectionLost, .dnsLookupFailed:
-            return "Không có mạng hoặc không vào được PikPak."
+            return "Không có mạng hoặc máy chủ không trả lời."
         default: break
         }
     }

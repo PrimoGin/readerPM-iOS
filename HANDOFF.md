@@ -11,13 +11,14 @@ Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ gh
   - `readerPMApp`, `RootView` (4 tab, tấm xác minh), `Theme` (màu), `Keychain`.
   - `PikPak/`: `PikPakAPI` (actor, gọi mạng), `PikPakSession` (phiên trong Keychain), `PikPakFile` (đọc JSON), `PikPakModel` (trạng thái cho giao diện), `CaptchaSheet`, `PikPakLoginForm`.
   - `Nas/`: `NasServer` (cấu hình, Keychain), `NasConnection` (dò đường, liệt kê, link phát), `TCPLink`, `FTPClient`, `WebDAVClient`, `NasModel` (danh sách máy, quét wifi), `NasViews` (danh sách, màn thêm/sửa).
+  - `Subtitles/`: `SubtitleFile` (đọc srt/vtt/ass, đoán bảng mã, tiếng, khớp tên), `SubtitleModel` (tự bật, dịch trước, đưa câu lên hình), `TranslateFormat` (lời dặn, JSON, `parse`), `GroqClient`, `GeminiClient`, `Translators` (Groq trước), `SubtitleViews` (chữ trên hình, bảng Phụ đề, màn nhập khoá).
   - `Library/`: `LibraryView` (chọn nguồn), `Catalog` (cổng chung mọi nguồn: liệt kê, link phát, tập cùng thư mục), `FolderContent` (danh sách, thư mục con, sắp xếp). `Settings/SettingsView`.
   - `Player/`: `PlayerModel` (điều khiển VLC), `PlayerView` (nút, bảng chọn), `PlayerGestures` (cử chỉ), `ScreenOrientation` (xoay), `WatchHistory` (chỗ xem dở, `PlayItem`), `Playback` (mở/đóng).
   - `Assets.xcassets`: LaunchBg #15122B, AppIcon 1024×1024 nền kem #FFF3DC (con rồng giấy Sơn gửi).
 - Sơn đã duyệt minh hoạ ("Minh họa đẹp, ok"), đã tạo repo này, máy là **iPhone 15 Pro** (chưa biết phiên bản iOS; máy ra đời với iOS 17 nên đặt tối thiểu iOS 17).
 - Phiên cũ giữ lại cho app Android; **app iOS làm ở phiên mới**.
-- **Bước 4 (NAS) đã viết xong mã, CHƯA DỰNG** (22/12, sau bản `3e1460c`). Sơn chưa thử máy được nên bảo làm tiếp; bản .ipa ở release `test` là `3e1460c`, chưa có NAS.
-- **Việc kế tiếp:** bàn với Sơn bước 5 (phụ đề rời, dịch Gemini/Groq) rồi viết. Khi Sơn nói "build" thì dựng cả NAS; sửa lỗi Sơn gặp trên máy theo danh sách mục 8.
+- **Bước 4 (NAS) và bước 5 (phụ đề rời, dịch Groq/Gemini) đã viết xong mã, CHƯA DỰNG** (22/12, sau bản `3e1460c`). Sơn chưa thử máy được nên bảo làm tiếp; bản .ipa ở release `test` là `3e1460c`, chưa có hai phần này.
+- **Việc kế tiếp:** giai đoạn 1 đã đủ mã. Chờ Sơn nói "build" để dựng gộp bước 4 và 5, sửa lỗi biên dịch, rồi Sơn thử theo mục 8, 9, 10. Xong mới sang giai đoạn 2 (bàn trước).
 - Minh hoạ 6, 7, 8 (Đăng nhập, Xác minh, Cài đặt) Sơn đã duyệt 22/12 11:47.
 - Quyết định 22/12 (Sơn): bắt đầu bằng khung + màn Main; NAS làm SMB, FTP, WebDAV cùng lúc; icon do Sơn gửi, nền kem.
 - Sơn chốt thứ tự mới (22/12 11:42): PikPak → VLC cơ bản → **dựng lần đầu** (vẫn chờ Sơn nói build) → NAS → phụ đề và dịch. Đề xuất chưa làm đăng nhập bằng refresh token. Link chia sẻ PikPak và thêm link/magnet (máy chủ PikPak tự tải): làm cả hai bằng nút "+" ở Thư viện, **sau** bản dựng đầu.
@@ -66,7 +67,8 @@ Việc cụ thể khi mở giai đoạn 1:
 - [x] (đã dựng, chưa thử máy) Bước 2: PikPak (đăng nhập, token, liệt kê, captcha).
 - [x] (đã dựng, chưa thử máy) Bước 3: trình phát VLC cơ bản (phát phim PikPak), rồi dựng lần đầu khi Sơn nói build.
 - [x] (viết xong, chưa dựng) Bước 4: NAS (SMB, FTP, WebDAV).
-- [ ] Bước 5: phụ đề, dịch Gemini/Groq.
+- [x] (viết xong, chưa dựng) Bước 5: phụ đề rời, dịch Groq/Gemini.
+- [ ] Để sau: tìm phụ đề trên SubtitleCat; nút "+" (link chia sẻ, link/magnet cho PikPak tải).
 - Dựng lần đầu nên làm sớm (khi Sơn đồng ý) để biết VLC và SMB có biên dịch, liên kết được không.
 
 ## 4. Mã Android để chuyển sang (không dùng lại trực tiếp được)
@@ -129,7 +131,7 @@ Việc cụ thể khi mở giai đoạn 1:
 - Link: phát file gốc trước, VLC báo lỗi thì thử link phát của PikPak. Chưa có HlsProxy, chưa có trình phát dự phòng.
 - Âm lượng chỉnh qua thanh ẩn trong `MPVolumeView` (iOS không có API chính thức). Độ sáng trả lại như cũ khi đóng.
 - Ra màn hình chính hoặc khoá máy thì phim tạm dừng. Hết phim thì đóng, không tự sang tập kế.
-- Chưa làm: viên "AI · Groq", phụ đề rời, PiP, hẹn giờ tắt, kéo ngang để tua.
+- Chưa làm: phụ đề AI, PiP, hẹn giờ tắt, kéo ngang để tua.
 - Tên hàm VLC đã đối chiếu header của đúng gói `vlckit-spm` 3.6.0.
 
 **Thử lần đầu:** đăng nhập và xác minh; mở lại app còn đăng nhập không; vào thư mục con; phát mp4 và mkv; tua; đổi tiếng, phụ đề; phim dọc và ngang tự xoay, nút xoay; vuốt sáng/tiếng; khoá màn hình; đóng rồi "Tiếp tục xem"; tập kế; có cuộc gọi đến.
@@ -142,5 +144,18 @@ Việc cụ thể khi mở giai đoạn 1:
 - Chưa có minh hoạ riêng cho NAS: danh sách ở tab NAS của Thư viện và ở Cài đặt, màn thêm/sửa theo các ô của `NasEditActivity`.
 - Thư mục FTP tính từ thư mục đăng nhập (không thêm "/" ở đầu) để khớp cách VLC hiểu `ftp://`.
 - **Cần thử:** quyền mạng cục bộ lần đầu; "Tìm NAS trong wifi nhà"; ba giao thức; tên thư mục có dấu; mật khẩu có ký tự lạ; ở ngoài qua Tailscale; tua phim nặng trên SMB; Tập kế và Tiếp tục xem với phim NAS.
+
+## 10. Phụ đề và dịch (bước 5)
+**Sơn chốt 22/12 13:07:** file phụ đề trùng tên phim thì tự bật, tiếng Việt trước; dịch Groq trước rồi Gemini; SubtitleCat để sau.
+
+- Phụ đề rời do app tự vẽ (không qua VLC), nên dịch được và hiện hai dòng. ASS mất kiểu chữ. Đang bật file rời thì app giữ phụ đề trong phim ở trạng thái tắt.
+- Khớp tên: phụ đề bắt đầu bằng tên phim, hoặc cùng SxxEyy, hoặc thư mục chỉ có một phim. File khác trong thư mục vẫn chọn tay được.
+- Dịch là nút bật trong bảng Phụ đề, app nhớ lựa chọn; mặc định tắt cho khỏi tốn lượt. Phụ đề đã là tiếng Việt thì không dịch.
+- **Chỉ dịch được file rời.** Phụ đề nằm trong mkv thì VLC chỉ hiện chứ không đưa chữ ra (readerPM cũng chỉ lấy được với phim đã tải về máy).
+- Dịch trước 15 phút kể từ chỗ đang xem (Android dịch hết phim), mẻ 50 câu, mẻ gấp 20 câu. Bản dịch nhớ ở Caches/translations theo nội dung phụ đề.
+- Groq bắt chờ quá 8 giây thì mẻ đó sang Gemini, để chữ kịp phim.
+- Lời dặn mô hình giữ như Android, trừ câu "do máy nghe ra" chỉ dùng cho phụ đề AI (`heard: true`, giai đoạn 3).
+- Khoá: Keychain `groq.key`, `gemini.key`; số lượt trong UserDefaults.
+- **Cần thử:** srt/ass/vtt, phụ đề tiếng Trung bảng mã cũ, tua rồi phụ đề có khớp không, nút Thử khoá, hết lượt Groq có sang Gemini không, mở lại phim có dùng bản dịch cũ không.
 
 **Dựng từ phiên Claude:** `gh workflow run build.yml` để chạy; xem release bằng `gh api repos/PrimoGin/readerPM-iOS/releases/tags/test` (`gh release` dùng GraphQL nên bị chặn). Dựng xong phải mở .ipa kiểm tra trước khi báo Sơn.

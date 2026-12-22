@@ -1,0 +1,252 @@
+import Foundation
+
+/// Dịch bằng Gemini trên khoá AI Studio của Sơn, dùng lần lượt các mô hình miễn phí. Chuyển từ `Gemini.java`.
+actor GeminiClient {
+    static let keyName = "gemini.key"
+    private static let api = "https://generativelanguage.googleapis.com/v1beta/"
+    private static let zone = "America/Los_Angeles" // Google tính ngày theo giờ này
+
+    /// Mô hình miễn phí theo thứ tự dùng: lần mỗi phút, lần mỗi ngày (số AI Studio hiện cho khoá của Sơn 18/12/2026).
+    private static let plan: [(name: String, perMinute: Int, perDay: Int)] = [
+        ("3 5 flash lite", 15, 500),
+        ("3 1 flash lite", 15, 500),
+        ("3 8 flash", 5, 20),
+        ("3 6 flash", 5, 20),
+        ("3 flash", 5, 20),
+        ("4 hydrogen", 5, 20),
+        ("2 5 flash lite", 10, 20),
+    ]
+
+    struct Model: Codable {
+        let id: String
+        let label: String
+        let perMinute: Int
+        let perDay: Int
+    }
+
+    private struct Usage: Codable {
+        var day = ""
+        var calls: [String: Int] = [:]
+        var out: Set<String> = []
+    }
+
+    private var nextCall = Date.distantPast
+    /// Mô hình không nhận mục "thinking".
+    private var plainModels: Set<String> = []
+
+    // MARK: Chuỗi mô hình và số lượt hôm nay
+
+    private var chain: [Model] {
+        UserDefaults.standard.data(forKey: "gemini.chain")
+            .flatMap { try? JSONDecoder().decode([Model].self, from: $0) } ?? []
+    }
+
+    private var usage: Usage {
+        get {
+            let saved = UserDefaults.standard.data(forKey: "gemini.usage")
+                .flatMap { try? JSONDecoder().decode(Usage.self, from: $0) }
+            let today = TranslateFormat.day(Self.zone)
+            if let saved, saved.day == today { return saved }
+            return Usage(day: today)
+        }
+        set { UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: "gemini.usage") }
+    }
+
+    private func current() -> Model? {
+        let u = usage
+        return chain.first { !u.out.contains($0.id) && u.calls[$0.id, default: 0] < $0.perDay }
+    }
+
+    var isOut: Bool { !chain.isEmpty && current() == nil }
+
+    func keyChanged() {
+        UserDefaults.standard.removeObject(forKey: "gemini.chain")
+        UserDefaults.standard.removeObject(forKey: "gemini.usage")
+    }
+
+    /// "gemini-3.5-flash-lite-preview-09-2025" thành "3 5 flash lite".
+    static func core(_ name: String) -> String {
+        var n = name.lowercased()
+        if n.hasPrefix("models/") { n = String(n.dropFirst(7)) }
+        var words = n.split { !($0.isASCII && ($0.isLetter || $0.isNumber)) }.map(String.init)
+        guard words.first == "gemini" else { return "" }
+        words.removeFirst()
+        let release: Set<String> = ["preview", "latest", "exp", "experimental", "stable"]
+        while words.count > 1, let last = words.last,
+              release.contains(last) || ((2...4).contains(last.count) && last.allSatisfy(\.isNumber)) {
+            words.removeLast()
+        }
+        return words.joined(separator: " ")
+    }
+
+    /// Hỏi Google khoá này dùng được mô hình nào rồi xếp theo `plan`. Trả về tên để hiện.
+    func findModels() async throws -> String {
+        guard let key = Keychain.string(Self.keyName) else {
+            throw TranslateError(text: "Chưa có khoá Gemini", badKey: true)
+        }
+        var all: [JSONMap] = []
+        var page = ""
+        for _ in 0..<10 {
+            let address = Self.api + "models?pageSize=1000" + (page.isEmpty ? "" : "&pageToken=" + NasPath.escape(page))
+            var request = URLRequest(url: URL(string: address)!)
+            request.setValue(key, forHTTPHeaderField: "x-goog-api-key")
+            let json = try await send(request)
+            all += json.list("models")
+            page = json.text("nextPageToken")
+            if page.isEmpty { break }
+        }
+        var found: [Model] = []
+        for want in Self.plan {
+            let fits = all.filter { m in
+                let id = m.text("name").lowercased()
+                guard !["tts", "image", "audio", "live", "embedding"].contains(where: { id.contains($0) }),
+                      (m["supportedGenerationMethods"] as? [String])?.contains("generateContent") == true else {
+                    return false
+                }
+                let shown = m.text("displayName")
+                return Self.core(id) == want.name
+                    || Self.core(shown.lowercased().hasPrefix("gemini") ? shown : "gemini " + shown) == want.name
+            }
+            func isPreview(_ m: JSONMap) -> Bool {
+                let id = m.text("name").lowercased()
+                return id.contains("preview") || id.contains("exp")
+            }
+            guard let best = fits.first(where: { !isPreview($0) }) ?? fits.first else { continue }
+            let name = best.text("name")
+            let id = name.hasPrefix("models/") ? String(name.dropFirst(7)) : name
+            let shown = best.text("displayName")
+            found.append(Model(id: id, label: shown.isEmpty ? id : shown,
+                               perMinute: want.perMinute, perDay: want.perDay))
+        }
+        if found.isEmpty { throw TranslateError(text: "Khoá này không dùng được mô hình Gemini nào trong danh sách") }
+        UserDefaults.standard.set(try JSONEncoder().encode(found), forKey: "gemini.chain")
+        return found.map(\.label).joined(separator: " → ")
+    }
+
+    // MARK: Dịch
+
+    func translate(context: [TranslateContext], lines: [String], source: String, heard: Bool) async throws -> [String?] {
+        guard let key = Keychain.string(Self.keyName) else {
+            throw TranslateError(text: "Chưa có khoá Gemini", badKey: true)
+        }
+        if chain.isEmpty { _ = try await findModels() }
+        let input = try TranslateFormat.input(context: context, lines: lines)
+        let system = TranslateFormat.system(source: source, heard: heard)
+        var lookedAgain = false
+        while true {
+            guard let model = current() else {
+                throw TranslateError(text: "Đã hết lượt gọi Gemini hôm nay", exhausted: true)
+            }
+            try await takeTurn(60 / Double(model.perMinute) + 0.3)
+            do {
+                let reply = try await ask(model, key: key, system: system, input: input)
+                return try TranslateFormat.parse(reply, count: lines.count)
+            } catch let error as TranslateError where error.exhausted {
+                usage.out.insert(model.id) // hết lượt mô hình này, sang mô hình sau
+            } catch is ModelGone {
+                usage.out.insert(model.id)
+                if !lookedAgain {
+                    lookedAgain = true
+                    _ = try await findModels()
+                }
+            }
+        }
+    }
+
+    private struct ModelGone: Error {}
+
+    private func takeTurn(_ gap: Double) async throws {
+        let start = max(Date(), nextCall)
+        nextCall = start.addingTimeInterval(gap)
+        let wait = start.timeIntervalSinceNow
+        if wait > 0 { try await Task.sleep(for: .seconds(wait)) }
+    }
+
+    private func ask(_ model: Model, key: String, system: String, input: String) async throws -> String {
+        let thinking = plainModels.contains(model.id) ? nil : Self.thinking(model.id)
+        do {
+            return try await post(model, key: key, system: system, input: input, thinking: thinking)
+        } catch let error as TranslateError where thinking != nil && error.text.lowercased().contains("thinking") {
+            plainModels.insert(model.id)
+            return try await post(model, key: key, system: system, input: input, thinking: nil)
+        }
+    }
+
+    /// Dịch phụ đề không cần "suy nghĩ": tắt ở đời 2.x, mức thấp nhất từ đời 3 trở đi.
+    private static func thinking(_ id: String) -> JSONMap? {
+        let m = id.lowercased()
+        if m.contains("gemini-2.") { return ["thinkingBudget": 0] }
+        if m.contains(#/gemini-[3-9]/#) { return ["thinkingLevel": "minimal"] }
+        return nil
+    }
+
+    private func post(_ model: Model, key: String, system: String, input: String,
+                      thinking: JSONMap?) async throws -> String {
+        let item: JSONMap = [
+            "type": "OBJECT",
+            "properties": ["i": ["type": "INTEGER"], "t": ["type": "STRING"]],
+            "required": ["i", "t"],
+        ]
+        var generation: JSONMap = [
+            "temperature": 0.15,
+            "responseMimeType": "application/json",
+            "responseSchema": ["type": "ARRAY", "items": item] as JSONMap,
+        ]
+        if let thinking { generation["thinkingConfig"] = thinking }
+        let body: JSONMap = [
+            "systemInstruction": ["parts": [["text": system]]],
+            "contents": [["role": "user", "parts": [["text": input]]] as JSONMap],
+            "generationConfig": generation,
+        ]
+        guard let url = URL(string: Self.api + "models/" + model.id + ":generateContent") else { throw ModelGone() }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue(key, forHTTPHeaderField: "x-goog-api-key")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        usage.calls[model.id, default: 0] += 1
+        let first = try await send(request).list("candidates").first
+        let text = (first?.object("content")?.list("parts") ?? [])
+            .filter { !$0.flag("thought") }.map { $0.text("text") }.joined()
+        if text.isEmpty {
+            let why = first?.text("finishReason") ?? ""
+            throw TranslateError(text: "Gemini không trả bản dịch" + (why.isEmpty ? "" : " (\(why))"))
+        }
+        return text
+    }
+
+    private func send(_ request: URLRequest) async throws -> JSONMap {
+        let (data, response) = try await TranslateFormat.http.data(for: request)
+        let http = response as? HTTPURLResponse
+        let status = http?.statusCode ?? 0
+        if (200..<300).contains(status) {
+            guard let json = (try? JSONSerialization.jsonObject(with: data)) as? JSONMap else {
+                throw TranslateError(text: "Gemini trả dữ liệu lạ")
+            }
+            return json
+        }
+        if status == 404 { throw ModelGone() }
+
+        let (message, code, lower) = TranslateFormat.errorMessage(data)
+        let tail = message.isEmpty ? "" : ": " + message
+        if status == 400 && (lower.contains("api key not valid") || lower.contains("api_key_invalid")) {
+            throw TranslateError(text: "Khoá Gemini không đúng", badKey: true)
+        }
+        if status == 401 || status == 403 {
+            throw TranslateError(text: "Google từ chối khoá Gemini (\(status))" + tail, badKey: true)
+        }
+        guard status == 429 || code == "RESOURCE_EXHAUSTED" else {
+            throw TranslateError(text: "Gemini báo lỗi \(status)" + tail)
+        }
+        var retry = http?.value(forHTTPHeaderField: "Retry-After").flatMap { Double($0) } ?? 0
+        if retry == 0, let m = lower.firstMatch(of: #/retry in ([0-9.]+)s/#) { retry = Double(m.1) ?? 0 }
+        // "limit: 0": khoá này không có lượt miễn phí nào cho mô hình đó
+        let daily = ["perday", "per day", "requests_per_day", "daily"].contains(where: { lower.contains($0) })
+            || lower.contains(#/limit:\s*0\b/#)
+        throw TranslateError(
+            text: daily ? "Đã hết lượt gọi Gemini hôm nay" : "Gemini đang giới hạn tốc độ, chờ chút",
+            exhausted: daily,
+            retry: retry > 0 ? retry : 30
+        )
+    }
+}

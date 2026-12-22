@@ -1,0 +1,240 @@
+import CryptoKit
+import Foundation
+import Observation
+
+/// Phụ đề rời của phim đang mở: tìm file, tự bật, dịch trước khoảng 15 phút, đưa câu lên hình đúng lúc.
+@MainActor
+@Observable
+final class SubtitleModel {
+    struct Choice: Identifiable {
+        let entry: LibraryEntry
+        /// Tên khớp với phim, không phải chỉ nằm cùng thư mục.
+        let belongs: Bool
+        var id: String { entry.id }
+    }
+
+    private(set) var choices: [Choice] = []
+    private(set) var selected: String?
+    private(set) var isLoading = false
+    /// Tiếng của file đang bật ("vi", "en"...).
+    private(set) var language = ""
+    private(set) var engine: Translators.Engine?
+    private(set) var note: String?
+    /// Câu đang hiện.
+    private(set) var original = ""
+    private(set) var translated = ""
+
+    var translates = UserDefaults.standard.bool(forKey: "subtitle.translate") {
+        didSet {
+            UserDefaults.standard.set(translates, forKey: "subtitle.translate")
+            startTranslating()
+        }
+    }
+    var showsOriginal = UserDefaults.standard.object(forKey: "subtitle.original") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(showsOriginal, forKey: "subtitle.original") }
+    }
+
+    var canTranslate: Bool { selected != nil && !cues.isEmpty && language != "vi" }
+
+    @ObservationIgnored private let catalog: Catalog
+    @ObservationIgnored private let translators: Translators
+    private var cues: [Cue] = []
+    @ObservationIgnored private var done: [Int: String] = [:]
+    @ObservationIgnored private var tries: [Int: Int] = [:]
+    @ObservationIgnored private var position: Int64 = 0
+    @ObservationIgnored private var shown: [Int] = []
+    @ObservationIgnored private var loading: Task<Void, Never>?
+    @ObservationIgnored private var working: Task<Void, Never>?
+    @ObservationIgnored private var cacheFile: URL?
+
+    private static let ahead: Int64 = 15 * 60_000
+
+    init(catalog: Catalog, translators: Translators) {
+        self.catalog = catalog
+        self.translators = translators
+    }
+
+    // MARK: - Tìm và bật
+
+    /// `folder`: mọi mục cùng thư mục với phim. Có file trùng tên thì bật luôn, tiếng Việt trước.
+    func open(for item: PlayItem, folder: [LibraryEntry]) {
+        close()
+        let onlyFilm = folder.filter(\.isVideo).count == 1
+        let found = folder.filter(\.isSubtitle).map {
+            Choice(entry: $0, belongs: onlyFilm || SubtitleMatch.belongs($0.name, to: item.name))
+        }
+        choices = found.filter(\.belongs).sorted { SubtitleMatch.rank($0.entry.name) < SubtitleMatch.rank($1.entry.name) }
+            + found.filter { !$0.belongs }
+        if let first = choices.first, first.belongs { select(first.id) }
+    }
+
+    func close() {
+        select(nil)
+        choices = []
+    }
+
+    func select(_ id: String?) {
+        loading?.cancel()
+        working?.cancel()
+        selected = id
+        cues = []
+        done = [:]
+        tries = [:]
+        shown = []
+        language = ""
+        engine = nil
+        note = nil
+        original = ""
+        translated = ""
+        cacheFile = nil
+        isLoading = false
+        guard let entry = choices.first(where: { $0.id == id })?.entry else { return }
+        isLoading = true
+        loading = Task {
+            do {
+                let data = try await catalog.data(of: entry, limit: SubtitleFile.maxBytes)
+                let (read, spoken) = await SubtitleFile.read(data)
+                guard !Task.isCancelled else { return }
+                isLoading = false
+                if read.isEmpty {
+                    note = "File phụ đề này trống hoặc không đọc được."
+                    return
+                }
+                cues = read
+                language = spoken
+                loadCache()
+                show(at: position)
+                startTranslating()
+            } catch {
+                guard !Task.isCancelled else { return }
+                isLoading = false
+                note = "Chưa tải được phụ đề: " + (errorText(error) ?? "bị ngắt")
+            }
+        }
+    }
+
+    // MARK: - Đưa câu lên hình
+
+    /// Trình phát gọi khoảng 10 lần mỗi giây.
+    func show(at time: Int64) {
+        position = time
+        guard !cues.isEmpty else { return }
+        // Câu cuối cùng đã bắt đầu, rồi lùi vài câu để bắt những câu chồng nhau.
+        var low = 0, high = cues.count
+        while low < high {
+            let mid = (low + high) / 2
+            if cues[mid].start <= time { low = mid + 1 } else { high = mid }
+        }
+        shown = (max(0, low - 6)..<low).filter { cues[$0].end > time }
+        refreshText()
+    }
+
+    private func refreshText() {
+        let source = shown.map { cues[$0].text }.joined(separator: "\n")
+        // Chỉ hiện bản dịch khi đủ mọi câu đang chồng nhau, khỏi lẫn hai tiếng.
+        let ready = translates && canTranslate && !shown.isEmpty && shown.allSatisfy { !(done[$0] ?? "").isEmpty }
+        let target = ready ? shown.compactMap { done[$0] }.joined(separator: "\n") : ""
+        if original != source { original = source }
+        if translated != target { translated = target }
+    }
+
+    // MARK: - Dịch
+
+    private func startTranslating() {
+        working?.cancel()
+        refreshText()
+        guard translates, canTranslate else {
+            engine = nil
+            if !translates { note = nil }
+            return
+        }
+        note = nil
+        working = Task { await translateLoop() }
+    }
+
+    private func translateLoop() async {
+        var failures = 0
+        while !Task.isCancelled {
+            let batch = nextBatch()
+            if batch.isEmpty {
+                try? await Task.sleep(for: .seconds(1))
+                continue
+            }
+            var context: [TranslateContext] = []
+            for i in (0..<batch[0]).suffix(40) {
+                if let text = done[i], !text.isEmpty { context.append(TranslateContext(text: line(i), done: text)) }
+            }
+            var lines: [String] = []
+            for i in batch { lines.append(line(i)) }
+            do {
+                let result = try await translators.translate(
+                    context: Array(context.suffix(6)), lines: lines, source: language, heard: false)
+                guard !Task.isCancelled else { return }
+                for (k, i) in batch.enumerated() {
+                    if let text = result.lines[k] {
+                        done[i] = text
+                    } else {
+                        // Mô hình bỏ sót câu này: hỏi lại hai lần rồi thôi, để tiếng gốc.
+                        tries[i, default: 0] += 1
+                        if tries[i, default: 0] >= 3 { done[i] = "" }
+                    }
+                }
+                engine = result.engine
+                note = nil
+                failures = 0
+                saveCache()
+                refreshText()
+            } catch let error as TranslateError {
+                guard !Task.isCancelled else { return }
+                note = error.text
+                if error.exhausted || error.badKey {
+                    engine = nil
+                    return
+                }
+                try? await Task.sleep(for: .seconds(max(5, error.retry)))
+            } catch {
+                guard !Task.isCancelled else { return }
+                failures += 1
+                if failures >= 3 { note = "Chưa dịch được, có thể do mạng." }
+                try? await Task.sleep(for: .seconds(min(60, 5 * failures)))
+            }
+        }
+    }
+
+    private func line(_ i: Int) -> String { cues[i].text.replacingOccurrences(of: "\n", with: " ") }
+
+    /// Các câu chưa dịch kể từ chỗ đang xem. Mẻ đầu nhỏ để có chữ sớm; còn xa thì gom đủ 50 câu mới gửi.
+    private func nextBatch() -> [Int] {
+        var found: [Int] = []
+        for i in cues.indices where done[i] == nil && cues[i].end >= position - 3000 {
+            if cues[i].start > position + Self.ahead { break }
+            found.append(i)
+            if found.count == 50 { break }
+        }
+        guard let first = found.first else { return [] }
+        let gap = cues[first].start - position
+        if gap < 20_000 { return Array(found.prefix(20)) }
+        let reachesEnd = found.last == cues.count - 1
+        return found.count == 50 || gap < 180_000 || reachesEnd ? found : []
+    }
+
+    // MARK: - Nhớ bản dịch, mở lại phim khỏi tốn lượt
+
+    private func loadCache() {
+        guard language != "vi" else { return }
+        let all = Data(cues.map { "\($0.start) \($0.text)" }.joined(separator: "\n").utf8)
+        let name = SHA256.hash(data: all).prefix(16).map { String(format: "%02x", $0) }.joined()
+        let folder = URL.cachesDirectory.appending(path: "translations")
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appending(path: name + ".json")
+        cacheFile = file
+        if let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode([Int: String].self, from: data) {
+            done = saved.filter { cues.indices.contains($0.key) }
+        }
+    }
+
+    private func saveCache() {
+        guard let cacheFile, let data = try? JSONEncoder().encode(done.filter { !$0.value.isEmpty }) else { return }
+        try? data.write(to: cacheFile, options: .atomic)
+    }
+}
