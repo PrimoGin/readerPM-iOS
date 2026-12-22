@@ -124,7 +124,7 @@ Việc cụ thể khi mở giai đoạn 1:
 ## 7. Dựng và cài
 - Workflow: máy `macos-15` → đánh số bản → `xcodegen generate` → `xcodebuild` không ký → bỏ phần armv7 → kiểm thư viện động → đóng `readerPM-banN.ipa` → đăng release (private, tải phải đăng nhập GitHub).
 - **Đánh số và giữ 3 bản (Sơn yêu cầu 22/12 15:11):** mỗi lần dựng là một release `ban-N`, có ghi chú thay đổi lấy từ tên các commit kể từ bản trước (bỏ commit bắt đầu bằng "HANDOFF"). Dựng bản 4 thì xoá bản 1, để Sơn lùi lại bản cũ mà dò lỗi. Vì vậy tên commit phải viết cho Sơn đọc hiểu. Số bản hiện ở cuối tab Cài đặt.
-- Bản hiện ở release `test` (`6181c5b`) là **Bản 1**; lần dựng kế tiếp workflow tự đổi thẻ nó thành `ban-1`. Phiên Claude không sửa release trực tiếp được (403), chỉ workflow làm được.
+- **Bản 1** (`6181c5b`) mang thẻ `test` chứ không phải `ban-1`: GitHub không cho workflow gắn thẻ mới vào commit có file workflow cũ (403). Workflow coi `test` là số 1, dựng bản 4 thì xoá nó. Phiên Claude không sửa release trực tiếp được (403).
 - Cài như readestPM: ký bằng Apple ID miễn phí, hạn 7 ngày, tối đa 3 app mỗi máy (SideStore/AltStore tính một).
 - Bundle id `com.sonhoang.readerpm.ios`.
 - Môi trường Linux của Claude không có trình dịch Swift, nên lỗi biên dịch chỉ biết khi CI chạy.
