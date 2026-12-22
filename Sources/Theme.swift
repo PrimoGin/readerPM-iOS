@@ -26,5 +26,5 @@ enum Palette {
     static let accent2 = Color(hex: 0xB98AE0)
     static let tabBar = Color(hex: 0x1B1735)
     static let tabActive = Color(hex: 0xFF7DB4)
-    static let thumb = Color(hex: 0x4A4280)
+    static let fieldBorder = Color(hex: 0x6A60A0)
 }

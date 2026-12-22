@@ -1,22 +1,35 @@
 import SwiftUI
 
 struct RootView: View {
+    @State private var pikpak = PikPakModel()
+
     var body: some View {
         TabView {
             LibraryView()
-                .tabItem { Label("Thư viện", systemImage: "books.vertical") }
-
+                .tabChrome("Thư viện", icon: "books.vertical")
             ComingSoonView(title: "Trình duyệt", note: "Trình duyệt bắt link sẽ có ở giai đoạn 2.")
-                .tabItem { Label("Trình duyệt", systemImage: "globe") }
-
+                .tabChrome("Trình duyệt", icon: "globe")
             ComingSoonView(title: "Tải về", note: "Danh sách tải về sẽ có ở giai đoạn 2.")
-                .tabItem { Label("Tải về", systemImage: "arrow.down.circle") }
-
-            ComingSoonView(title: "Cài đặt", note: "Cài đặt sẽ được thêm dần theo từng giai đoạn.")
-                .tabItem { Label("Cài đặt", systemImage: "gearshape") }
+                .tabChrome("Tải về", icon: "arrow.down.to.line")
+            SettingsView()
+                .tabChrome("Cài đặt", icon: "slider.horizontal.3")
         }
         .tint(Palette.tabActive)
-        .toolbarBackground(Palette.tabBar, for: .tabBar)
+        .environment(pikpak)
+        // Tấm xác minh chỉ đóng qua finishCaptcha, nên bỏ qua lệnh gán từ SwiftUI.
+        .sheet(item: Binding(get: { pikpak.captcha }, set: { _ in })) { request in
+            CaptchaSheet(request: request) { pikpak.finishCaptcha($0) }
+        }
+    }
+}
+
+private extension View {
+    /// Nền thanh dưới phải đặt trên từng tab, đặt trên TabView thì không ăn.
+    func tabChrome(_ title: String, icon: String) -> some View {
+        self
+            .toolbarBackground(Palette.tabBar, for: .tabBar)
+            .toolbarBackground(.visible, for: .tabBar)
+            .tabItem { Label(title, systemImage: icon) }
     }
 }
 

@@ -4,14 +4,20 @@ Bàn giao cho phiên làm app iPhone. Viết 22/12/2026 11:30. **Đọc mục 0 
 Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ ghi tên secret.
 
 ## 0. Trạng thái
-- **Đã có mã app bước 1 của giai đoạn 1** (22/12, chưa dựng): `Sources/` gồm `readerPMApp.swift`, `Theme.swift` (bảng màu lấy từ minh hoạ), `RootView.swift` (4 tab), `Models.swift`, `LibraryView.swift` (màn Thư viện, dữ liệu mẫu), `Assets.xcassets` (LaunchBg #15122B; AppIcon đã có ảnh 1024×1024 (nền kem #FFF3DC)). Chưa chạy CI lần nào, chưa có .ipa nào.
-- Mã Swift viết trên Linux, **chưa biên dịch thử**; lỗi chỉ biết khi dựng.
-- Đã có: khung `project.yml` (XcodeGen), `.github/workflows/build.yml`, bản thử bắt link và minh hoạ trong `research/`. Khung mới chỉ kiểm tra đúng cú pháp YAML, **chưa dựng thử**.
+- **Giai đoạn 1 bước 2 (PikPak) đã viết xong mã, CHƯA DỰNG, chưa chạy thử** (22/12). Chưa chạy CI lần nào, chưa có .ipa nào.
+- Trên Linux mới kiểm được: cú pháp Swift (tree-sitter), hằng số và SALTS khớp `PikPakApi.java`. **Chưa kiểm được:** kiểu dữ liệu, giao diện, đăng nhập thật, trang xác minh, Keychain khi ký bằng Apple ID miễn phí.
+- Các file trong `Sources/`:
+  - `readerPMApp`, `RootView` (4 tab, tấm xác minh), `Theme` (màu), `Keychain`.
+  - `PikPak/`: `PikPakAPI` (actor, gọi mạng), `PikPakSession` (phiên trong Keychain), `PikPakFile` (đọc JSON), `PikPakModel` (trạng thái cho giao diện), `CaptchaSheet`, `PikPakLoginForm`.
+  - `Library/`: `LibraryView` (chọn nguồn), `FolderContent` (danh sách, thư mục con, sắp xếp). `Settings/SettingsView`.
+  - `Assets.xcassets`: LaunchBg #15122B, AppIcon 1024×1024 nền kem #FFF3DC (con rồng giấy Sơn gửi).
+- Khung `project.yml`, `.github/workflows/build.yml` chưa dựng thử.
 - Sơn đã duyệt minh hoạ ("Minh họa đẹp, ok"), đã tạo repo này, máy là **iPhone 15 Pro** (chưa biết phiên bản iOS; máy ra đời với iOS 17 nên đặt tối thiểu iOS 17).
 - Phiên cũ giữ lại cho app Android; **app iOS làm ở phiên mới**.
-- **Việc kế tiếp:** giai đoạn 1 bước 2 (PikPak: đăng nhập, token, liệt kê, captcha). Đã vẽ minh hoạ Đăng nhập / Xác minh / Cài đặt (`research/mockup/` Login, Captcha, Settings), **chờ Sơn duyệt rồi mới viết mã**. Icon đã đặt.
+- **Việc kế tiếp:** bước 3, trình phát VLC cơ bản: bấm file video thì `PikPakModel.file(id:)` lấy link rồi phát; thẻ "Tiếp tục xem" (đã gỡ bản mẫu, chỉ hiện khi có phim xem dở). Xong thì xin Sơn cho dựng lần đầu.
+- Minh hoạ 6, 7, 8 (Đăng nhập, Xác minh, Cài đặt) Sơn đã duyệt 22/12 11:47.
 - Quyết định 22/12 (Sơn): bắt đầu bằng khung + màn Main; NAS làm SMB, FTP, WebDAV cùng lúc; icon do Sơn gửi, nền kem.
-- Sơn chốt thứ tự mới (22/12 11:42): PikPak → VLC cơ bản → **dựng lần đầu** (vẫn chờ Sơn nói build) → NAS → phụ đề và dịch. Đề xuất chưa làm đăng nhập bằng refresh token. Link chia sẻ PikPak và thêm link/magnet: đang hỏi Sơn.
+- Sơn chốt thứ tự mới (22/12 11:42): PikPak → VLC cơ bản → **dựng lần đầu** (vẫn chờ Sơn nói build) → NAS → phụ đề và dịch. Đề xuất chưa làm đăng nhập bằng refresh token. Link chia sẻ PikPak và thêm link/magnet (máy chủ PikPak tự tải): làm cả hai bằng nút "+" ở Thư viện, **sau** bản dựng đầu.
 
 **Câu mở đầu Sơn dán vào phiên mới:**
 > Anh làm app readerPM cho iPhone. Repo private PrimoGin/readerPM-iOS, nhánh main. Em đọc HANDOFF.md rồi làm tiếp với anh từ giai đoạn 1. Mã Android để tham khảo ở PrimoGin/readerPM, nhánh claude/project-thread-4u05yu. Nhớ: viết tiếng Việt, bàn với anh trước, chỉ dựng khi anh nói build; commit chưa dựng thêm [skip ci]; làm đến đâu viết HANDOFF đến đấy.
@@ -54,7 +60,7 @@ Việc cụ thể khi mở giai đoạn 1:
 - [x] Thêm `Sources/Assets.xcassets` có màu **LaunchBg** (#15122B). **AppIcon**: khung đã có, chờ ảnh.
 - [x] Viết app SwiftUI theo minh hoạ (bước 1: khung + màn Thư viện, dữ liệu mẫu). Xoá `Sources/.gitkeep`.
 - [x] Icon: AppIcon.png 1024×1024 nền kem #FFF3DC (Sơn gửi, đã đặt vào asset)
-- [ ] Bước 2: PikPak (đăng nhập, token, liệt kê, captcha).
+- [x] (viết xong, chưa dựng) Bước 2: PikPak (đăng nhập, token, liệt kê, captcha).
 - [ ] Bước 3: trình phát VLC cơ bản (phát phim PikPak), rồi dựng lần đầu khi Sơn nói build.
 - [ ] Bước 4: NAS (SMB, FTP, WebDAV).
 - [ ] Bước 5: phụ đề, dịch Gemini/Groq.
@@ -79,6 +85,12 @@ Việc cụ thể khi mở giai đoạn 1:
 - Mã 16, 4121, 4122 hoặc HTTP 401: làm mới token rồi thử lại một lần. Mã 9, 4002, `captcha_invalid`: xoá captcha rồi thử lại một lần.
 - Captcha trả về `url` thì mở WKWebView cho Sơn xác minh.
 - `getFile` dùng `usage=CACHE`; thiếu link gốc thì hỏi lại `usage=FETCH`. Liệt kê có phân trang, sắp xếp kiểu "Tập 2" trước "Tập 10".
+
+**Bản iOS khác Android ở đâu:**
+- Trang xác minh chỉ nhận `captcha_token` ở địa chỉ `xlaccsdk01:` hoặc `xbase.cloud/callback`; Android nhận ở mọi địa chỉ có `captcha_token=`. Nếu xác minh xong mà app đứng yên thì xem chỗ này trước (`CaptchaSheet.isCallback`).
+- Xác minh cho đăng nhập và cho kho tách riêng (`needCaptcha(signIn:)`), nên tự đăng nhập lại cũng qua được captcha.
+- Sắp tên bằng `localizedStandardCompare`; thêm kiểu "Mới nhất trước" theo `modified_time`.
+- Phiên cất một khối JSON `pikpak.session`, mật khẩu ở `pikpak.password` (Keychain). Cất hỏng thì vẫn chạy và báo ở Thư viện.
 
 **Dịch:**
 - Gemini: hỏi danh sách mô hình của khoá rồi xếp chuỗi theo `PLAN`; hết lượt ngày của một mô hình thì sang mô hình sau; ngày tính theo giờ Los Angeles; tắt/giảm "thinking", bị báo lỗi 400 về thinking thì gửi lại không kèm.
