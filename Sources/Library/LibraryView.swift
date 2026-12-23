@@ -53,9 +53,10 @@ struct LibraryView: View {
                 }
             }
             .navigationDestination(for: FolderPlace.self) { FolderScreen(place: $0) }
-            .navigationDestination(for: TelegramPlace.self) { TelegramMediaScreen(place: $0) }
+            .navigationDestination(for: TelegramPlace.self) { TelegramScreen(place: $0) }
             .navigationDestination(for: SearchRoute.self) { SearchScreen(source: $0.source, index: index) }
         }
+        .environment(\.goTelegram) { path.append($0) }
         .sheet(isPresented: $adds) {
             AddLinksSheet {
                 index.stop()

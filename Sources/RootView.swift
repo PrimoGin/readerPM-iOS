@@ -67,6 +67,8 @@ struct RootView: View {
                 case "storage": StorageScreen()
                 case "speed": SpeedScreen()
                 case "speech": SpeechScreen()
+                case "chat": TelegramChatScreen(sample: TelegramTalk(sample: SelfTestData.chat))
+                case "store": TelegramStore()
                 default: TorrentScreen(server: SelfTestData.ftp)
                 }
             }

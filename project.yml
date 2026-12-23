@@ -26,6 +26,8 @@ targets:
       - package: Libs
       - framework: Vendor/Python.xcframework # scripts/python.sh tải về
         embed: true
+    scheme:
+      testTargets: [readerPMUITests]
     postBuildScripts:
       - name: Chép Python và yt-dlp
         script: bash "$PROJECT_DIR/scripts/embed_python.sh"
@@ -56,3 +58,13 @@ targets:
             LSItemContentTypes: [public.movie, public.video, public.mpeg-4, public.mpeg-2-transport-stream, org.matroska.mkv, public.avi]
         NSLocalNetworkUsageDescription: readerPM cần vào mạng nhà để mở phim trên NAS.
         NSAppTransportSecurity: { NSAllowsArbitraryLoads: true }
+  readerPMUITests: # bấm thử trên giả lập, không vào bản cài
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: readerPM
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.sonhoang.readerpm.ios.uitests
+        GENERATE_INFOPLIST_FILE: "YES"

@@ -25,6 +25,51 @@ enum SelfTestData {
         return s
     }()
     static let dav = NasServer(id: "thu-dav", name: "NAS thử", kind: .webdav, lan: "127.0.0.1", port: 8081, user: "son", password: "mat khau&1")
+
+    /// Chat mẫu, đúng dạng TDLib trả về: chữ có link, trả lời, ảnh, phim, file, tin hệ thống, tin gửi hỏng.
+    @MainActor static var chat: [JSONMap] {
+        TelegramModel.shared.pretend([10: "Minh Trần", 11: "Lan", 12: "Hải Đăng"])
+        func mini(_ a: UIColor, _ b: UIColor) -> String {
+            let size = CGSize(width: 40, height: 26)
+            return UIGraphicsImageRenderer(size: size).jpegData(withCompressionQuality: 0.7) { c in
+                a.setFill(); c.fill(CGRect(origin: .zero, size: size))
+                b.setFill(); c.cgContext.fillEllipse(in: CGRect(x: 8, y: 6, width: 26, height: 26))
+            }.base64EncodedString()
+        }
+        func file(_ id: Int, _ size: Int) -> JSONMap { ["@type": "file", "id": id, "size": size, "local": ["path": ""] as JSONMap] }
+        func words(_ text: String, _ marks: [(String, JSONMap)] = []) -> JSONMap {
+            ["@type": "formattedText", "text": text, "entities": marks.map { part, type -> JSONMap in
+                let range = (text as NSString).range(of: part)
+                return ["offset": range.location, "length": range.length, "type": type]
+            }]
+        }
+        let now = Int(Date().timeIntervalSince1970)
+        var id = 0
+        func message(_ user: Int, _ ago: Int, _ content: JSONMap, _ more: JSONMap = [:]) -> JSONMap {
+            id += 1
+            var out: JSONMap = ["@type": "message", "id": id << 20, "chat_id": 1, "date": now - ago, "is_outgoing": user == 0, "can_be_saved": true,
+                                "sender_id": ["@type": "messageSenderUser", "user_id": user] as JSONMap, "content": content]
+            out.merge(more) { $1 }
+            return out
+        }
+        func text(_ user: Int, _ ago: Int, _ body: JSONMap, _ more: JSONMap = [:]) -> JSONMap { message(user, ago, ["@type": "messageText", "text": body], more) }
+        var all = (1...60).map { text([10, 11, 12, 0][$0 % 4], 200_000 - $0 * 600, words("Tin cũ số \($0)")) }
+        all += [
+            message(11, 90_000, ["@type": "messageChatJoinByLink"]),
+            text(10, 9_000, words("Phim 🎬 mới đây: mypikpak.com/s/VOabc123 xem thử, bản đẹp", [
+                ("mypikpak.com/s/VOabc123", ["@type": "textEntityTypeUrl"]), ("bản đẹp", ["@type": "textEntityTypeBold"])])),
+            message(10, 8_900, ["@type": "messageVideo", "caption": words("Tập 2 có phụ đề"), "video": [
+                "duration": 2710, "width": 1920, "height": 1080, "file_name": "tap2.mp4", "mime_type": "video/mp4", "video": file(21, 734_003_200),
+                "minithumbnail": ["data": mini(.systemIndigo, .systemOrange)] as JSONMap] as JSONMap]),
+            message(11, 5_000, ["@type": "messageDocument", "caption": words(""), "document": [
+                "file_name": "Truyện dài tập 1-200.epub", "mime_type": "application/epub+zip", "document": file(22, 3_145_728)] as JSONMap]),
+            text(0, 4_000, words("Cảm ơn em, để anh xem"), ["reply_to": ["@type": "messageReplyToMessage", "chat_id": 1, "message_id": 63 << 20] as JSONMap]),
+            text(0, 3_900, words("Có bản 4K không em"), ["sending_state": ["@type": "messageSendingStateFailed", "error": ["code": 400, "message": "CHAT_WRITE_FORBIDDEN"] as JSONMap] as JSONMap]),
+            text(12, 600, words("magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567 đây anh")),
+            text(12, 60, words("Tối nay xem tập 3 nhé anh em")),
+        ]
+        return all
+    }
 }
 
 @MainActor
@@ -151,6 +196,8 @@ private final class SelfTest {
             await test("nghe tiếng \(file)", seconds: 90) { try await self.hearShort(file, kind, words) }
         }
         await test("Telegram trả lời", seconds: 60) { try await self.telegram() }
+        await test("đọc tin Telegram") { try self.telegramWords() }
+        await test("Telegram hiểu mọi yêu cầu của màn chat", seconds: 60) { try await self.telegramAsks() }
         await test("mã phim trong tên file") {
             let cases: [(String, String?)] = [
                 ("trang.com@ABC-123.mp4", "ABC-123"), ("abc00123 1080p x265.mkv", "ABC-123"), ("1abc00045.mp4", "ABC-045"), ("FC2 PPV 1234567.mp4", "FC2-PPV-1234567"),
@@ -650,6 +697,51 @@ private final class SelfTest {
         ]), media.name == "Phim thử tập 1.mp4", media.kind == .video, media.id == "-100123:5242880" else { throw Wrong(text: "đọc tin sai") }
         link.tell(["@type": "close"])
         return "TDLib \(version), " + states.joined(separator: " → ")
+    }
+
+    private func telegramWords() throws -> String {
+        let all = SelfTestData.chat.compactMap { TelegramMessage($0) }
+        guard all.count == 68 else { throw Wrong(text: "đọc được \(all.count) tin") }
+        let links = all.flatMap { m in m.body.text.runs.compactMap { run in run.link.map { (String(m.body.text[run.range].characters), $0) } } }
+        func door(_ i: Int) -> TelegramText.Door { TelegramText.door(links[i].1) }
+        guard links.count == 2, links[0].0 == "mypikpak.com/s/VOabc123", door(0) == .pikpak("https://mypikpak.com/s/VOabc123"), case .pikpak = door(1) else {
+            throw Wrong(text: "link: \(links)")
+        }
+        let doors: [(String, TelegramText.Door)] = [
+            ("example.com/a?b=1", .page(URL(string: "https://example.com/a?b=1")!)), ("https://t.me/abc/12", .telegram("https://t.me/abc/12")),
+            ("ed2k://|file|a%20b.mkv|5|", .pikpak("ed2k://|file|a%20b.mkv|5|")),
+            ("tel:0912345678", .system), ("mailto:a@b.vn", .system),
+        ]
+        for (text, want) in doors { guard let url = TelegramText.url(text), TelegramText.door(url) == want else { throw Wrong(text: "\(text) mở sai chỗ") } }
+        guard all.first(where: { $0.body.isNotice })?.body.plain == "đã vào nhóm", all[64].replyTo == 63 << 20, all[62].line == "Video · Tập 2 có phụ đề",
+              case .failed = all[65].delivery, all[63].body.media?.kind == .file else { throw Wrong(text: "đọc sai loại tin: \(all[62].line)") }
+        return "68 tin, 2 link"
+    }
+
+    /// Chưa đăng nhập thì TDLib từ chối, nhưng phải là vì chưa đăng nhập chứ không phải vì không hiểu yêu cầu.
+    private func telegramAsks() async throws -> String {
+        TelegramLink.shared.open()
+        defer { TelegramLink.shared.tell(["@type": "close"]) }
+        let talk = TelegramTalk(chat: 5, topic: 7)
+        let some = try folder("gui").appending(path: "a.txt")
+        try "thử".write(to: some, atomically: true, encoding: .utf8)
+        guard let message = TelegramMessage(SelfTestData.chat[0]) else { return "" }
+        let asks: [(String, @MainActor () async throws -> Void)] = [
+            ("gửi chữ", { try await talk.send("thử", replyTo: 9) }), ("gửi file", { try await talk.send(file: some, asPhoto: false, caption: "x", replyTo: 0) }),
+            ("tìm", { _ = try await talk.search("a") }), ("chuyển tiếp", { try await TelegramTalk.forward(message, to: 6) }),
+            ("xoá", { try await TelegramTalk.delete(message, forEveryone: true) }), ("gửi lại", { try await talk.resend(message) }), ("vào nhóm", { try await talk.join() }),
+            ("link tin", { _ = try await TelegramTalk.address(chat: 5, message: 9) }), ("chủ đề", { _ = try await TelegramModel.shared.topics(of: 5) }),
+            ("kho file", { _ = try await TelegramModel.shared.find("epub", chat: nil, topic: nil, filter: .file, after: "") }),
+        ]
+        for (name, ask) in asks {
+            do { try await ask() } catch let error as TelegramError {
+                guard !error.raw.contains("parse") else { throw Wrong(text: name + ": " + error.raw) }
+                continue
+            }
+            throw Wrong(text: name + ": không bị từ chối")
+        }
+        await talk.newest()
+        return "\(asks.count) yêu cầu; tải tin: \(talk.error ?? "không lỗi")"
     }
 
     /// Trang có khung khác máy chủ chứa phim, kèm một link mà máy chủ từ chối.

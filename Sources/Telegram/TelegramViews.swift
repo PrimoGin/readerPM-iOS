@@ -1,17 +1,59 @@
 import SwiftUI
 
 /// Chỗ để đi tới trong tab Telegram.
-struct TelegramPlace: Hashable {
+struct TelegramPlace: Hashable, Identifiable {
+    enum Tab: String, CaseIterable, Identifiable {
+        case chat = "Chat", video = "Phim", photo = "Ảnh", file = "File"
+        var id: String { rawValue }
+    }
+
     var chat: Int64?
     var topic: Int64?
     var title: String
     /// Có giá trị khi tìm trong mọi chat.
     var query = ""
+    /// Mở chat rồi nhảy tới tin này.
+    var message: Int64 = 0
+    /// Nhóm chia chủ đề: xem trộn mọi chủ đề, không hỏi chọn chủ đề nào.
+    var whole = false
+    var tab = Tab.chat
+    var isStore = false
+
+    var id: Self { self }
+}
+
+/// Đi tới một chỗ khác trong Telegram từ nơi không đặt được `NavigationLink` (menu, link trong tin).
+private struct TelegramGoKey: EnvironmentKey {
+    static let defaultValue: @MainActor (TelegramPlace) -> Void = { _ in }
+}
+
+extension EnvironmentValues {
+    var goTelegram: @MainActor (TelegramPlace) -> Void {
+        get { self[TelegramGoKey.self] }
+        set { self[TelegramGoKey.self] = newValue }
+    }
 }
 
 /// Tab Telegram của Thư viện: đăng nhập, rồi danh sách chat.
 struct TelegramHome: View {
+    private enum Kind: String, CaseIterable, Identifiable {
+        case all = "Tất cả", channel = "Kênh", group = "Nhóm", person = "Riêng"
+        var id: String { rawValue }
+
+        func fits(_ chat: TelegramChat) -> Bool {
+            switch self {
+            case .all: return true
+            case .channel: return chat.kind == .channel
+            case .group: return chat.kind == .group
+            case .person: return chat.kind == .person
+            }
+        }
+    }
+
     @State private var search = ""
+    @State private var kind = Kind.all
+    @State private var error: String?
+    @Environment(\.goTelegram) private var go
 
     private var telegram: TelegramModel { .shared }
 
@@ -42,11 +84,27 @@ struct TelegramHome: View {
 
     private var chats: some View {
         let words = SearchIndex.fold(search.trimmingCharacters(in: .whitespaces))
-        let shown = words.isEmpty ? telegram.chats : telegram.chats.filter { SearchIndex.fold($0.title).contains(words) }
+        let shown = telegram.chats.filter { kind.fits($0) && (words.isEmpty || SearchIndex.fold(telegram.title($0)).contains(words)) }
         return VStack(alignment: .leading, spacing: 14) {
             TextField("", text: $search, prompt: Text("Tìm chat hoặc phim").foregroundStyle(Palette.textMuted))
                 .submitLabel(.search)
                 .modifier(FieldBox())
+            if words.isEmpty {
+                HStack(spacing: 10) {
+                    NavigationLink(value: TelegramPlace(title: "Kho file", isStore: true)) { shortcut("Kho file", "tray.full") }
+                    Button {
+                        Task {
+                            do {
+                                let chat = try await telegram.savedChat()
+                                go(TelegramPlace(chat: chat.id, title: telegram.title(chat)))
+                            } catch { self.error = errorText(error) }
+                        }
+                    } label: { shortcut("Tin đã lưu", "bookmark") }
+                }
+                .buttonStyle(.plain)
+            }
+            TelegramChips(all: Kind.allCases, picked: $kind)
+            if let error { Text(error).font(.footnote).foregroundStyle(Palette.tabActive) }
             if !telegram.connection.isEmpty {
                 HStack(spacing: 10) {
                     ProgressView()
@@ -70,7 +128,16 @@ struct TelegramHome: View {
             } else {
                 LazyVStack(spacing: 0) {
                     ForEach(shown) { chat in
-                        NavigationLink(value: TelegramPlace(chat: chat.id, title: chat.title)) { row(chat) }.buttonStyle(.plain)
+                        NavigationLink(value: TelegramPlace(chat: chat.id, title: telegram.title(chat))) { row(chat) }
+                            .buttonStyle(.plain)
+                            .contextMenu {
+                                Button("Mở phần Phim và File", systemImage: "play.rectangle") {
+                                    go(TelegramPlace(chat: chat.id, title: telegram.title(chat), whole: true, tab: .video))
+                                }
+                                if chat.unread > 0 {
+                                    Button("Đánh dấu đã đọc", systemImage: "checkmark.circle") { Task { await telegram.markRead(chat) } }
+                                }
+                            }
                         if chat.id != shown.last?.id { Divider().overlay(Palette.border) }
                     }
                 }
@@ -88,10 +155,25 @@ struct TelegramHome: View {
         .padding(.top, 18)
     }
 
+    private func shortcut(_ name: String, _ icon: String) -> some View {
+        Label(name, systemImage: icon)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(Palette.text)
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .background(Palette.surfaceRaised, in: RoundedRectangle(cornerRadius: 14))
+            .contentShape(Rectangle())
+    }
+
+    private func when(_ date: Double) -> String {
+        guard date > 0 else { return "" }
+        let day = Date(timeIntervalSince1970: date)
+        return Calendar.current.isDateInToday(day) ? day.formatted(date: .omitted, time: .shortened) : day.formatted(.dateTime.day().month(.twoDigits))
+    }
+
     private func row(_ chat: TelegramChat) -> some View {
         HStack(spacing: 14) {
             TelegramPicture(file: chat.photo, mini: chat.mini) {
-                Text(chat.title.prefix(1).uppercased()).font(.headline)
+                if telegram.isSaved(chat) { Image(systemName: "bookmark.fill") } else { Text(chat.title.prefix(1).uppercased()).font(.headline) }
             }
             .frame(width: 48, height: 48)
             .secret(12)
@@ -99,7 +181,7 @@ struct TelegramHome: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     if chat.isPinned { Image(systemName: "pin.fill").font(.caption2).foregroundStyle(Palette.accent2).accessibilityLabel("Đã ghim") }
-                    Text(chat.title).lineLimit(1).secret()
+                    Text(telegram.title(chat)).lineLimit(1).secret()
                 }
                 Text((chat.kind == .channel ? "Kênh" : chat.kind == .group ? "Nhóm" : "Chat riêng") + (chat.preview.isEmpty ? "" : " · " + chat.preview))
                     .font(.footnote)
@@ -108,7 +190,10 @@ struct TelegramHome: View {
                     .secret()
             }
             Spacer(minLength: 0)
-            Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Palette.textMuted)
+            VStack(alignment: .trailing, spacing: 5) {
+                Text(when(chat.date)).font(.caption).foregroundStyle(Palette.textMuted)
+                TelegramBadge(count: chat.unread)
+            }
         }
         .foregroundStyle(Palette.text)
         .frame(minHeight: 66)
@@ -120,13 +205,14 @@ struct TelegramHome: View {
 struct TelegramPicture<Empty: View>: View {
     let file: Int32
     let mini: Data?
+    var back = Palette.thumb
     @ViewBuilder let empty: () -> Empty
 
     @State private var image: UIImage?
 
     var body: some View {
         ZStack {
-            Palette.thumb
+            back
             if let shown = image ?? mini.flatMap({ UIImage(data: $0) }) {
                 Color.clear.overlay { Image(uiImage: shown).resizable().scaledToFill() }.clipped()
             } else {
@@ -141,20 +227,22 @@ struct TelegramPicture<Empty: View>: View {
 
 struct TelegramMediaScreen: View {
     let place: TelegramPlace
+    /// Nằm trong màn chat: chỉ một loại, không có nút chọn loại.
+    let only: TelegramModel.Filter?
 
     @Environment(Playback.self) private var playback
     @Environment(DownloadManager.self) private var downloads
-    @State private var filter = TelegramModel.Filter.video
+    @State private var picked = TelegramModel.Filter.video
     @State private var query = ""
     @State private var items: [TelegramMedia] = []
     @State private var next = ""
     @State private var loading = false
     @State private var error: String?
-    @State private var topics: [TelegramModel.Topic] = []
     @State private var picture: TelegramMedia?
     @State private var added: String?
 
     private var telegram: TelegramModel { .shared }
+    private var filter: TelegramModel.Filter { only ?? picked }
 
     /// Đổi một trong các thứ này là tìm lại từ đầu.
     private struct Ask: Equatable { let filter: TelegramModel.Filter, query: String }
@@ -162,11 +250,12 @@ struct TelegramMediaScreen: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                if !topics.isEmpty { topicList }
-                Picker("Loại", selection: $filter) {
-                    ForEach(TelegramModel.Filter.allCases) { Text($0.rawValue).tag($0) }
+                if only == nil {
+                    Picker("Loại", selection: $picked) {
+                        ForEach(TelegramModel.Filter.allCases) { Text($0.rawValue).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
                 }
-                .pickerStyle(.segmented)
                 if place.query.isEmpty {
                     TextField("", text: $query, prompt: Text("Tìm trong chat này").foregroundStyle(Palette.textMuted))
                         .submitLabel(.search)
@@ -210,24 +299,6 @@ struct TelegramMediaScreen: View {
             next = ""
             await more(fresh: true)
         }
-        .task {
-            guard let id = place.chat, place.topic == nil, let chat = telegram.chats.first(where: { $0.id == id }), telegram.isForum(chat) else { return }
-            topics = (try? await telegram.topics(of: id)) ?? []
-        }
-    }
-
-    private var topicList: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(topics) { topic in
-                    NavigationLink(value: TelegramPlace(chat: place.chat, topic: topic.id, title: topic.name)) {
-                        Text(topic.name).font(.subheadline).padding(.horizontal, 14).frame(minHeight: 44).background(Palette.surface, in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-        }
-        .foregroundStyle(Palette.text)
     }
 
     private var list: some View {
@@ -327,7 +398,7 @@ struct TelegramMediaScreen: View {
     }
 }
 
-private struct TelegramPhoto: View {
+struct TelegramPhoto: View {
     let photo: TelegramMedia
     @Environment(\.dismiss) private var dismiss
     @State private var image: UIImage?

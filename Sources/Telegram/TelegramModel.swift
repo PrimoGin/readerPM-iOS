@@ -16,6 +16,13 @@ struct TelegramChat: Identifiable, Equatable {
     var date: Double = 0
     var photo: Int32 = 0
     var mini: Data?
+    var unread = 0
+    /// Tin cuối cùng người kia đã đọc.
+    var readOutbox: Int64 = 0
+    /// Người trong chat riêng.
+    var user: Int64 = 0
+    /// Mọi thành viên có được nhắn không.
+    var allowsText = true
 }
 
 /// Một tin có phim, ảnh hoặc file.
@@ -34,6 +41,10 @@ struct TelegramMedia: Identifiable, Hashable, Sendable {
     let file: Int32
     let thumb: Int32
     let mini: Data?
+    /// Ảnh đủ nét để xem trong bong bóng tin.
+    let view: Int32
+    /// Nhạc, tin nhắn thoại: bấm là phát.
+    let isSound: Bool
     /// Kênh chặn lưu nội dung thì chỉ xem, không tải về.
     let canSave: Bool
 
@@ -54,8 +65,8 @@ struct TelegramMedia: Identifiable, Hashable, Sendable {
         date = Double(message.number("date"))
         canSave = message["can_be_saved"] == nil || message.flag("can_be_saved")
         let caption = (content.object("caption")?.text("text") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        var name = "", mime = "", seconds: Int64 = 0, isVideo = false, isPhoto = false
-        var file: JSONMap?, thumb: JSONMap?, mini: JSONMap?
+        var name = "", mime = "", seconds: Int64 = 0, isVideo = false, isPhoto = false, isSound = false
+        var file: JSONMap?, thumb: JSONMap?, mini: JSONMap?, view: JSONMap?
         switch content.text("@type") {
         case "messageVideo", "messageAnimation":
             let key = content.text("@type") == "messageVideo" ? "video" : "animation"
@@ -81,11 +92,27 @@ struct TelegramMedia: Identifiable, Hashable, Sendable {
             name = a.text("file_name")
             if name.isEmpty { name = a.text("performer") + " - " + a.text("title") + ".mp3" }
             seconds = a.number("duration")
+            isSound = true
+        case "messageVoiceNote":
+            let v = content.object("voice_note") ?? [:]
+            file = v.object("voice")
+            name = "Tin nhắn thoại.ogg"
+            seconds = v.number("duration")
+            isSound = true
+        case "messageVideoNote":
+            let v = content.object("video_note") ?? [:]
+            file = v.object("video")
+            name = "Video tròn.mp4"
+            seconds = v.number("duration")
+            thumb = v.object("thumbnail")?.object("file")
+            mini = v.object("minithumbnail")
+            isVideo = true
         case "messagePhoto":
             let photo = content.object("photo") ?? [:]
             let sizes = photo.list("sizes").sorted { $0.number("width") < $1.number("width") }
             file = sizes.last?.object("photo")
             thumb = (sizes.first { $0.number("width") >= 240 } ?? sizes.last)?.object("photo")
+            view = (sizes.first { $0.number("width") >= 700 } ?? sizes.last)?.object("photo")
             mini = photo.object("minithumbnail")
             isPhoto = true
         default:
@@ -105,6 +132,8 @@ struct TelegramMedia: Identifiable, Hashable, Sendable {
         self.seconds = seconds
         self.file = got.id
         self.thumb = TelegramFile(thumb)?.id ?? 0
+        self.view = TelegramFile(view)?.id ?? self.thumb
+        self.isSound = isSound
         self.mini = mini.flatMap { Data(base64Encoded: $0.text("data")) }
     }
 
@@ -139,7 +168,18 @@ final class TelegramModel {
     private(set) var startError: String?
 
     @ObservationIgnored private var all: [Int64: TelegramChat] = [:]
-    @ObservationIgnored private var forums: Set<Int64> = []
+    /// Nhóm có chủ đề.
+    private var forums: Set<Int64> = []
+    /// Nhóm, kênh: anh được làm gì trong đó.
+    @ObservationIgnored private var rights: [Int64: Rights] = [:]
+    @ObservationIgnored private var users: [Int64: String] = [:]
+    /// Các màn chat đang mở, cần biết tin mới.
+    @ObservationIgnored private var talks: [ObjectIdentifier: Weak] = [:]
+    @ObservationIgnored private(set) var myId: Int64 = 0
+
+    private struct Rights { var isChannel: Bool, status: String, posts: Bool, restrictedText: Bool }
+    private struct Weak { weak var talk: TelegramTalk? }
+
     @ObservationIgnored private var isOpen = false
     @ObservationIgnored private var closes = false
     @ObservationIgnored private let pictures = NSCache<NSNumber, UIImage>()
@@ -215,6 +255,9 @@ final class TelegramModel {
         all = [:]
         chats = []
         forums = []
+        rights = [:]
+        users = [:]
+        myId = 0
         name = ""
         connection = ""
     }
@@ -296,7 +339,29 @@ final class TelegramModel {
                 if let position = map.object("position") { place(position, of: map.number("chat_id")) }
                 changed = true
             case "updateSupergroup":
-                if let group = map.object("supergroup"), group.flag("is_forum") { forums.insert(group.number("id")) }
+                if let group = map.object("supergroup") {
+                    let id = group.number("id")
+                    if group.flag("is_forum") { forums.insert(id) } else if forums.contains(id) { forums.remove(id) }
+                    let status = group.object("status") ?? [:]
+                    rights[id] = Rights(isChannel: group.flag("is_channel"), status: status.text("@type"),
+                                        posts: status.object("rights")?.flag("can_post_messages") ?? false,
+                                        restrictedText: status.object("permissions")?.flag("can_send_basic_messages") ?? true)
+                }
+            case "updateUser":
+                if let user = map.object("user") {
+                    users[user.number("id")] = (user.text("first_name") + " " + user.text("last_name")).trimmingCharacters(in: .whitespaces)
+                }
+            case "updateChatReadInbox":
+                all[map.number("chat_id")]?.unread = Int(map.number("unread_count"))
+                changed = true
+            case "updateChatReadOutbox":
+                all[map.number("chat_id")]?.readOutbox = map.number("last_read_outbox_message_id")
+                changed = true
+            case "updateChatPermissions":
+                all[map.number("chat_id")]?.allowsText = map.object("permissions")?.flag("can_send_basic_messages") ?? true
+            case "updateNewMessage", "updateMessageSendSucceeded", "updateMessageSendFailed", "updateDeleteMessages", "updateMessageContent",
+                 "updateMessageEdited":
+                for one in talks.values { one.talk?.received(reply) }
             default: break
             }
         }
@@ -341,8 +406,10 @@ final class TelegramModel {
     private func began() async {
         if let me = try? await link.ask(["@type": "getMe"]).map {
             name = (me.text("first_name") + " " + me.text("last_name")).trimmingCharacters(in: .whitespaces)
+            myId = me.number("id")
         }
         await loadChats()
+        TelegramOutbox.tidy()
         // Phim đã xem nằm lại trong máy: giữ tối đa khoảng 2 GB, cũ nhất đi trước.
         clean(keeping: 2_000_000_000)
     }
@@ -356,7 +423,12 @@ final class TelegramModel {
         let isSuper = type.text("@type") == "chatTypeSupergroup"
         let kind: TelegramChat.Kind = isSuper && type.flag("is_channel") ? .channel : isSuper || type.text("@type") == "chatTypeBasicGroup" ? .group : .person
         let id = map.number("id")
-        all[id] = TelegramChat(id: id, title: map.text("title"), kind: kind, supergroup: type.number("supergroup_id"))
+        var chat = TelegramChat(id: id, title: map.text("title"), kind: kind, supergroup: type.number("supergroup_id"))
+        chat.unread = Int(map.number("unread_count"))
+        chat.readOutbox = map.number("last_read_outbox_message_id")
+        chat.user = type.number("user_id")
+        chat.allowsText = kind == .person || map.object("permissions")?.flag("can_send_basic_messages") ?? true
+        all[id] = chat
         photo(map.object("photo"), of: id)
         last(map.object("last_message"), of: id)
         for position in map.list("positions") { place(position, of: id) }
@@ -391,11 +463,81 @@ final class TelegramModel {
         all[id]?.preview = [what, String(text.prefix(120)).replacingOccurrences(of: "\n", with: " ")].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
+    func chat(_ id: Int64) -> TelegramChat? { all[id] }
+
+    /// Chat với chính mình.
+    func isSaved(_ chat: TelegramChat) -> Bool { myId != 0 && chat.user == myId }
+
+    func title(_ chat: TelegramChat) -> String { isSaved(chat) ? "Tin nhắn đã lưu" : chat.title }
+
+    #if DEBUG
+    /// Tên giả cho chat mẫu.
+    func pretend(_ names: [Int64: String]) { users = names }
+    #endif
+
+    /// Tên người hoặc chat gửi tin.
+    func sender(_ id: Int64, isChat: Bool) -> String { (isChat ? all[id]?.title : users[id]) ?? "" }
+
+    /// Anh có được nhắn vào chat này không. Đoán sai thì lúc gửi Telegram báo lỗi.
+    func canWrite(_ chat: TelegramChat) -> Bool {
+        guard chat.supergroup != 0 else { return chat.allowsText }
+        guard let mine = rights[chat.supergroup] else { return chat.kind != .channel }
+        switch mine.status {
+        case "chatMemberStatusCreator": return true
+        case "chatMemberStatusAdministrator": return !mine.isChannel || mine.posts
+        case "chatMemberStatusMember": return !mine.isChannel && chat.allowsText
+        case "chatMemberStatusRestricted": return !mine.isChannel && chat.allowsText && mine.restrictedText
+        default: return false
+        }
+    }
+
+    /// Chat "Tin nhắn đã lưu"; chưa có trong danh sách thì nhờ Telegram mở.
+    func savedChat() async throws -> TelegramChat {
+        if let had = all.values.first(where: { isSaved($0) }) { return had }
+        guard myId != 0 else { throw NasError("Telegram chưa sẵn sàng, anh đợi một chút.") }
+        let map = try await link.ask(["@type": "createPrivateChat", "user_id": myId, "force": false]).map
+        if all[map.number("id")] == nil { add(map) }
+        guard let chat = all[map.number("id")] else { throw NasError("Không mở được Tin nhắn đã lưu.") }
+        return chat
+    }
+
+    /// Màn chat bắt đầu và thôi nghe tin mới.
+    func follow(_ talk: TelegramTalk) {
+        talks = talks.filter { $0.value.talk != nil }
+        talks[ObjectIdentifier(talk)] = Weak(talk: talk)
+    }
+
+    func unfollow(_ talk: TelegramTalk) { talks[ObjectIdentifier(talk)] = nil }
+
+    /// Bấm link t.me: mở đúng chat và tin, nếu Telegram biết link đó.
+    func place(of address: String) async -> TelegramPlace? {
+        if let info = try? await link.ask(["@type": "getMessageLinkInfo", "url": address], seconds: 15).map, info.number("chat_id") != 0 {
+            let chat = info.number("chat_id"), message = info.object("message")?.number("id") ?? 0
+            return TelegramPlace(chat: chat, title: all[chat]?.title ?? "", message: message, whole: true)
+        }
+        guard let url = URL(string: address), let name = url.pathComponents.dropFirst().first, name.contains(#/^[A-Za-z][A-Za-z0-9_]{3,31}$/#),
+              !["joinchat", "addstickers", "proxy", "socks", "share", "addlist"].contains(name.lowercased()),
+              let map = try? await link.ask(["@type": "searchPublicChat", "username": name], seconds: 15).map else { return nil }
+        if all[map.number("id")] == nil { add(map) }
+        return TelegramPlace(chat: map.number("id"), title: map.text("title"))
+    }
+
+    func markRead(_ chat: TelegramChat) async {
+        guard let map = try? await link.ask(["@type": "getChatHistory", "chat_id": chat.id, "from_message_id": 0, "offset": 0, "limit": 1, "only_local": false]).map,
+              let last = map.list("messages").first?.number("id") else { return }
+        link.tell(["@type": "viewMessages", "chat_id": chat.id, "message_ids": [last], "force_read": true])
+    }
+
     // MARK: - Chủ đề trong nhóm
 
     struct Topic: Identifiable, Hashable {
         let id: Int64
         let name: String
+        var unread = 0
+        var preview = ""
+        var date: Double = 0
+        var isPinned = false
+        var isClosed = false
     }
 
     func isForum(_ chat: TelegramChat) -> Bool { chat.supergroup != 0 && forums.contains(chat.supergroup) }
@@ -403,7 +545,13 @@ final class TelegramModel {
     func topics(of chat: Int64) async throws -> [Topic] {
         let reply = try await link.ask(["@type": "getForumTopics", "chat_id": chat, "query": "", "offset_date": 0, "offset_message_id": 0,
                                         "offset_forum_topic_id": 0, "limit": 100])
-        return reply.map.list("topics").compactMap { $0.object("info") }.map { Topic(id: $0.number("forum_topic_id"), name: $0.text("name")) }
+        return reply.map.list("topics").compactMap { map in
+            guard let info = map.object("info") else { return nil }
+            let last = map.object("last_message").flatMap { TelegramMessage($0) }
+            return Topic(id: info.number("forum_topic_id"), name: info.text("name").isEmpty ? "Chung" : info.text("name"),
+                         unread: Int(map.number("unread_count")), preview: last?.line ?? "", date: last?.date ?? 0,
+                         isPinned: map.flag("is_pinned"), isClosed: info.flag("is_closed"))
+        }
     }
 
     // MARK: - Tìm phim, file, ảnh
