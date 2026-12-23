@@ -29,6 +29,7 @@ Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ gh
 - Đánh số bản, ghi chú tự động và xoá bản cũ nhất đều đã chạy đúng (kiểm ở Bản 4).
 - **Việc kế tiếp:**
   0. **ĐÃ PHÁT HÀNH BẢN 8 (23/12, Sơn 09:09: "Làm đủ và build bản 8 luôn đi em").** CFBundleVersion 8, đã mở gói kiểm. Gồm: Telegram đủ như Android (mục 21), phụ đề AI không mất câu cuối, NAS bận thì hỏi lại. **Chờ Sơn thử Bản 7 và 8:** phim 404 ở 30% có tải tiếp không, phụ đề AI, đăng nhập và nhắn tin Telegram, xem phim trên trang.
+  - Sơn báo 23/12 12:59: đăng nhập được PikPak và Telegram trên máy thật. Các phần khác chưa báo.
   - Lượt thử 51231734087 hỏng nhiều bài vì máy GitHub rớt mạng; các bài đó đạt ở lượt 51215168529, phần mạng giữa hai lượt không đổi. Màn chat: máy tự bấm, đạt.
   - Repo CÔNG KHAI từ 23/12 (Sơn tự chuyển) nên máy macOS miễn phí. Mọi thứ ghi vào HANDOFF, commit, nhật ký, ảnh thử ai cũng xem được: đừng ghi chuyện riêng của Sơn.
   - Máy `macos-15` hay hết chỗ (chờ 15 phút rồi bị huỷ); `macos-15-intel` có ngay nhưng chậm. `build.yml` mặc định dùng Intel. Thử vài bài: `gh workflow run thu.yml -f may=macos-15-intel -f bai="nghe tiếng|NAS"`; có chữ `bam-chat` thì máy tự bấm màn chat (`UITests/ChatTests.swift`) và chụp từng bước.
