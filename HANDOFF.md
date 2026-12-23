@@ -31,7 +31,7 @@ Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ gh
   0. **ĐÃ PHÁT HÀNH BẢN 8 (23/12, Sơn 09:09: "Làm đủ và build bản 8 luôn đi em").** CFBundleVersion 8, đã mở gói kiểm. Gồm: Telegram đủ như Android (mục 21), phụ đề AI không mất câu cuối, NAS bận thì hỏi lại. **Chờ Sơn thử Bản 7 và 8:** phim 404 ở 30% có tải tiếp không, phụ đề AI, đăng nhập và nhắn tin Telegram, xem phim trên trang.
   - Sơn thử Bản 8 trên máy thật (23/12 12:59–13:20): đăng nhập PikPak, Telegram được; xem và tua phim Telegram OK; chat, nhắn tin OK. Đang thử phụ đề AI và phim 404 ở 30%.
   - **Đã viết, CHƯA dựng (gom vào Bản 9, chờ Sơn nói build):** link chia sẻ PikPak mở ra xem luôn như Android (mục 22). Sơn 13:20: "Có hiện nhưng không phải kiểu xem nhưng ko lưu (link share) như bên bản android".
-  - **Cũng chờ Bản 9:** chọn bộ nghe cho phim Nhật (mục 23). Máy của Sơn: iPhone 15 Pro (RAM 8 GB), iOS 27.
+  - **Cũng chờ Bản 9:** chọn bộ nghe cho phim Nhật (mục 23), đã đạt trên giả lập. Máy của Sơn: iPhone 15 Pro (RAM 8 GB), iOS 27.
   - Lượt thử 51231734087 hỏng nhiều bài vì máy GitHub rớt mạng; các bài đó đạt ở lượt 51215168529, phần mạng giữa hai lượt không đổi. Màn chat: máy tự bấm, đạt.
   - Repo CÔNG KHAI từ 23/12 (Sơn tự chuyển) nên máy macOS miễn phí. Mọi thứ ghi vào HANDOFF, commit, nhật ký, ảnh thử ai cũng xem được: đừng ghi chuyện riêng của Sơn.
   - Máy `macos-15` hay hết chỗ (chờ 15 phút rồi bị huỷ); `macos-15-intel` có ngay nhưng chậm. `build.yml` mặc định dùng Intel. Thử vài bài: `gh workflow run thu.yml -f may=macos-15-intel -f bai="nghe tiếng|NAS"`; có chữ `bam-chat` thì máy tự bấm màn chat (`UITests/ChatTests.swift`) và chụp từng bước.
@@ -311,3 +311,4 @@ Sơn 08:16 hỏi Telegram có giống yêu cầu bên Android không; Bản 7 m�
 - **Đo trên Linux, 2 nhân, 5 câu bản tin có sẵn lời chuẩn:** SenseVoice RAM 445 MB, nhanh gấp 19 lần, sai vài chữ (4/5 câu có lỗi); Moonshine 254 MB, gấp 32 lần, sai 1 câu; Haas-ja 1154 MB, gấp 9 lần, đúng cả 5. Đây là giọng đọc rõ, KHÔNG phải tiếng phim.
 - Chốt chặn thiếu RAM: `JapaneseEar.heavy` đánh dấu khi mở Haas-ja, ra nền thì bỏ dấu; mở app mà dấu còn thì về SenseVoice và báo. Đổi bộ nghe thì đóng bộ cũ xong mới mở bộ mới (`Hearer.room`).
 - Moonshine theo Moonshine Community License, không thương mại (Sơn dùng riêng).
+- **Đã chạy giả lập (lượt 51284201189, đạt hết):** tải đủ 5 mô hình; ba bộ đều nghe được file giọng máy tiếng Nhật, Haas-ja đúng cả 3 câu, Moonshine và SenseVoice sai vài chữ; chốt chặn thiếu RAM; ảnh bảng Phụ đề và màn Mô hình nghe đúng. **Chưa thử:** bấm đổi bộ nghe giữa phim, tự đổi khi nhận ra tiếng Nhật, và Haas-ja trên iPhone thật.
