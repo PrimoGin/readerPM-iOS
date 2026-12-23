@@ -28,15 +28,9 @@ Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ gh
 - Phiên cũ giữ lại cho app Android; **app iOS làm ở phiên mới**.
 - Đánh số bản, ghi chú tự động và xoá bản cũ nhất đều đã chạy đúng (kiểm ở Bản 4).
 - **Việc kế tiếp:**
-  1. **Chờ Sơn thử Bản 4.** Kết quả thử Bản 3 (22/12 20:38): app mở được, trình duyệt chạy, yanhh3d.ee xem trên trang được, tải HLS ở trang khác được. Lỗi báo về: ô địa chỉ không bấm sửa được; Xem ngay ở yanhh3d.ee không chạy; HLS tải về là `.ts`, Sơn muốn MP4. **Cả ba đã sửa trong mã Bản 4** (mục 14). 20:50: **Tải về ở yanhh3d.ee cũng hỏng** (báo lỗi, hoặc ra file mp4 40 KB); Sơn không biết phim tải về nằm đâu. File 40 KB Sơn gửi 20:55 đúng là **danh sách HLS bị ghi tên mp4**: 352 mẩu, 58 phút 40 giây, không khoá, mọi mẩu ở một kho **ảnh** (địa chỉ không đuôi). Chưa xem được ruột một mẩu (mạng của phiên không vào được kho đó), nên phần bỏ đầu ảnh chưa kiểm với dữ liệu thật. 20:56 Sơn gửi ảnh: bảng video ghi "Trực tiếp" nên nút Tải về bị tắt, Xem ngay báo "VLC không phát được phim này": app nhận nhầm phim là luồng trực tiếp (danh sách thiếu dấu kết thúc, hoặc máy chủ không đưa đủ cho app; chưa biết là cách nào). Đã sửa cho cả hai. 21:05: **PikPak và NAS thử sơ qua đều ổn.** Chưa có kết quả: phụ đề, dịch, tải tiếp sau khi khoá máy, phiên bản iOS.
-  2. **Bản 4 (Sơn chốt 22/12 16:35):** sửa lỗi Sơn báo từ Bản 3; kéo ngang để tua; xem ngay phim web qua `HLSProxy`; tải từ NAS. Tất cả **đã dựng** (mục 14).
-  0. **ĐÃ PHÁT HÀNH BẢN 7 (23/12 06:49, Sơn nói "Ok build").** 55 MB, CFBundleVersion 7, đã mở gói kiểm. Gồm: xem phim trên trang (mục 18), phụ đề AI và Telegram (mục 19), tải HLS gặp 404 thì tải tiếp được (mục 20). **Chờ Sơn thử.**
-  - **Đã sửa trong mã, CHƯA có trong Bản 7 (gom vào Bản 8, chờ Sơn nói build):** phụ đề AI mất câu cuối khi đoạn tiếng còn lại ngắn (đọc xong dưới nửa giây, app chưa kịp thấy VLC chạy nên không biết là hết, chờ 25 giây rồi bỏ câu dở); tiếng hết sớm hơn hình thì không báo lỗi nữa; `NasModel.find` hỏi lại một lượt trước khi báo không thấy file. Lượt thử 51210582466 đạt; sửa thêm sau đó ở `SoundReader.check` và `HeardFilm.stumbled` thì chưa thử.
-  - Thử riêng vài bài: `gh workflow run thu.yml -f may=macos-15-intel -f bai="nghe tiếng|NAS"` (không chụp ảnh), khoảng 25 phút.
-  - Repo CÔNG KHAI từ 23/12 (Sơn tự chuyển) nên máy macOS miễn phí; gói Free của tháng 12 đã hết, có lại từ 1/1/2027. Đã soát lịch sử và nhật ký: không có khoá, mật khẩu, email, địa chỉ thật. Mọi thứ ghi vào HANDOFF, commit, nhật ký, ảnh thử giờ ai cũng xem được: đừng ghi chuyện riêng của Sơn.
-  - Máy `macos-15` (chip Apple) sáng 23/12 hết chỗ, xếp hàng 15 phút rồi bị huỷ. Dùng `gh workflow run thu.yml -f may=macos-15-intel`: có máy ngay, dựng 10 phút, thử 20 phút. `build.yml` mặc định dùng máy Intel.
-  3. Phụ đề AI và Telegram: Sơn chốt làm cùng lúc (22/12 23:21), xem mục 19.
-  4. Giai đoạn 3: phụ đề AI SenseVoice, Moonshine. Giai đoạn 4: Telegram.
+  0. **BẢN 8 ĐANG DỰNG (23/12, Sơn 09:09: "Làm đủ và build bản 8 luôn đi em").** Gồm: Telegram đủ như Android (mục 21), phụ đề AI không mất câu cuối, NAS bận thì hỏi lại. Bản 7 phát hành 06:49 (xem phim trên trang, phụ đề AI, Telegram phần xem phim, tải HLS gặp 404 tải tiếp). **Sơn chưa báo kết quả thử Bản 7.**
+  - Repo CÔNG KHAI từ 23/12 (Sơn tự chuyển) nên máy macOS miễn phí. Mọi thứ ghi vào HANDOFF, commit, nhật ký, ảnh thử ai cũng xem được: đừng ghi chuyện riêng của Sơn.
+  - Máy `macos-15` hay hết chỗ (chờ 15 phút rồi bị huỷ); `macos-15-intel` có ngay nhưng chậm. `build.yml` mặc định dùng Intel. Thử vài bài: `gh workflow run thu.yml -f may=macos-15-intel -f bai="nghe tiếng|NAS"`; có chữ `bam-chat` thì máy tự bấm màn chat (`UITests/ChatTests.swift`) và chụp từng bước.
 - Minh hoạ 6, 7, 8 (Đăng nhập, Xác minh, Cài đặt) Sơn đã duyệt 22/12 11:47.
 - Quyết định 22/12 (Sơn): bắt đầu bằng khung + màn Main; NAS làm SMB, FTP, WebDAV cùng lúc; icon do Sơn gửi, nền kem.
 - Sơn chốt thứ tự mới (22/12 11:42): PikPak → VLC cơ bản → **dựng lần đầu** (vẫn chờ Sơn nói build) → NAS → phụ đề và dịch. Đề xuất chưa làm đăng nhập bằng refresh token. Link chia sẻ PikPak và thêm link/magnet (máy chủ PikPak tự tải): làm cả hai bằng nút "+" ở Thư viện, **sau** bản dựng đầu.
@@ -274,7 +268,7 @@ Việc cụ thể khi mở giai đoạn 1:
 **Telegram** (`Sources/Telegram/`): `TelegramLink` (luồng nhận JSON), `TelegramModel` (đăng nhập, chat, tìm), `TelegramFiles` (phát khi đang tải), `TelegramViews`.
 - API ID, API hash nằm trong Keychain; dữ liệu TDLib khoá bằng chuỗi ngẫu nhiên trong Keychain. Giữ tối đa khoảng 2 GB phim xem tạm.
 - Có: Phim / File / Ảnh trong từng chat, chủ đề của nhóm, tìm trong chat và mọi chat, xem ngay, tải về, Tiếp tục xem, tập kế, proxy t.me/proxy. Tin bị chặn lưu thì chỉ xem.
-- **Không có:** đọc và gửi tin nhắn như bản Android.
+- Đọc và gửi tin nhắn: xem mục 21.
 - Mở phim lưu bằng `chat:tin`, vì mã file của TDLib đổi theo phiên.
 
 **Đã qua bài thử giả lập (chạy 51126405172):** tải mô hình, nghe tiếng Anh (17 câu, 66 giây tiếng mất 8 giây), Nhật, Việt; bật AI trong trình phát, chờ chữ, tua, mở lại có sẵn; TDLib mở và trả lời; phát file dần đúng từng byte.
@@ -286,3 +280,15 @@ Việc cụ thể khi mở giai đoạn 1:
 - Link hết hạn: giữ phần đã tải, dòng tải có nút quả địa cầu mở lại trang (`DownloadJob.page`). Bắt lại cùng tên, cùng trang thì tải tiếp (`isSameFilm`); link mới được so một mẩu với phần cũ (`Joined.mark`, `isSame`), khác phim hoặc khác chất lượng thì làm lại từ đầu.
 - Phần đầu fMP4 tải trước tiên. PikPak hết hạn link giữa chừng thì tự xin link mới.
 - Bài thử: "HLS đứt giữa chừng" trong `SelfTest`.
+
+## 21. Telegram đủ như Android (23/12)
+Sơn 08:16 hỏi Telegram có giống yêu cầu bên Android không; Bản 7 mới có phần xem và tải phim. Sơn 09:09 chốt làm đủ.
+- **`TelegramMessage`**: đọc một tin thành chữ có link, phim, ảnh, file, sticker, bình chọn, tin hệ thống. `TelegramText.door` quyết định link mở ở đâu: PikPak, magnet, ed2k vào bảng Thêm vào PikPak; t.me mở chat trong app; web mở ở tab Trình duyệt (`downloads.pageToOpen`).
+- **`TelegramTalk`**: tải tin cũ, tin mới tới, nhảy tới tin, gửi chữ, ảnh, file, gửi lại, chuyển tiếp, xoá. `TelegramModel.follow` chuyển tin mới cho màn đang mở. `TelegramGets`: file tải để mở ngay trong app và mục "Đã tải".
+- **`TelegramChatView`**: màn chat 4 phần Chat, Phim, Ảnh, File; nhóm chia chủ đề hiện danh sách chủ đề trước, có dòng "Tất cả". Danh sách tin LẬT NGƯỢC (tin mới nhất ở đầu) để tải thêm tin cũ không nhảy chỗ. Cuộn bằng `scrollPosition(id:)`, đừng dùng `ScrollViewReader` chung (bấm không ăn). Giữ tin phải tự đưa `preview:`, iOS tự chụp thì ra ô trống.
+- **`TelegramStore`**: Kho file (Ebook, File nén, Phụ đề, App, Tất cả, Đã tải).
+- Danh sách chat: lọc Kênh, Nhóm, Riêng; số chưa đọc; Kho file; Tin đã lưu; giữ chat để mở phần Phim hoặc đánh dấu đã đọc.
+- Đi tới chỗ khác từ menu hoặc link: `goTelegram` (thêm vào `path` của Thư viện), không dùng `navigationDestination(item:)`.
+- **Khác Android:** không vuốt để trả lời (giữ tin rồi chọn), không có thông báo tin mới (app không chạy nền), loại "APK" gọi là "App".
+- **Kiểm yêu cầu TDLib trên Linux:** npm `prebuilt-tdlib@0.1008071.0` cùng bản 1.8.71; sơ đồ đúng bản ở `tdlib/td` commit 96f502d3 (`td_api.tl`). JSON sai tên khoá thì TDLib im lặng bỏ qua, nên phải so với sơ đồ.
+- **Chưa kiểm:** với tài khoản thật (đăng nhập, nhắn, gửi file, tin mới tới, link t.me). Chat mẫu ở `SelfTestData.chat`.
