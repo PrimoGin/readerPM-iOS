@@ -11,8 +11,15 @@ enum LinkFinder {
         let headers: [String: String]
     }
 
+    /// Vết của lần tìm gần nhất, chỉ để bài thử in ra. Không chứa địa chỉ đầy đủ.
+    private(set) static var trace: [String] = []
+
     static func find(_ page: URL, for job: DownloadJob, patience: Double = 30) async -> Link? {
-        guard UIApplication.shared.applicationState != .background else { return nil }
+        trace = []
+        guard UIApplication.shared.applicationState != .background else {
+            trace.append("app ở nền")
+            return nil
+        }
         let tab = BrowserTab(browser: nil)
         tab.open(page)
         guard let web = tab.web else { return nil }
@@ -27,7 +34,9 @@ enum LinkFinder {
         func check() async -> Link? {
             for link in tab.videos.flatMap({ links(of: $0, job.kind) }) where tried.insert(link.url).inserted {
                 WebCookies.forget()
-                if await fits(link, job) { return link }
+                let good = await fits(link, job)
+                trace.append((good ? "khớp " : "không khớp ") + link.url.lastPathComponent)
+                if good { return link }
                 if Task.isCancelled { return nil }
             }
             return nil
@@ -38,6 +47,8 @@ enum LinkFinder {
             if let link = await check() { return link }
             do { try await Task.sleep(for: .milliseconds(500)) } catch { return nil }
         }
+        trace.append("hết giờ: trang \(tab.failure ?? (tab.isLoading ? "đang mở" : "đã mở")), thấy \(tab.videos.count) video: "
+            + tab.videos.map { "\($0.kind) \($0.detail) \($0.refused ?? 0) \($0.playlist != nil)" }.joined(separator: "; "))
         await tab.readWithYtDlp()
         return Task.isCancelled ? nil : await check()
     }

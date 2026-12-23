@@ -682,7 +682,7 @@ private final class SelfTest {
         return out.joined(separator: ", ")
     }
 
-    /// Câu tiếng Anh ở đầu phim Nhật không được làm máy tưởng phim Anh, và câu đó phải được nghe lại bằng tiếng Nhật.
+    /// Câu tiếng Anh ở đầu phim Nhật không được làm máy tưởng phim Anh. Câu đó nói tiếng Anh thật nên vẫn ghi tiếng Anh.
     private func mixedStart() async throws -> String {
         guard let url = URL(string: "http://127.0.0.1:8090/ja-dai.m4a") else { return "" }
         guard ((try await URLSession.shared.data(from: url).1) as? HTTPURLResponse)?.statusCode == 200 else { return "máy này không có giọng để thử" }
@@ -698,7 +698,7 @@ private final class SelfTest {
             return film.lines.map(\.text).joined(separator: " | ")
         }
         let text = try await listen()
-        guard film.language == "ja", !text.lowercased().contains("meeting"), text.contains("天気") else { throw Wrong(text: "tiếng “\(film.language)”: \(text)") }
+        guard film.language == "ja", text.contains("天気") else { throw Wrong(text: "tiếng “\(film.language)”: \(text)") }
         film.speak("ja")
         guard film.lines.isEmpty, film.isFixed else { throw Wrong(text: "chọn tiếng mà không nghe lại") }
         let again = try await listen()
@@ -855,7 +855,7 @@ private final class SelfTest {
         while true {
             try await Task.sleep(for: .milliseconds(300))
             guard let now = manager.jobs.first(where: { $0.id == job.id }) else { throw Wrong(text: "mất việc tải") }
-            if now.state == .failed { throw Wrong(text: now.message ?? "hỏng") }
+            if now.state == .failed { throw Wrong(text: (now.message ?? "hỏng") + " | mở trang \(await sessions.opened - 1) lần | " + LinkFinder.trace.joined(separator: ", ")) }
             guard now.state == .done, let saved = now.saved else { continue }
             let file = LocalFiles.url(saved)
             defer { try? FileManager.default.removeItem(at: file) }
