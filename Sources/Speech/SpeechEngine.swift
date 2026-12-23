@@ -14,12 +14,11 @@ private final class SpeechEngine {
     private let vad: OpaquePointer
     private var recognizer: OpaquePointer?
     private let denoiser: OpaquePointer?
-    private let isVietnamese: Bool
+    private let model: SpeechModel
 
-    init(vietnamese: Bool, language: String, denoises: Bool) throws {
-        isVietnamese = vietnamese
+    init(_ model: SpeechModel, language: String, denoises: Bool) throws {
+        self.model = model
         let words = Words()
-        let model = vietnamese ? SpeechModel.vietnamese : .senseVoice
 
         // Phim: lời nói lẫn nhạc nhỏ hơn với bộ dò, và câu ngắn "Yes." vẫn là một câu.
         var v = SherpaOnnxVadModelConfig()
@@ -61,19 +60,22 @@ private final class SpeechEngine {
         var c = SherpaOnnxOfflineRecognizerConfig()
         c.feat_config.sample_rate = Int32(Self.rate)
         c.feat_config.feature_dim = 80
-        if isVietnamese {
-            let m = SpeechModel.vietnamese
+        let m = model
+        switch m {
+        case .vietnamese, .haas:
             c.model_config.transducer.encoder = words[m.path("encoder.int8.onnx")]
-            c.model_config.transducer.decoder = words[m.path("decoder.onnx")]
+            c.model_config.transducer.decoder = words[m.path(m == .haas ? "decoder.int8.onnx" : "decoder.onnx")]
             c.model_config.transducer.joiner = words[m.path("joiner.int8.onnx")]
-            c.model_config.tokens = words[m.path("tokens.txt")]
-        } else {
-            let m = SpeechModel.senseVoice
+            if m == .haas { c.model_config.model_type = words["nemo_transducer"] }
+        case .moonshine:
+            c.model_config.moonshine.encoder = words[m.path("encoder_model.ort")]
+            c.model_config.moonshine.merged_decoder = words[m.path("decoder_model_merged.ort")]
+        default:
             c.model_config.sense_voice.model = words[m.path("model.int8.onnx")]
             c.model_config.sense_voice.language = words[language]
             c.model_config.sense_voice.use_itn = 1
-            c.model_config.tokens = words[m.path("tokens.txt")]
         }
+        c.model_config.tokens = words[m.path("tokens.txt")]
         c.model_config.num_threads = 2 // hai nhân nhanh của iPhone; nhiều hơn chỉ nóng máy
         c.model_config.provider = words["cpu"]
         c.decoding_method = words["greedy_search"]
@@ -108,7 +110,7 @@ private final class SpeechEngine {
     func hear(_ samples: [Float]) -> (text: String, language: String) {
         guard let recognizer, let stream = SherpaOnnxCreateOfflineStream(recognizer) else { return ("", "") }
         defer { SherpaOnnxDestroyOfflineStream(stream) }
-        let sound = clean(samples)
+        let sound = model == .haas ? Self.louder(clean(samples)) : clean(samples)
         SherpaOnnxAcceptWaveformOffline(stream, Int32(Self.rate), sound, Int32(sound.count))
         SherpaOnnxDecodeOfflineStream(recognizer, stream)
         guard let result = SherpaOnnxGetOfflineStreamResult(stream) else { return ("", "") }
@@ -116,6 +118,14 @@ private final class SpeechEngine {
         let text = result.pointee.text.map { String(cString: $0) } ?? ""
         let spoken = result.pointee.lang.map { String(cString: $0) } ?? "" // "<|ja|>"
         return (text, spoken.filter(\.isLetter))
+    }
+
+    /// Haas-ja nghe kém khi tiếng quá nhỏ.
+    private static func louder(_ samples: [Float]) -> [Float] {
+        let peak = samples.reduce(0) { max($0, abs($1)) }
+        guard peak >= 1e-4, peak < 0.25 else { return samples }
+        let gain = min(8, 0.5 / peak)
+        return samples.map { $0 * gain }
     }
 
     private func clean(_ samples: [Float]) -> [Float] {
@@ -157,7 +167,8 @@ final class Hearer: @unchecked Sendable {
         let from: Int64
     }
 
-    private let isVietnamese: Bool
+    private let model: SpeechModel
+    private var isVietnamese: Bool { model == .vietnamese }
     private let denoises: Bool
     private let report: @Sendable (Event) -> Void
 
@@ -171,8 +182,11 @@ final class Hearer: @unchecked Sendable {
     private var votes: [String: Int] = [:]
     private var voted = 0
 
-    init(vietnamese: Bool, language: String, denoises: Bool, report: @escaping @Sendable (Event) -> Void) {
-        isVietnamese = vietnamese
+    /// Đổi bộ nghe giữa phim: bộ cũ đóng hẳn rồi mới mở bộ mới, để RAM không phải chứa cả hai.
+    private static let room = DispatchSemaphore(value: 1)
+
+    init(_ model: SpeechModel, language: String, denoises: Bool, report: @escaping @Sendable (Event) -> Void) {
+        self.model = model
         self.language = language.isEmpty ? "auto" : language
         self.denoises = denoises
         self.report = report
@@ -219,6 +233,11 @@ final class Hearer: @unchecked Sendable {
 
     private func loop() {
         var engine: SpeechEngine?
+        var hasRoom = false
+        defer {
+            engine = nil
+            if hasRoom { Self.room.signal() }
+        }
         while true {
             lock.lock()
             while !closed && waiting == nil { lock.wait() }
@@ -228,7 +247,10 @@ final class Hearer: @unchecked Sendable {
             lock.unlock()
             guard !stop, let run else { return }
             do {
-                if engine == nil { engine = try SpeechEngine(vietnamese: isVietnamese, language: language, denoises: denoises) }
+                if engine == nil {
+                    hasRoom = Self.room.wait(timeout: .now() + 15) == .success
+                    engine = try SpeechEngine(model, language: language, denoises: denoises)
+                }
                 if let engine { listen(run, engine) }
             } catch {
                 run.sound.stop()
@@ -341,7 +363,7 @@ final class Hearer: @unchecked Sendable {
     /// Đoán từng câu thì câu ngắn hay bị nhầm tiếng. Mười hai câu dài đầu tiên phần lớn cùng một tiếng thì
     /// giữ bộ nghe ở tiếng đó cho cả phim.
     private func vote(_ spoken: String, _ samples: Int64, _ text: String, _ engine: SpeechEngine) {
-        guard !isVietnamese, language == "auto", voted < 40, samples >= Int64(SpeechEngine.rate), text.count >= 2,
+        guard model == .senseVoice, language == "auto", voted < 40, samples >= Int64(SpeechEngine.rate), text.count >= 2,
               ["zh", "en", "ja", "ko", "yue"].contains(spoken) else { return }
         votes[spoken, default: 0] += 1
         voted += 1

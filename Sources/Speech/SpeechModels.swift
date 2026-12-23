@@ -3,10 +3,12 @@ import Foundation
 import Observation
 
 /// Mô hình nghe chạy ngay trên iPhone. File lấy từ `PrimoGin/readerPM-Public-APK`, kiểm bằng SHA-256.
-/// Chuyển từ `ModelPack.java`, chỉ các mô hình nhẹ (Sơn chốt 22/12).
+/// Chuyển từ `ModelPack.java`: các mô hình nhẹ (Sơn chốt 22/12), thêm hai mô hình tiếng Nhật để so sánh (23/12).
 enum SpeechModel: String, CaseIterable, Identifiable {
     case senseVoice = "sensevoice"
     case vietnamese = "vi"
+    case moonshine = "moon-ja"
+    case haas
     case denoise
 
     struct Part {
@@ -24,6 +26,8 @@ enum SpeechModel: String, CaseIterable, Identifiable {
         switch self {
         case .senseVoice: return "SenseVoice"
         case .vietnamese: return "Zipformer tiếng Việt"
+        case .moonshine: return "Moonshine tiếng Nhật"
+        case .haas: return "Haas-ja (tiếng Nhật)"
         case .denoise: return "DPDFNet (lọc nhạc nền)"
         }
     }
@@ -32,6 +36,8 @@ enum SpeechModel: String, CaseIterable, Identifiable {
         switch self {
         case .senseVoice: return "Nghe tiếng Trung, Anh, Nhật, Hàn, Quảng Đông"
         case .vietnamese: return "Nghe phim nói tiếng Việt"
+        case .moonshine: return "Chỉ nghe phim Nhật. Nhẹ và nhanh nhất"
+        case .haas: return "Chỉ nghe phim Nhật. Nặng, lúc nghe tốn khoảng 1,2 GB RAM"
         case .denoise: return "Lọc nhạc và tiếng ồn khỏi lời nói trước khi nghe"
         }
     }
@@ -60,6 +66,28 @@ enum SpeechModel: String, CaseIterable, Identifiable {
                      sha: "38ec49e1c18e4feb0cad4de13e25c83a866cf56f4a66f22e8ff579d591a69a46"),
                 Part(asset: "vi-zipformer-encoder.int8.onnx", local: "encoder.int8.onnx", size: 70_876_129,
                      sha: "b3abdef7a660fea7faf5e076b3c7613b0fc98406707103784d018189bb522124"),
+            ]
+        case .moonshine:
+            return [
+                Self.silero,
+                Part(asset: "moonshine-ja-tokens.txt", local: "tokens.txt", size: 549_350,
+                     sha: "2870d843e14c1e187bf1913a521562a63b53933814bd7f2145120468f494a049"),
+                Part(asset: "moonshine-ja-encoder_model.ort", local: "encoder_model.ort", size: 13_238_184,
+                     sha: "86ece73812604b9b5f1274b4d1e6eec0d783b96088ff46d49e30a53f881cad73"),
+                Part(asset: "moonshine-ja-decoder_model_merged.ort", local: "decoder_model_merged.ort", size: 58_327_272,
+                     sha: "9fcd9b71323a496b307e20dd305c4e9a1b533c7bedd6e4f660e974967dd60bb6"),
+            ]
+        case .haas:
+            return [
+                Self.silero,
+                Part(asset: "haas-ja-tokens.txt", local: "tokens.txt", size: 28_704,
+                     sha: "ec78b13c5d9f156cf0d5fdbd6b5aec5785680f319c92630c11d5d11b14b83a84"),
+                Part(asset: "haas-ja-decoder.int8.onnx", local: "decoder.int8.onnx", size: 3_999_407,
+                     sha: "908f927904f173b887df5c8b856a0111b813371f92971084ec8bc1eaff996dfa"),
+                Part(asset: "haas-ja-joiner.int8.onnx", local: "joiner.int8.onnx", size: 3_057_993,
+                     sha: "bbd7583a0cad71cc5314d2076057cf7a36de62f9298f708211d9584a6dbbf196"),
+                Part(asset: "haas-ja-encoder.int8.onnx", local: "encoder.int8.onnx", size: 652_283_116,
+                     sha: "3c9223f05eb8fb24901709c8b56cfe56459fa01f6702c824085ca16fd979e16f"),
             ]
         case .denoise:
             return [Part(asset: "dpdfnet2.onnx", local: "dpdfnet2.onnx", size: 10_249_356,
@@ -189,5 +217,37 @@ final class SpeechModels {
             try? files.removeItem(at: target)
             try files.moveItem(at: ready, to: target)
         }.value
+    }
+}
+
+/// Phim Nhật nghe bằng mô hình nào, và chốt chặn cho mô hình nặng: iOS tắt app vì thiếu RAM thì không báo gì, nên app
+/// tự đánh dấu lúc đang dùng; mở lại mà dấu còn đó thì quay về SenseVoice.
+@MainActor
+enum JapaneseEar {
+    private static let key = "ai.ja", mark = "ai.heavy"
+
+    static var kind: HeardFilm.Kind {
+        get { UserDefaults.standard.string(forKey: key).flatMap { HeardFilm.Kind(rawValue: $0) }.flatMap { all.contains($0) ? $0 : nil } ?? .foreign }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: key) }
+    }
+
+    static let all: [HeardFilm.Kind] = [.foreign, .moonshine, .haas]
+
+    private(set) static var isHeavy = false
+
+    static func heavy(_ on: Bool) {
+        isHeavy = on
+        UserDefaults.standard.set(on, forKey: mark)
+    }
+
+    /// Ra nền thì iOS được quyền tắt app, không tính là thiếu RAM.
+    static func inBackground(_ out: Bool) { if isHeavy { UserDefaults.standard.set(!out, forKey: mark) } }
+
+    /// Gọi một lần lúc mở app; trả về lời báo nếu lần trước app bị tắt giữa chừng.
+    static func recover() -> String? {
+        guard UserDefaults.standard.bool(forKey: mark) else { return nil }
+        UserDefaults.standard.set(false, forKey: mark)
+        kind = .foreign
+        return "Lần trước app bị tắt lúc đang nghe bằng Haas-ja, có thể vì thiếu RAM. Phim Nhật tạm quay về SenseVoice. Muốn thử lại thì chọn Haas-ja trong bảng Phụ đề."
     }
 }

@@ -4,11 +4,17 @@ import SwiftUI
 struct AISubtitleRows: View {
     let model: PlayerModel
     let done: () -> Void
+    @AppStorage("ai.ja") private var picked = HeardFilm.Kind.foreign.rawValue
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             row(.foreign, "Nghe phim rồi dịch", "Tiếng Trung, Nhật, Hàn, Anh, Quảng Đông")
             row(.vietnamese, "Phim nói tiếng Việt", "Hiện lời nói thành chữ")
+            Text("Phim Nhật nghe bằng").font(.footnote.weight(.semibold)).foregroundStyle(Palette.textMuted).padding(.top, 12)
+            ear(.foreign, "Nghe được nhiều thứ tiếng")
+            ear(.moonshine, "Nhẹ và nhanh nhất")
+            ear(.haas, "Nặng nhất, cần khoảng 1,2 GB RAM")
+            Text("Đang xem phim Nhật thì bấm qua lại để so: máy nghe lại từ chỗ đang xem.").font(.footnote).foregroundStyle(Palette.textMuted).padding(.vertical, 4)
             if let heard = model.subtitles.heard {
                 Text(heard.status).font(.footnote).foregroundStyle(heard.problem == nil ? Palette.textMuted : Palette.tabActive).padding(.vertical, 6)
                 if heard.problem != nil {
@@ -18,8 +24,40 @@ struct AISubtitleRows: View {
         }
     }
 
+    /// Một bộ nghe cho phim Nhật: chưa có thì bấm để tải, có rồi thì chọn và dùng luôn cho phim đang nghe.
+    private func ear(_ kind: HeardFilm.Kind, _ note: String) -> some View {
+        let state = SpeechModels.shared.state(kind.model)
+        return Button {
+            switch state {
+            case .ready:
+                picked = kind.rawValue
+                if let now = model.subtitles.heard, now.kind != .vietnamese, now.kind != kind {
+                    model.hearFilm(kind)
+                    done()
+                }
+            case .missing, .failed: SpeechModels.shared.download(kind.model)
+            case .loading, .checking: break
+            }
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: picked == kind.rawValue ? "largecircle.fill.circle" : "circle").foregroundStyle(Palette.tabActive)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(kind.ear)
+                    Text(state == .ready ? note : SpeechScreen.text(state, kind.model)).font(.footnote).foregroundStyle(Palette.textMuted)
+                }
+                Spacer()
+                if state != .ready { Image(systemName: "arrow.down.circle").foregroundStyle(Palette.tabActive) }
+            }
+            .multilineTextAlignment(.leading)
+            .frame(minHeight: 50)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(picked == kind.rawValue ? .isSelected : [])
+    }
+
     @ViewBuilder private func row(_ kind: HeardFilm.Kind, _ title: String, _ note: String) -> some View {
-        let isOn = model.subtitles.heard?.kind == kind
+        let isOn = kind == .foreign ? model.subtitles.heard.map { $0.kind != .vietnamese } ?? false : model.subtitles.heard?.kind == kind
         let state = SpeechModels.shared.state(kind.model)
         Button {
             switch state {

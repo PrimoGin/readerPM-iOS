@@ -189,7 +189,17 @@ private final class SelfTest {
         await test("đọc trước tiếng phim đúng mốc giờ", seconds: 200) { try await self.soundTimes() }
         await test("file đang tải phát qua máy chủ trong máy") { try await self.streaming() }
         await test("chỉnh chữ nghe được") { try self.speechText() }
-        await test("tải mô hình nghe", seconds: 400) {
+        await test("mô hình nặng bị tắt giữa chừng") {
+            JapaneseEar.kind = .haas
+            JapaneseEar.heavy(true)
+            JapaneseEar.inBackground(true)
+            guard JapaneseEar.recover() == nil, JapaneseEar.kind == .haas else { throw Wrong(text: "tắt ở nền mà bị tính là thiếu RAM") }
+            JapaneseEar.inBackground(false)
+            guard JapaneseEar.recover() != nil, JapaneseEar.kind == .foreign, JapaneseEar.recover() == nil else { throw Wrong(text: "không quay về SenseVoice") }
+            JapaneseEar.heavy(false)
+            return "tự quay về SenseVoice"
+        }
+        await test("tải mô hình nghe", seconds: 700) {
             for model in SpeechModel.allCases {
                 SpeechModels.shared.download(model)
                 while true {
@@ -198,13 +208,13 @@ private final class SelfTest {
                     try await Task.sleep(for: .milliseconds(300))
                 }
             }
-            return "đủ cả ba"
+            return "đủ \(SpeechModel.allCases.count) mô hình"
         }
         await test("đọc tiếng tới hết phim", seconds: 150) { try await self.soundEnd() }
         await test("phụ đề AI nghe tiếng Anh", seconds: 240) { try await self.hearFilm() }
         await test("phụ đề AI trong trình phát", seconds: 120) { try await self.playWithAI() }
-        for (file, kind, words) in [("vi", HeardFilm.Kind.vietnamese, ["chào", "đẹp", "cảng"]), ("ja", .foreign, ["天気", "駅"])] {
-            await test("nghe tiếng \(file)", seconds: 90) { try await self.hearShort(file, kind, words) }
+        for (file, kind, words) in [("vi", HeardFilm.Kind.vietnamese, ["chào", "đẹp", "cảng"]), ("ja", .foreign, ["天気", "駅"]), ("ja", .moonshine, ["天気", "駅"]), ("ja", .haas, ["天気", "駅"])] {
+            await test("nghe tiếng \(file) bằng \(kind.ear)", seconds: 120) { try await self.hearShort(file, kind, words) }
         }
         await test("Telegram trả lời", seconds: 60) { try await self.telegram() }
         await test("link chia sẻ PikPak") { try self.shareLinks() }

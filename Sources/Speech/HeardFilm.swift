@@ -10,8 +10,29 @@ final class HeardFilm {
     enum Kind: String, CaseIterable {
         case foreign = "ai"
         case vietnamese = "ai-vi"
+        /// Phim Nhật nghe bằng mô hình riêng. Mỗi loại cất câu riêng, nên đổi qua lại để so là có ngay phần đã nghe.
+        case moonshine = "ai-moon"
+        case haas = "ai-haas"
 
-        var model: SpeechModel { self == .foreign ? .senseVoice : .vietnamese }
+        var model: SpeechModel {
+            switch self {
+            case .foreign: return .senseVoice
+            case .vietnamese: return .vietnamese
+            case .moonshine: return .moonshine
+            case .haas: return .haas
+            }
+        }
+
+        var isJapanese: Bool { self == .moonshine || self == .haas }
+        /// Tên ngắn của mô hình.
+        var ear: String {
+            switch self {
+            case .foreign: return "SenseVoice"
+            case .vietnamese: return "Zipformer"
+            case .moonshine: return "Moonshine"
+            case .haas: return "Haas-ja"
+            }
+        }
     }
 
     /// Nơi lấy tiếng: hỏi lại mỗi lượt đọc vì link có thể đã hết hạn.
@@ -83,6 +104,7 @@ final class HeardFilm {
         self.source = source
         file = Self.file(kind, film, track)
         if kind == .vietnamese { language = "vi" }
+        if kind.isJapanese { language = "ja" }
         load()
     }
 
@@ -99,7 +121,7 @@ final class HeardFilm {
         if let problem { return problem }
         let heard = done.reduce(0) { $0 + $1.upperBound - $1.lowerBound }
         var text = "Đã nghe " + clock(heard) + " · \(lines.count) câu"
-        if kind == .foreign, !language.isEmpty { text += " · " + Self.name(of: language) }
+        if kind != .vietnamese, !language.isEmpty { text += " · " + Self.name(of: language) + " · " + kind.ear }
         if !isReading && isFinished { text += " · xong cả phim" }
         return text
     }
@@ -155,6 +177,7 @@ final class HeardFilm {
         opening?.cancel()
         opening = nil
         hearer?.close()
+        if hearer != nil && kind == .haas { JapaneseEar.heavy(false) }
         hearer = nil
         sound?.stop()
         sound = nil
@@ -206,7 +229,8 @@ final class HeardFilm {
                 sound = reader
                 if hearer == nil {
                     let denoises = UserDefaults.standard.object(forKey: "ai.denoise") as? Bool ?? true
-                    hearer = Hearer(vietnamese: kind == .vietnamese, language: kind == .foreign ? language : "vi", denoises: denoises) { [weak self] event in
+                    if kind == .haas { JapaneseEar.heavy(true) }
+                    hearer = Hearer(kind.model, language: language, denoises: denoises) { [weak self] event in
                         Task { @MainActor in self?.received(event) }
                     }
                 }
@@ -322,7 +346,11 @@ final class HeardFilm {
 
     /// Phim này đã nghe từ trước, mở lại thì bật luôn.
     static func known(_ film: String) -> Kind? {
-        Kind.allCases.first { FileManager.default.fileExists(atPath: file($0, film, nil).path) }
+        let had = Kind.allCases.filter { FileManager.default.fileExists(atPath: file($0, film, nil).path) }
+        // Phim Nhật thì theo bộ nghe đang chọn, không theo bộ lần trước: bộ đó có thể đã bị bỏ vì thiếu RAM.
+        guard had.contains(where: \.isJapanese) else { return had.first }
+        let picked = JapaneseEar.kind
+        return SpeechModels.shared.isReady(picked.model) ? picked : .foreign
     }
 
     private func load() {

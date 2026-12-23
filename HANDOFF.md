@@ -31,6 +31,7 @@ Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ gh
   0. **ĐÃ PHÁT HÀNH BẢN 8 (23/12, Sơn 09:09: "Làm đủ và build bản 8 luôn đi em").** CFBundleVersion 8, đã mở gói kiểm. Gồm: Telegram đủ như Android (mục 21), phụ đề AI không mất câu cuối, NAS bận thì hỏi lại. **Chờ Sơn thử Bản 7 và 8:** phim 404 ở 30% có tải tiếp không, phụ đề AI, đăng nhập và nhắn tin Telegram, xem phim trên trang.
   - Sơn thử Bản 8 trên máy thật (23/12 12:59–13:20): đăng nhập PikPak, Telegram được; xem và tua phim Telegram OK; chat, nhắn tin OK. Đang thử phụ đề AI và phim 404 ở 30%.
   - **Đã viết, CHƯA dựng (gom vào Bản 9, chờ Sơn nói build):** link chia sẻ PikPak mở ra xem luôn như Android (mục 22). Sơn 13:20: "Có hiện nhưng không phải kiểu xem nhưng ko lưu (link share) như bên bản android".
+  - **Cũng chờ Bản 9:** chọn bộ nghe cho phim Nhật (mục 23). Máy của Sơn: iPhone 15 Pro (RAM 8 GB), iOS 27.
   - Lượt thử 51231734087 hỏng nhiều bài vì máy GitHub rớt mạng; các bài đó đạt ở lượt 51215168529, phần mạng giữa hai lượt không đổi. Màn chat: máy tự bấm, đạt.
   - Repo CÔNG KHAI từ 23/12 (Sơn tự chuyển) nên máy macOS miễn phí. Mọi thứ ghi vào HANDOFF, commit, nhật ký, ảnh thử ai cũng xem được: đừng ghi chuyện riêng của Sơn.
   - Máy `macos-15` hay hết chỗ (chờ 15 phút rồi bị huỷ); `macos-15-intel` có ngay nhưng chậm. `build.yml` mặc định dùng Intel. Thử vài bài: `gh workflow run thu.yml -f may=macos-15-intel -f bai="nghe tiếng|NAS"`; có chữ `bam-chat` thì máy tự bấm màn chat (`UITests/ChatTests.swift`) và chụp từng bước.
@@ -303,3 +304,10 @@ Sơn 08:16 hỏi Telegram có giống yêu cầu bên Android không; Bản 7 m�
 - **Lưu rồi phát** (`PikPakModel.copy`): chép vào "Pack From Shared", phát, đóng trình phát thì hỏi xoá. Chỉ xoá được bản có trong `ShareLinks.copies`; bản không chắc là mới chép (không nằm trong "Pack From Shared", hoặc có sẵn từ trước) thì coi là phim của Sơn, không bao giờ xoá.
 - Dòng "Link chia sẻ" ở đầu kho PikPak: các link đã mở (đổi tên, sao chép, bỏ) và các bản lưu tạm (xoá hết, giữ hẳn).
 - **Chưa kiểm với tài khoản thật:** mở link, link có mật khẩu, phim bị ngắt ở phút nào, Lưu rồi phát, xoá bản tạm.
+
+## 23. Bộ nghe cho phim Nhật (23/12)
+- Sơn muốn so các mô hình nghe tiếng Nhật. Bảng Phụ đề có mục "Phim Nhật nghe bằng": SenseVoice, Moonshine (72 MB), Haas-ja (660 MB). Đang xem mà bấm đổi thì nghe lại từ chỗ đang xem; mỗi bộ cất câu riêng (`HeardFilm.Kind` `ai`, `ai-moon`, `ai-haas`) nên bấm qua lại là có ngay.
+- Phim lạ vẫn nghe bằng SenseVoice trước; nhận ra tiếng Nhật thì tự đổi sang bộ đã chọn (`JapaneseEar.kind`).
+- **Đo trên Linux, 2 nhân, 5 câu bản tin có sẵn lời chuẩn:** SenseVoice RAM 445 MB, nhanh gấp 19 lần, sai vài chữ (4/5 câu có lỗi); Moonshine 254 MB, gấp 32 lần, sai 1 câu; Haas-ja 1154 MB, gấp 9 lần, đúng cả 5. Đây là giọng đọc rõ, KHÔNG phải tiếng phim.
+- Chốt chặn thiếu RAM: `JapaneseEar.heavy` đánh dấu khi mở Haas-ja, ra nền thì bỏ dấu; mở app mà dấu còn thì về SenseVoice và báo. Đổi bộ nghe thì đóng bộ cũ xong mới mở bộ mới (`Hearer.room`).
+- Moonshine theo Moonshine Community License, không thương mại (Sơn dùng riêng).

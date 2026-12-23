@@ -128,6 +128,7 @@ final class PlayerModel: NSObject, Identifiable {
         self.catalog = catalog
         super.init()
         surface.onResize = { [weak self] in self?.applyFit() }
+        subtitles.onSwitch = { [weak self] in self?.checksReady = true }
         subtitles.soundSource = { [weak self] in
             guard let self, self.links.indices.contains(self.linkIndex) else { throw NasError("phim chưa mở xong") }
             return try await self.catalog.sound(for: self.item, playing: self.links[self.linkIndex], track: self.pickedAudio)
@@ -456,7 +457,7 @@ final class PlayerModel: NSObject, Identifiable {
     func skipWaiting() { stopWaiting(plays: true) }
 
     func hearFilm(_ kind: HeardFilm.Kind) {
-        if kind == .foreign { subtitles.translates = true }
+        if kind != .vietnamese { subtitles.translates = true }
         player?.currentVideoSubTitleIndex = -1
         subtitles.hear(kind)
         checksReady = true

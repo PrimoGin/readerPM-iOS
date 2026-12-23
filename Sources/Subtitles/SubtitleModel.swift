@@ -60,10 +60,12 @@ final class SubtitleModel {
         didSet { UserDefaults.standard.set(showsOriginal, forKey: "subtitle.original") }
     }
 
-    var canTranslate: Bool { heard?.kind == .foreign || (selected != nil && !cues.isEmpty && language != "vi") }
+    var canTranslate: Bool { (heard.map { $0.kind != .vietnamese } ?? false) || (selected != nil && !cues.isEmpty && language != "vi") }
 
     /// Trình phát cho biết lấy tiếng phim ở đâu; đặt trước khi mở phim.
     @ObservationIgnored var soundSource: (() async throws -> HeardFilm.Sound)?
+    /// Vừa tự đổi sang bộ nghe tiếng Nhật: trình phát chờ chữ lại từ đầu.
+    @ObservationIgnored var onSwitch: (() -> Void)?
     /// Rãnh tiếng anh tự chọn trong phim; `nil` là rãnh mặc định.
     @ObservationIgnored private var track: Int32?
     @ObservationIgnored private var film = ""
@@ -212,6 +214,15 @@ final class SubtitleModel {
 
     private func heardMore() {
         guard let heard else { return }
+        let picked = JapaneseEar.kind
+        if heard.kind == .foreign, heard.language == "ja", picked.isJapanese, SpeechModels.shared.isReady(picked.model) {
+            // SenseVoice vừa nhận ra phim Nhật, mà anh đã chọn bộ nghe khác cho phim Nhật.
+            Task { [weak self] in
+                guard let self, self.heard === heard else { return }
+                hear(picked)
+                onSwitch?()
+            }
+        }
         language = String(heard.language.prefix(2)) // "yue" thành "yu"
         let lines = heard.lines
         ids = lines.map(\.id)
