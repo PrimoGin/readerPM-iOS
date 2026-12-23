@@ -14,7 +14,7 @@ enum LinkFinder {
     /// Vết của lần tìm gần nhất, chỉ để bài thử in ra. Không chứa địa chỉ đầy đủ.
     private(set) static var trace: [String] = []
 
-    static func find(_ page: URL, for job: DownloadJob, patience: Double = 30) async -> Link? {
+    static func find(_ page: URL, for job: DownloadJob, patience: Double = 45) async -> Link? {
         trace = []
         guard UIApplication.shared.applicationState != .background else {
             trace.append("app ở nền")

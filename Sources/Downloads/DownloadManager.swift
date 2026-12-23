@@ -203,11 +203,15 @@ final class DownloadManager {
         var job = first
         var had: Int64 = -1
         var workers = 6
+        /// Số lượt liền nhau không tải thêm được gì.
+        var idle = 0
         while true {
             do { return try await run(job, meter, workers: workers) } catch let error as DownloadRefused {
                 let now = meter.now.bytes
-                guard error.isGone, now > had else { throw error }
-                had = now
+                idle = now > had ? 0 : idle + 1
+                had = max(had, now)
+                // Trang mở chậm thì lần đầu có thể chưa kịp đưa link: cho thêm một lần nữa.
+                guard error.isGone, idle < (job.item == nil ? 2 : 1) else { throw error }
                 if job.item?.source == .pikPak { continue }
                 read(job.id)
                 if let latest = jobs.first(where: { $0.id == job.id }) { job = latest }
