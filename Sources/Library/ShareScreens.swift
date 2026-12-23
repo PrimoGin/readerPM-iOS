@@ -63,7 +63,9 @@ struct ShareListScreen: View {
                     }
                 }
                 if store.links.isEmpty { Text("Chưa có link nào.").foregroundStyle(Palette.textMuted) }
-            } header: { Text("Link đã mở") } footer: { Text(note ?? "Bỏ khỏi danh sách không xoá phim nào.") }
+            } header: { Text("Link đã mở") } footer: { Text(note ?? "Bỏ khỏi danh sách không xoá phim nào.").foregroundStyle(Palette.textMuted) }
+            .listRowBackground(Palette.surface)
+            .listRowSeparatorTint(Palette.border)
             if !store.copies.isEmpty {
                 Section {
                     ForEach(store.copies) { copy in
@@ -73,11 +75,12 @@ struct ShareListScreen: View {
                         }
                         .swipeActions { Button("Giữ hẳn") { store.removeCopies([copy.id]) } }
                     }
-                    Button("Xoá hết khỏi kho", role: .destructive) { deleting = true }
-                } header: { Text("Bản lưu tạm trong kho") } footer: { Text("Phim app chép vào kho lúc anh bấm Lưu rồi phát. Vuốt rồi chọn Giữ hẳn nếu muốn giữ phim đó.") }
+                    Button("Xoá hết khỏi kho", role: .destructive) { deleting = true }.foregroundStyle(Palette.tabActive)
+                } header: { Text("Bản lưu tạm trong kho") } footer: { Text("Phim app chép vào kho lúc anh bấm Lưu rồi phát. Vuốt rồi chọn Giữ hẳn nếu muốn giữ phim đó.").foregroundStyle(Palette.textMuted) }
+                .listRowBackground(Palette.surface)
+                .listRowSeparatorTint(Palette.border)
             }
         }
-        .listRowBackground(Palette.surface)
         .scrollContentBackground(.hidden)
         .foregroundStyle(Palette.text)
         .background(Palette.background.ignoresSafeArea())
