@@ -77,15 +77,16 @@ final class SoundReader: @unchecked Sendable {
     @MainActor
     func check(duration: Int64 = 0) {
         guard let player else { return }
-        // Trên iPhone, VLC đọc hết tiếng rồi mà có khi không báo hết. Đã tới sát cuối phim và im vài giây thì là hết,
-        // để bộ nghe chốt nốt câu cuối.
+        // Phòng khi VLC không báo hết: đã tới sát cuối phim và im vài giây thì là hết, để bộ nghe chốt nốt câu cuối.
         lock.lock()
+        let hasSound = lastMs >= 0
         if duration > 0 && lastMs >= duration - 4000 && Date().timeIntervalSince(lastRead) > 3 { ended = true }
         lock.unlock()
         switch player.state {
         case .ended, .error, .stopped:
             // Lúc mới mở VLC cũng ở trạng thái "đã dừng".
-            guard player.state != .stopped || started else { return }
+            // Đoạn ngắn đọc xong chưa tới nửa giây, nên có tiếng rồi cũng tính là đã chạy.
+            guard player.state != .stopped || started || hasSound else { return }
             lock.lock()
             ended = true
             lock.unlock()

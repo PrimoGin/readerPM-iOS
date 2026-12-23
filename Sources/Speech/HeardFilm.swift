@@ -256,15 +256,16 @@ final class HeardFilm {
 
     private func stumbled(_ why: String) {
         halt()
-        // Tiếng hết sớm hơn hình (đoạn chữ cuối phim để im): đã nghe gần trọn phim thì coi như xong, đừng báo lỗi.
-        if duration > 120_000, readTo >= duration - min(180_000, duration / 20), end(from: max(0, readTo - 5000)) >= readTo {
+        failures += 1
+        // Tiếng hết sớm hơn hình (đoạn chữ cuối phim để im): đã nghe gần trọn phim, hỏi lại hai lần vẫn im
+        // thì coi như xong, đừng báo lỗi.
+        if failures >= 3, duration > 120_000, readTo >= duration - min(180_000, duration / 20), end(from: max(0, readTo - 5000)) >= readTo {
             mark(readTo, duration)
             dirty = true
             save()
             onChange?()
             return
         }
-        failures += 1
         retryAt = Date().addingTimeInterval(Double(failures) * 3)
         if failures >= 4 {
             problem = "Không đọc trước được tiếng phim (\(why))."
