@@ -46,6 +46,9 @@ private final class SelfTest {
     }
 
     private func test(_ name: String, seconds: Double = 60, _ work: @escaping @MainActor () async throws -> String) async {
+        // `-only "nghe tiếng|mô hình"`: chỉ chạy các bài có một trong các chữ này.
+        if let only = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)["only"].map({ "\($0)" }), !only.isEmpty,
+           !only.split(separator: "|").contains(where: { name.localizedCaseInsensitiveContains(String($0)) }) { return }
         let start = Date()
         write("... " + name)
         let answer: String
@@ -141,6 +144,7 @@ private final class SelfTest {
             }
             return "đủ cả ba"
         }
+        await test("đọc tiếng tới hết phim", seconds: 150) { try await self.soundEnd() }
         await test("phụ đề AI nghe tiếng Anh", seconds: 240) { try await self.hearFilm() }
         await test("phụ đề AI trong trình phát", seconds: 120) { try await self.playWithAI() }
         for (file, kind, words) in [("vi", HeardFilm.Kind.vietnamese, ["chào", "đẹp", "cảng"]), ("ja", .foreign, ["天気", "駅"])] {
@@ -567,6 +571,40 @@ private final class SelfTest {
         return "“\(shown)” hiện ở \(at) ms, sau tua: “\(after)”, mở lại có sẵn, lời báo: \(note)"
     }
 
+    /// Tiếng đọc ngầm có tới tận cuối phim không.
+    private func soundEnd() async throws -> String {
+        var out: [String] = [], bad = false
+        for name in ["vi.m4a", "ja.m4a", "chirp.mp4", "chirp.mkv", "chirp.ts"] {
+            guard let url = URL(string: "http://127.0.0.1:8090/" + name) else { continue }
+            let (data, response) = try await URLSession.shared.data(from: url)
+            guard (response as? HTTPURLResponse)?.statusCode == 200 else { continue }
+            let file = try folder("cuoi").appending(path: name)
+            try data.write(to: file)
+            let known = (try? await AVURLAsset(url: file).load(.duration).seconds) ?? 0
+            for (place, link) in [("mạng", url), ("máy", file)] {
+                let sound = try SoundReader(PlayLink(url: link), start: SoundStart(), track: nil)
+                defer { sound.stop() }
+                let (count, last) = await withCheckedContinuation { (done: CheckedContinuation<(Int, Int64), Never>) in
+                    let timer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { _ in MainActor.assumeIsolated { sound.check() } }
+                    Thread.detachNewThread {
+                        var buffer = [Int16](repeating: 0, count: 3200), total = 0, end: Int64 = 0
+                        while true {
+                            let (n, at) = sound.read(&buffer)
+                            if n > 0 { total += n; end = at + Int64(n) / 16 } else if sound.isOver { break }
+                        }
+                        let result = (total, end)
+                        DispatchQueue.main.async { timer.invalidate(); done.resume(returning: result) }
+                    }
+                }
+                let length = known > 0 ? known : 130.06
+                if Double(count) / 16_000 < length - 0.6 { bad = true }
+                out.append(String(format: "%@ %@ %.2f/%.2f (mốc %.2f)", name, place, Double(count) / 16_000, length, Double(last) / 1000))
+            }
+        }
+        if bad { throw Wrong(text: out.joined(separator: ", ")) }
+        return out.joined(separator: ", ")
+    }
+
     private func hearShort(_ file: String, _ kind: HeardFilm.Kind, _ words: [String]) async throws -> String {
         guard let url = URL(string: "http://127.0.0.1:8090/\(file).m4a") else { return "" }
         guard ((try await URLSession.shared.data(from: url).1) as? HTTPURLResponse)?.statusCode == 200 else { return "máy này không có giọng để thử" }
@@ -579,7 +617,9 @@ private final class SelfTest {
             try await Task.sleep(for: .milliseconds(200))
         }
         let text = film.lines.map(\.text).joined(separator: " | ")
-        guard words.allSatisfy({ text.lowercased().contains($0) }) else { throw Wrong(text: "nghe ra: " + text) }
+        guard words.allSatisfy({ text.lowercased().contains($0) }) else {
+            throw Wrong(text: "nghe ra: " + film.lines.map { "\($0.start)-\($0.end) \($0.text)" }.joined(separator: " | ") + "; đã nghe \(film.done), dài \(length)")
+        }
         return text
     }
 
