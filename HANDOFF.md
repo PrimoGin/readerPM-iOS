@@ -5,6 +5,7 @@ Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ gh
 
 ## 0. Trạng thái
 - **Bản mới nhất: Bản 9** (23/12 18:29, thẻ `ban-9`, commit `823950d`, CFBundleVersion 9, 55 MB; đã mở gói kiểm, đủ thư viện). Gồm mục 22, 23, 24. **ĐANG CHỜ SƠN THỬ.** Releases giữ Bản 7, 8, 9. Muốn dựng Bản 10 phải chờ Sơn nói "build".
+- **Đang bàn cho Bản 10 (chưa viết mã, chưa được phép dựng):** bộ nghe Cohere Nano (mục 25, 26) và sửa nhịp gọi bộ dịch (mục 26). Chờ Sơn thử Haas-ja trên Bản 9 và trả lời.
 - Bản 8 (23/12, mục 21), Bản 7 (23/12, mục 18–20): xem dưới "Việc kế tiếp".
 - Bản 6 (22/12, thẻ `ban-6`, Sơn 22:03 "ok thêm làm 3.4.5.6.7 và những cái ở trên em vừa nói rồi build bản 6"): mục 17. Đã qua bài thử giả lập, trừ cửa sổ nhỏ (giả lập không có). **ĐANG CHỜ SƠN THỬ.** Releases còn 4, 5, 6.
 - Bản 5 (22/12, thẻ `ban-5`, Sơn 21:11 "Em dựng bản 5 đi"): Mạng và DNS, yt-dlp (mục 15). Đã qua bài thử trên iPhone giả lập. Sơn chưa báo kết quả.
@@ -334,6 +335,14 @@ Sơn 08:16 hỏi Telegram có giống yêu cầu bên Android không; Bản 7 m�
   - Câu giọng người thật, tỉ lệ sai: Nhật Nano 0%, Haas-ja 0%, Moonshine 1,2%, SenseVoice 6,1% (5 câu); Hàn Nano 0%, SenseVoice 2,6% (4 câu).
   - Chỉ có nhạc, không ai nói: Nano (đã chỉ định tiếng) không bịa chữ lần nào (0/40 ở cả 5 tiếng); Nhật: SenseVoice 2/40, Haas-ja 22/40, Moonshine 40/40; SenseVoice tiếng Anh 40/40. Nano để tự nhận tiếng thì có lần ra "Thank you." ở chỗ không có lời: phải chỉ định tiếng.
   - Trung lẫn nhạc to thì Nano thua SenseVoice (4,3% so với 1,7%). Nhiều người nói chồng nhau to ngang nhau thì bộ nào cũng hỏng; lọc nhạc nền còn làm tệ hơn.
-  - **sherpa-onnx 2.0.4 KHÔNG chạy được mô hình này** (kích thước bộ nhớ đệm sai, câu nào cũng trả về trống). Bản sửa có trong nhánh master, chưa phát hành (`IsV2`, `GetInputTypeInfo`). Hai cách: chờ bản sau, hoặc gọi thẳng onnxruntime có sẵn trong app. Cách tính đã chạy đúng bằng Python: log-mel 128 kiểu NeMo (preemph 0,97; cửa sổ hann 400, FFT 512, bước 160; log(x+2^-24); chuẩn hoá từng dải), lời dặn `▁ <|startofcontext|> <|startoftranscript|> <|pnc|> <|verbatim|> <|ja|>`, dừng ở token 3.
+  - *(Đã có cách khác, xem mục 26.)* **sherpa-onnx 2.0.4 KHÔNG chạy được file gốc** (kích thước bộ nhớ đệm sai, câu nào cũng trả về trống). Bản sửa có trong nhánh master, chưa phát hành (`IsV2`, `GetInputTypeInfo`). Hai cách: chờ bản sau, hoặc gọi thẳng onnxruntime có sẵn trong app. Cách tính đã chạy đúng bằng Python: log-mel 128 kiểu NeMo (preemph 0,97; cửa sổ hann 400, FFT 512, bước 160; log(x+2^-24); chuẩn hoá từng dải), lời dặn `▁ <|startofcontext|> <|startoftranscript|> <|pnc|> <|verbatim|> <|ja|>`, dừng ở token 3.
   - Mỗi đoạn tối đa khoảng 35 giây; không có Quảng Đông; không có mốc giờ từng chữ.
   - RAM cao nhất (chỉ tiếng Nhật): Nano 1,5 GB, Haas-ja 1,15 GB, SenseVoice khoảng 0,45 GB, Moonshine khoảng 0,25 GB. Tốc độ: Nano gấp 5 lần tiếng phim (chạy qua Python), Haas-ja gấp 7. Chưa đo trên iPhone.
+
+## 26. Đọc HANDOFF bên Android (24/12 00:17, Sơn bảo tham khảo)
+Bản Android `5e7c47c`, mục 15ap và 15aq.
+- **Nano chạy được với sherpa-onnx 2.0.4** nhờ `tools/wrap_cohere_nano.py` (repo readerPM): bọc lại lối vào/ra của file chính thức, trọng số giữ nguyên. Đã tự bọc và chạy lại trên Linux: mã sha256 trùng với `ModelPack.NANO`, số đo gần bằng chạy thẳng onnxruntime (Nhật 2,2%/1,2% khi có nhạc, Hàn 0%/0,4%, Trung 2,2%/6,9%, Việt 0%/0,5%, Anh 0%/1,2%), không bịa chữ khi chỉ có nhạc (0/20 mỗi tiếng), RAM 1,54 GB, nhanh gấp 6. **Vậy bỏ cách "gọi thẳng onnxruntime".**
+- Cách dùng: cấu hình `cohere_transcribe` (encoder, decoder, language) + `tokens`; đặt theo từng câu bằng `SherpaOnnxOfflineStreamSetOption`: `language` = mã tiếng, `use_itn` = "1"; `use_itn` = "0" nghĩa là tự nhận tiếng. Bản 2.0.4 dừng ở 6 mã/giây: số mã >= giây*6 - 1 thì nghe lại với im lặng nối sau (dài thêm một lần đoạn đó + 3 giây).
+- Mã chữ của Nano có mã là nửa ký tự (tiếng Trung, Nhật): chỉ đếm `count`, đừng đổi từng mã thành chữ.
+- File trên kho `asr-models` (`cohere-nano-encoder.int8.onnx.gz`, `cohere-nano-decoder.int8.onnx.gz`, `cohere-nano-tokens.txt`) **chưa có**: CI Android chỉ đưa lên ở lần dựng tới. iPhone cần có trước khi dùng.
+- **Bộ dịch:** trang hạn mức Groq (xem 23/12) ghi gpt-oss-120b 10 lượt/phút, 100 lượt/ngày; app iPhone đang gọi cách nhau 2,5 giây (tính cho 30 lượt/phút), cần hơn 6 giây. `GeminiClient.thinking` gửi "minimal" cho Gemini 4 trong khi bên Android ghi Hydrogen chỉ nhận từ "low": tốn thêm một lượt gọi. Bên Android đề xuất Gemini 3.8 Flash trước bản Lite. Chờ Sơn chọn thứ tự.
