@@ -4,7 +4,9 @@ Bàn giao cho phiên làm app iPhone. Viết 22/12/2026 11:30. **Đọc mục 0 
 Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ ghi tên secret.
 
 ## 0. Trạng thái
-- **Bản mới nhất: Bản 6** (22/12, thẻ `ban-6`, Sơn 22:03 "ok thêm làm 3.4.5.6.7 và những cái ở trên em vừa nói rồi build bản 6"): mục 17. Đã qua bài thử giả lập, trừ cửa sổ nhỏ (giả lập không có). **ĐANG CHỜ SƠN THỬ.** Releases còn 4, 5, 6.
+- **Bản mới nhất: Bản 9** (23/12 18:29, thẻ `ban-9`, commit `823950d`, CFBundleVersion 9, 55 MB; đã mở gói kiểm, đủ thư viện). Gồm mục 22, 23, 24. **ĐANG CHỜ SƠN THỬ.** Releases giữ Bản 7, 8, 9. Muốn dựng Bản 10 phải chờ Sơn nói "build".
+- Bản 8 (23/12, mục 21), Bản 7 (23/12, mục 18–20): xem dưới "Việc kế tiếp".
+- Bản 6 (22/12, thẻ `ban-6`, Sơn 22:03 "ok thêm làm 3.4.5.6.7 và những cái ở trên em vừa nói rồi build bản 6"): mục 17. Đã qua bài thử giả lập, trừ cửa sổ nhỏ (giả lập không có). **ĐANG CHỜ SƠN THỬ.** Releases còn 4, 5, 6.
 - Bản 5 (22/12, thẻ `ban-5`, Sơn 21:11 "Em dựng bản 5 đi"): Mạng và DNS, yt-dlp (mục 15). Đã qua bài thử trên iPhone giả lập. Sơn chưa báo kết quả.
 - Bản 4 (22/12 21:07, commit `c758e15`, thẻ `ban-4`, Sơn cho dựng lúc 21:05): mọi thứ ở mục 14. Biên dịch qua ngay lượt đầu, gói đã kiểm. Sơn chưa báo kết quả. Workflow đã tự xoá Bản 1 (thẻ `test`), Releases còn 2, 3, 4.
 - Bản 3 (22/12 16:12, commit `c1ea046`, thẻ `ban-3`, Sơn cho dựng lúc 16:09): thêm trình duyệt (mục 12) và tải về (mục 13). Gói đã kiểm, đủ hai thư viện. Lần dựng đầu lỗi ở `webView(_:contextMenuConfigurationForElement:)`: phải viết dạng `completionHandler`, không dùng `async`.
@@ -30,9 +32,10 @@ Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ gh
 - **Việc kế tiếp:**
   0. **ĐÃ PHÁT HÀNH BẢN 8 (23/12, Sơn 09:09: "Làm đủ và build bản 8 luôn đi em").** CFBundleVersion 8, đã mở gói kiểm. Gồm: Telegram đủ như Android (mục 21), phụ đề AI không mất câu cuối, NAS bận thì hỏi lại. **Chờ Sơn thử Bản 7 và 8:** phim 404 ở 30% có tải tiếp không, phụ đề AI, đăng nhập và nhắn tin Telegram, xem phim trên trang.
   - Sơn thử Bản 8 trên máy thật (23/12 12:59–13:20): đăng nhập PikPak, Telegram được; xem và tua phim Telegram OK; chat, nhắn tin OK. Đang thử phụ đề AI và phim 404 ở 30%.
-  - **Đã viết, CHƯA dựng (gom vào Bản 9, chờ Sơn nói build):** link chia sẻ PikPak mở ra xem luôn như Android (mục 22). Sơn 13:20: "Có hiện nhưng không phải kiểu xem nhưng ko lưu (link share) như bên bản android".
-  - **Cũng chờ Bản 9:** chọn bộ nghe cho phim Nhật (mục 23), đã đạt trên giả lập. Máy của Sơn: iPhone 15 Pro (RAM 8 GB), iOS 27.
-  - **Cũng chờ Bản 9:** phụ đề AI không còn ra tiếng Anh ở phim Nhật; tải phim web tự lấy link mới (mục 24).
+  - **Bản 9 đã phát hành (23/12 18:29, 55 MB, thẻ `ban-9`), Sơn nói build lúc 18:14. Chờ Sơn thử:** link chia sẻ thật (có và không có mật khẩu), đổi bộ nghe giữa phim, Haas-ja trên máy thật, tải phim web tự lấy link mới.
+  - Có trong Bản 9: link chia sẻ PikPak mở ra xem luôn như Android (mục 22). Sơn 13:20: "Có hiện nhưng không phải kiểu xem nhưng ko lưu (link share) như bên bản android".
+  - Có trong Bản 9: chọn bộ nghe cho phim Nhật (mục 23), đã đạt trên giả lập. Máy của Sơn: iPhone 15 Pro (RAM 8 GB), iOS 27.
+  - Có trong Bản 9: phụ đề AI không còn ra tiếng Anh ở phim Nhật; tải phim web tự lấy link mới (mục 24).
   - Lượt thử 51231734087 hỏng nhiều bài vì máy GitHub rớt mạng; các bài đó đạt ở lượt 51215168529, phần mạng giữa hai lượt không đổi. Màn chat: máy tự bấm, đạt.
   - Repo CÔNG KHAI từ 23/12 (Sơn tự chuyển) nên máy macOS miễn phí. Mọi thứ ghi vào HANDOFF, commit, nhật ký, ảnh thử ai cũng xem được: đừng ghi chuyện riêng của Sơn.
   - Máy `macos-15` hay hết chỗ (chờ 15 phút rồi bị huỷ); `macos-15-intel` có ngay nhưng chậm. `build.yml` mặc định dùng Intel. Thử vài bài: `gh workflow run thu.yml -f may=macos-15-intel -f bai="nghe tiếng|NAS"`; có chữ `bam-chat` thì máy tự bấm màn chat (`UITests/ChatTests.swift`) và chụp từng bước.
@@ -321,3 +324,4 @@ Sơn 08:16 hỏi Telegram có giống yêu cầu bên Android không; Bản 7 m�
 - Giới hạn: phải để app mở. Trang bắt giải "không phải người máy" hoặc phải bấm qua quảng cáo mới ra phim thì vẫn phải tự mở trang.
 - **Bài thử:** "tự mở lại trang lấy link mới" (trang giả: phiên hết hạn cả danh sách, có quảng cáo đứng trước) đạt trên cả hai loại máy, app tự mở trang 2 lần, phim đủ và đúng thứ tự. Lượt 51295360938 (máy Intel) từng hỏng bài này, lượt sau đạt mà chưa sửa phần tìm link: đoán là máy chậm, chưa chứng minh được. Hỏng lại thì đọc `LinkFinder.trace` trong lời báo của bài thử. **Chưa thử với trang phim thật.**
 - Câu nói tiếng Anh thật trong phim Nhật vẫn hiện tiếng Anh, đó là đúng.
+- Phiên Claude không được sửa hay xoá Releases qua API (403); ghi chú bản chỉ sinh từ tên commit, nên tên commit phải viết cho Sơn đọc hiểu, commit chỉ sửa bài thử thì đặt tên bắt đầu bằng "HANDOFF".
