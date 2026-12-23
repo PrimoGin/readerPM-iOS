@@ -153,7 +153,9 @@ private struct TelegramTalkView: View {
     @State private var picks = false
     @State private var photos = false
     @State private var picked: [PhotosPickerItem] = []
+    /// Tin nằm ở mép dưới màn hình.
     @State private var spot: Int64?
+    @State private var anchor = UnitPoint.top
     @FocusState private var typing: Bool
 
     private enum Sheet: Identifiable {
@@ -243,52 +245,50 @@ private struct TelegramTalkView: View {
 
     /// Danh sách lật ngược: tin mới nhất nằm ở "đầu", nên tải thêm tin cũ không làm nhảy chỗ đang đọc.
     private var list: some View {
-        ScrollViewReader { scroll in
-            ScrollView(showsIndicators: false) {
-                LazyVStack(spacing: 0) {
-                    if !talk.reachedEnd {
-                        ProgressView().padding(14).upright().onAppear { Task { await talk.newer() } }
-                    }
-                    ForEach(Array(talk.messages.enumerated()), id: \.element.id) { i, message in
-                        let before = i + 1 < talk.messages.count ? talk.messages[i + 1] : nil
-                        row(message, after: before)
-                            .upright()
-                            .id(message.id)
-                            .onAppear { if i >= talk.messages.count - 8 { Task { await talk.older() } } }
-                    }
-                    if talk.isLoading { ProgressView().padding(20).upright() }
-                    if let error = talk.error {
-                        VStack(spacing: 6) {
-                            Text(error).font(.subheadline).foregroundStyle(Palette.tabActive).multilineTextAlignment(.center)
-                            Button("Thử lại") { Task { if talk.messages.isEmpty { await talk.newest() } else { await talk.older() } } }.frame(minHeight: 44)
-                        }
-                        .padding(20)
+        ScrollView(showsIndicators: false) {
+            LazyVStack(spacing: 0) {
+                if !talk.reachedEnd {
+                    ProgressView().padding(14).upright().onAppear { Task { await talk.newer() } }
+                }
+                ForEach(Array(talk.messages.enumerated()), id: \.element.id) { i, message in
+                    let before = i + 1 < talk.messages.count ? talk.messages[i + 1] : nil
+                    row(message, after: before)
                         .upright()
-                    } else if talk.messages.isEmpty && !talk.isLoading {
-                        Text("Chưa có tin nhắn").foregroundStyle(Palette.textMuted).padding(40).upright()
+                        .id(message.id)
+                        .onAppear { if i >= talk.messages.count - 8 { Task { await talk.older() } } }
+                }
+                if talk.isLoading { ProgressView().padding(20).upright() }
+                if let error = talk.error {
+                    VStack(spacing: 6) {
+                        Text(error).font(.subheadline).foregroundStyle(Palette.tabActive).multilineTextAlignment(.center)
+                        Button("Thử lại") { Task { if talk.messages.isEmpty { await talk.newest() } else { await talk.older() } } }.frame(minHeight: 44)
                     }
+                    .padding(20)
+                    .upright()
+                } else if talk.messages.isEmpty && !talk.isLoading {
+                    Text("Chưa có tin nhắn").foregroundStyle(Palette.textMuted).padding(40).upright()
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
-                .scrollTargetLayout()
             }
-            .scrollPosition(id: $spot)
-            .upright()
-            .scrollDismissesKeyboard(.immediately)
-            .overlay(alignment: .bottomTrailing) { if showsDown { down(scroll) } }
-            .onChange(of: talk.messages.first?.id) { old, new in
-                // Đang ở cuối, hoặc vừa tự gửi: theo xuống tin mới. Đang đọc tin cũ thì đứng yên.
-                guard talk.reachedEnd, let new, spot == nil || spot == old || talk.messages.first?.isMine == true else { return }
-                withAnimation(.easeOut(duration: 0.2)) { scroll.scrollTo(new, anchor: .top) }
-            }
-            .onChange(of: talk.marked) {
-                guard talk.marked != 0 else { return }
-                let id = talk.marked
-                Task {
-                    // Danh sách vừa thay hết: chờ vẽ xong mới cuộn tới được.
-                    try? await Task.sleep(for: .milliseconds(80))
-                    withAnimation(.easeOut(duration: 0.25)) { scroll.scrollTo(id, anchor: .center) }
-                }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .scrollTargetLayout()
+        }
+        .scrollPosition(id: $spot, anchor: anchor)
+        .upright()
+        .scrollDismissesKeyboard(.immediately)
+        .overlay(alignment: .bottomTrailing) { if showsDown { down } }
+        .onChange(of: talk.messages.first?.id) { old, new in
+            // Đang ở cuối, hoặc vừa tự gửi: theo xuống tin mới. Đang đọc tin cũ thì đứng yên.
+            guard talk.reachedEnd, let new, spot == nil || spot == old || talk.messages.first?.isMine == true else { return }
+            scroll(to: new)
+        }
+        .onChange(of: talk.marked) {
+            guard talk.marked != 0 else { return }
+            let id = talk.marked
+            Task {
+                // Danh sách vừa thay hết: chờ vẽ xong mới cuộn tới được.
+                try? await Task.sleep(for: .milliseconds(80))
+                scroll(to: id, centered: true)
             }
         }
         .environment(\.openURL, OpenURLAction { url in
@@ -321,17 +321,22 @@ private struct TelegramTalkView: View {
                 let joined = day && before?.senderId == message.senderId && before?.isMine == message.isMine && before?.body.isNotice == false
                 HStack(spacing: 0) {
                     if message.isMine { Spacer(minLength: 52) }
-                    TelegramBubble(message: message, quoted: message.replyTo == 0 ? nil : talk.message(message.replyTo),
-                               name: joined || message.isMine || !isGroup ? "" : model.sender(message.senderId, isChat: message.isFromChat),
-                               isRead: message.id <= (chat?.readOutbox ?? 0), isMarked: talk.marked == message.id,
-                               open: { open(message) }, openQuote: { Task { await talk.jump(to: message.replyTo) } })
-                        .contextMenu { menu(message) }
+                    // Phải tự đưa hình xem trước: iOS chụp từ danh sách đã lật thì ra ô trống.
+                    bubble(message, named: !joined)
+                        .contextMenu { menu(message) } preview: { bubble(message, named: true).padding(6).background(Palette.background) }
                     if !message.isMine { Spacer(minLength: 52) }
                 }
                 .padding(.top, joined ? 3 : 9)
             }
         }
         .frame(maxWidth: .infinity)
+    }
+
+    private func bubble(_ message: TelegramMessage, named: Bool) -> TelegramBubble {
+        TelegramBubble(message: message, quoted: message.replyTo == 0 ? nil : talk.message(message.replyTo),
+                       name: !named || message.isMine || !isGroup ? "" : model.sender(message.senderId, isChat: message.isFromChat),
+                       isRead: message.id <= (chat?.readOutbox ?? 0), isMarked: talk.marked == message.id,
+                       open: { open(message) }, openQuote: { Task { await talk.jump(to: message.replyTo) } })
     }
 
     static func day(_ date: Double) -> String {
@@ -535,11 +540,22 @@ private struct TelegramTalkView: View {
         return first.id != spot && i > 6
     }
 
-    private func down(_ scroll: ScrollViewProxy) -> some View {
+    /// Danh sách đã lật nên "top" là mép dưới màn hình.
+    private func scroll(to id: Int64, centered: Bool = false) {
+        anchor = centered ? .center : .top
+        withAnimation(.easeOut(duration: 0.25)) { spot = id }
+        guard centered else { return }
+        Task {
+            try? await Task.sleep(for: .milliseconds(700))
+            anchor = .top
+        }
+    }
+
+    private var down: some View {
         Button {
             Task {
                 if !talk.reachedEnd { await talk.newest() }
-                if let id = talk.messages.first?.id { withAnimation(.easeOut(duration: 0.25)) { scroll.scrollTo(id, anchor: .top) } }
+                if let id = talk.messages.first?.id { scroll(to: id) }
             }
         } label: {
             Image(systemName: "chevron.down").font(.body.weight(.bold)).frame(width: 44, height: 44)

@@ -6,11 +6,11 @@ on:
       may: { description: "macos-15 (chip Apple) hoặc macos-15-intel khi máy kia hết chỗ", default: macos-15 }
       bai: { description: "chỉ chạy các bài có chữ này, cách nhau bằng |; để trống là chạy hết và chụp ảnh", default: "" }
 permissions: { contents: read }
-concurrency: { group: "thu-${{ inputs.may }}", cancel-in-progress: true }
+concurrency: { group: "thu-${{ inputs.may }}-${{ inputs.bai }}", cancel-in-progress: true }
 jobs:
   thu:
     runs-on: ${{ inputs.may }}
-    timeout-minutes: 50
+    timeout-minutes: 70
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

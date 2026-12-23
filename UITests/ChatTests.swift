@@ -38,12 +38,23 @@ final class ChatTests: XCTestCase {
         app.swipeDown(velocity: .fast)
         sleep(1)
         shoot("bam-4-tin-cu")
-        XCTAssertFalse(last.isHittable)
+        let thanks = app.staticTexts["Cảm ơn em, để anh xem"]
+        XCTAssertFalse(thanks.exists && thanks.isHittable)
         let down = app.buttons["Tới tin mới nhất"]
         XCTAssertTrue(down.waitForExistence(timeout: 4))
         down.tap()
         sleep(2)
-        XCTAssertTrue(last.isHittable)
+        shoot("bam-5-ve-cuoi")
+        XCTAssertTrue(thanks.exists && thanks.isHittable)
+
+        // Bấm đoạn trả lời: nhảy tới tin cũ, tô viền.
+        app.buttons["Tới tin được trả lời"].firstMatch.tap()
+        usleep(1_200_000)
+        shoot("bam-6-nhay")
+        let old = app.staticTexts["Tin cũ số 20"]
+        XCTAssertTrue(old.exists && old.isHittable)
+        if down.waitForExistence(timeout: 3) { down.tap() }
+        sleep(2)
 
         // Bấm link PikPak trong tin.
         let link = app.links.firstMatch
@@ -51,7 +62,7 @@ final class ChatTests: XCTestCase {
             app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'mypikpak'")).firstMatch.tap()
         }
         sleep(2)
-        shoot("bam-5-link")
+        shoot("bam-7-link")
         XCTAssertTrue(app.staticTexts["Chưa đăng nhập PikPak"].exists)
     }
 }

@@ -12,6 +12,11 @@ struct TelegramError: LocalizedError {
         if raw.contains("PASSWORD_HASH_INVALID") { return "Mật khẩu 2 lớp không đúng." }
         if raw.contains("API_ID_INVALID") || raw.contains("API_ID_PUBLISHED_FLOOD") || raw.contains("api_id") { return "API ID hoặc API hash không đúng." }
         if raw.hasPrefix("Too Many Requests") || raw.contains("FLOOD_WAIT") { return "Telegram tạm chặn vì thử quá nhiều lần, anh đợi một lúc rồi thử lại." }
+        if raw.contains("WRITE_FORBIDDEN") || raw.contains("no write access") || raw.lowercased().contains("not enough rights to send") { return "Anh không được nhắn vào chat này." }
+        if raw.contains("_FORBIDDEN") && raw.contains("SEND") { return "Chat này không cho gửi loại nội dung đó." }
+        if raw.contains("PROTECTED") || raw.contains("can't be forwarded") { return "Chat này chặn chuyển tiếp nội dung." }
+        if raw.contains("USER_IS_BLOCKED") { return "Người này đã chặn anh." }
+        if raw.contains("SLOWMODE") { return "Nhóm đang bật chế độ chậm, anh đợi một lúc rồi gửi lại." }
         return raw.isEmpty ? "Telegram báo lỗi \(code)." : raw
     }
 }

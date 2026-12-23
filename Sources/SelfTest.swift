@@ -65,6 +65,7 @@ enum SelfTestData {
                 "file_name": "Truyện dài tập 1-200.epub", "mime_type": "application/epub+zip", "document": file(22, 3_145_728)] as JSONMap]),
             text(0, 4_000, words("Cảm ơn em, để anh xem"), ["reply_to": ["@type": "messageReplyToMessage", "chat_id": 1, "message_id": 63 << 20] as JSONMap]),
             text(0, 3_900, words("Có bản 4K không em"), ["sending_state": ["@type": "messageSendingStateFailed", "error": ["code": 400, "message": "CHAT_WRITE_FORBIDDEN"] as JSONMap] as JSONMap]),
+            text(11, 3_000, words("Phim này nè"), ["reply_to": ["@type": "messageReplyToMessage", "chat_id": 1, "message_id": 20 << 20] as JSONMap]),
             text(12, 600, words("magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567 đây anh")),
             text(12, 60, words("Tối nay xem tập 3 nhé anh em")),
         ]
@@ -701,7 +702,7 @@ private final class SelfTest {
 
     private func telegramWords() throws -> String {
         let all = SelfTestData.chat.compactMap { TelegramMessage($0) }
-        guard all.count == 68 else { throw Wrong(text: "đọc được \(all.count) tin") }
+        guard all.count == 69 else { throw Wrong(text: "đọc được \(all.count) tin") }
         let links = all.flatMap { m in m.body.text.runs.compactMap { run in run.link.map { (String(m.body.text[run.range].characters), $0) } } }
         func door(_ i: Int) -> TelegramText.Door { TelegramText.door(links[i].1) }
         guard links.count == 2, links[0].0 == "mypikpak.com/s/VOabc123", door(0) == .pikpak("https://mypikpak.com/s/VOabc123"), case .pikpak = door(1) else {
@@ -715,7 +716,7 @@ private final class SelfTest {
         for (text, want) in doors { guard let url = TelegramText.url(text), TelegramText.door(url) == want else { throw Wrong(text: "\(text) mở sai chỗ") } }
         guard all.first(where: { $0.body.isNotice })?.body.plain == "đã vào nhóm", all[64].replyTo == 63 << 20, all[62].line == "Video · Tập 2 có phụ đề",
               case .failed = all[65].delivery, all[63].body.media?.kind == .file else { throw Wrong(text: "đọc sai loại tin: \(all[62].line)") }
-        return "68 tin, 2 link"
+        return "69 tin, 2 link"
     }
 
     /// Chưa đăng nhập thì TDLib từ chối, nhưng phải là vì chưa đăng nhập chứ không phải vì không hiểu yêu cầu.
