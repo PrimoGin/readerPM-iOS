@@ -15,6 +15,9 @@ final class SoundReader: @unchecked Sendable {
     private let lock = NSLock()
     private var stopped = false
     private var ended = false
+    /// Mốc giờ của mẫu tiếng cuối cùng đã đọc và lúc đọc được nó.
+    private var lastMs: Int64 = -1
+    private var lastRead = Date()
 
     /// Gọi ở luồng chính.
     @MainActor
@@ -54,6 +57,12 @@ final class SoundReader: @unchecked Sendable {
             settled = at > 8000
             lastAt = at
         }
+        if n > 0 {
+            lock.lock()
+            lastMs = base + shift + at + Int64(n) / 16
+            lastRead = Date()
+            lock.unlock()
+        }
         return (n, base + shift + at)
     }
 
@@ -64,10 +73,15 @@ final class SoundReader: @unchecked Sendable {
         return stopped || ended
     }
 
-    /// Luồng chính nhìn trạng thái VLC vài lần mỗi giây.
+    /// Luồng chính nhìn trạng thái VLC vài lần mỗi giây. `duration`: phim dài bao nhiêu mili giây, 0 là chưa biết.
     @MainActor
-    func check() {
+    func check(duration: Int64 = 0) {
         guard let player else { return }
+        // Trên iPhone, VLC đọc hết tiếng rồi mà có khi không báo hết. Đã tới sát cuối phim và im vài giây thì là hết,
+        // để bộ nghe chốt nốt câu cuối.
+        lock.lock()
+        if duration > 0 && lastMs >= duration - 4000 && Date().timeIntervalSince(lastRead) > 3 { ended = true }
+        lock.unlock()
         switch player.state {
         case .ended, .error, .stopped:
             // Lúc mới mở VLC cũng ở trạng thái "đã dừng".

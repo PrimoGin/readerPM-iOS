@@ -54,15 +54,18 @@ final class NasModel {
 
     func find(_ path: String, in connection: NasConnection) async throws -> NasFile {
         let parts = NasPath.trim(path).split(separator: "/").map(String.init)
-        var broken: Error?
-        for start in parts.indices {
-            let tail = parts[start...].joined(separator: "/")
-            do {
-                if let file = try await connection.list(NasPath.parent(tail)).first(where: { $0.name == parts.last }) { return file }
-            } catch let error as URLError { broken = error } catch {} // thư mục không có thì thử đoạn đường dẫn ngắn hơn
+        // Hai lượt: NAS bận hoặc mạng chập chờn một nhịp thì lượt đầu có thể trượt oan.
+        for round in 0..<2 {
+            for start in parts.indices {
+                let folder = NasPath.parent(parts[start...].joined(separator: "/"))
+                do {
+                    if let file = try await connection.list(folder).first(where: { $0.name == parts.last }) { return file }
+                } catch {
+                    // Thư mục gốc lúc nào cũng có: không mở được thì là lỗi mạng, báo đúng lỗi đó.
+                    if folder.isEmpty && round == 1 { throw error }
+                }
+            }
         }
-        // Mạng đứt thì báo đúng là mạng đứt, đừng nói là không có file.
-        if let broken { throw broken }
         throw NasError("Không thấy file này trong thư mục chia sẻ. Thư mục tải của qBittorrent cần nằm trong thư mục chia sẻ của NAS.")
     }
 

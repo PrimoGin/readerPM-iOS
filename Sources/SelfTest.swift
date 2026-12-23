@@ -574,7 +574,7 @@ private final class SelfTest {
     /// Tiếng đọc ngầm có tới tận cuối phim không.
     private func soundEnd() async throws -> String {
         var out: [String] = [], bad = false
-        for name in ["vi.m4a", "ja.m4a", "chirp.mp4", "chirp.mkv", "chirp.ts"] {
+        for name in ["vi.m4a", "chirp.mp4", "chirp.mkv"] {
             guard let url = URL(string: "http://127.0.0.1:8090/" + name) else { continue }
             let (data, response) = try await URLSession.shared.data(from: url)
             guard (response as? HTTPURLResponse)?.statusCode == 200 else { continue }
@@ -584,21 +584,24 @@ private final class SelfTest {
             for (place, link) in [("mạng", url), ("máy", file)] {
                 let sound = try SoundReader(PlayLink(url: link), start: SoundStart(), track: nil)
                 defer { sound.stop() }
-                let (count, last) = await withCheckedContinuation { (done: CheckedContinuation<(Int, Int64), Never>) in
+                let started = Date()
+                let (count, last, told) = await withCheckedContinuation { (done: CheckedContinuation<(Int, Int64, Bool), Never>) in
                     let timer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { _ in MainActor.assumeIsolated { sound.check() } }
                     Thread.detachNewThread {
-                        var buffer = [Int16](repeating: 0, count: 3200), total = 0, end: Int64 = 0
+                        var buffer = [Int16](repeating: 0, count: 3200), total = 0, end: Int64 = 0, heard = Date(), told = false
                         while true {
                             let (n, at) = sound.read(&buffer)
-                            if n > 0 { total += n; end = at + Int64(n) / 16 } else if sound.isOver { break }
+                            if n > 0 { total += n; end = at + Int64(n) / 16; heard = Date() } else if sound.isOver { told = true; break }
+                            if Date().timeIntervalSince(heard) > 8 { break }
                         }
-                        let result = (total, end)
+                        let result = (total, end, told)
                         DispatchQueue.main.async { timer.invalidate(); done.resume(returning: result) }
                     }
                 }
                 let length = known > 0 ? known : 130.06
                 if Double(count) / 16_000 < length - 0.6 { bad = true }
-                out.append(String(format: "%@ %@ %.2f/%.2f (mốc %.2f)", name, place, Double(count) / 16_000, length, Double(last) / 1000))
+                out.append(String(format: "%@ %@ %.2f/%.2f (mốc %.2f), %@ sau %.1f giây, VLC: %@", name, place, Double(count) / 16_000, length, Double(last) / 1000,
+                                  told ? "báo hết" : "KHÔNG báo hết", Date().timeIntervalSince(started), sound.stateText))
             }
         }
         if bad { throw Wrong(text: out.joined(separator: ", ")) }

@@ -121,7 +121,7 @@ final class HeardFilm {
     func follow(_ place: Int64, of length: Int64) {
         position = place
         if length > 0 { duration = length }
-        sound?.check()
+        sound?.check(duration: duration)
         if dirty && Date().timeIntervalSince(lastSave) > 20 { save() }
         guard problem == nil, opening == nil, Date() >= retryAt else { return }
 
@@ -256,6 +256,14 @@ final class HeardFilm {
 
     private func stumbled(_ why: String) {
         halt()
+        // Tiếng hết sớm hơn hình (đoạn chữ cuối phim để im): đã nghe gần trọn phim thì coi như xong, đừng báo lỗi.
+        if duration > 120_000, readTo >= duration - min(180_000, duration / 20), end(from: max(0, readTo - 5000)) >= readTo {
+            mark(readTo, duration)
+            dirty = true
+            save()
+            onChange?()
+            return
+        }
         failures += 1
         retryAt = Date().addingTimeInterval(Double(failures) * 3)
         if failures >= 4 {
