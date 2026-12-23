@@ -4,6 +4,8 @@ import Observation
 /// Một thư mục ở bất cứ nguồn nào.
 enum Folder: Hashable {
     case pikPak(id: String)
+    /// Bên trong một link chia sẻ PikPak, chưa lưu vào kho; `parent` rỗng là lớp ngoài cùng.
+    case share(id: String, parent: String)
     case nas(server: String, path: String)
     case local(path: String)
     /// Thư mục ngoài app, `id` là mã trong `LinkedFiles`.
@@ -42,6 +44,14 @@ struct LibraryEntry: Identifiable, Hashable {
         size = f.size
         modified = f.modified
         playItem = PlayItem(source: .pikPak, fileId: f.id, folderId: f.parentId, name: f.name)
+    }
+
+    /// Mục trong link chia sẻ của người khác.
+    init(_ f: PikPakFile, share: String, parent: String) {
+        let base = LibraryEntry(f)
+        self.init(id: base.id, name: base.name, detail: base.detail, folder: f.isFolder ? .share(id: share, parent: f.id) : nil, isVideo: base.isVideo,
+                  isSubtitle: base.isSubtitle, size: base.size, modified: base.modified,
+                  playItem: PlayItem(source: .pikPak, server: share, fileId: f.id, folderId: parent, name: f.name))
     }
 
     /// Phim, file, ảnh trong một tin Telegram.
@@ -121,6 +131,8 @@ final class Catalog {
         switch folder {
         case let .pikPak(id):
             entries = try await pikpak.list(folder: id).map { LibraryEntry($0) }
+        case let .share(id, parent):
+            entries = try await pikpak.list(share: id, parent: parent).map { LibraryEntry($0, share: id, parent: parent) }
         case let .nas(server, path):
             entries = try await nas.list(server: server, path: path).map { LibraryEntry($0, server: server) }
         case let .local(path):
@@ -138,7 +150,7 @@ final class Catalog {
     func neighbours(of item: PlayItem) async throws -> [LibraryEntry] {
         let folder: Folder
         switch item.source {
-        case .pikPak: folder = .pikPak(id: item.folderId)
+        case .pikPak: folder = item.server.map { .share(id: $0, parent: item.folderId) } ?? .pikPak(id: item.folderId)
         case .nas: folder = .nas(server: item.server ?? "", path: item.folderId)
         case .local: folder = .local(path: item.folderId)
         case .web, .telegram: return []
@@ -168,7 +180,7 @@ final class Catalog {
         case .nas:
             return try await nas.read(server: item.server ?? "", path: item.fileId, limit: limit)
         case .pikPak:
-            let link = try await pikpak.file(id: item.fileId).originalLink
+            let link = try await pikpak.file(for: item).originalLink
             guard let url = URL(string: link), !link.isEmpty else { throw PikPakError.message("PikPak không trả link") }
             var request = URLRequest(url: url, timeoutInterval: 30)
             request.setValue(PikPakAPI.userAgent, forHTTPHeaderField: "User-Agent")
@@ -201,7 +213,7 @@ final class Catalog {
             return sound
         case .pikPak:
             // Bản nhỏ PikPak đổi sẵn chỉ có một rãnh tiếng; đã chọn rãnh khác thì phải đọc bản gốc.
-            let file = try await pikpak.file(id: item.fileId)
+            let file = try await pikpak.file(for: item)
             let text = track == nil && !file.smallLink.isEmpty ? file.smallLink : file.originalLink
             guard let url = URL(string: text), !text.isEmpty else { throw PikPakError.message("PikPak không trả link cho phim này.") }
             return HeardFilm.Sound(link: PlayLink(url: url, options: [":http-user-agent=" + PikPakAPI.userAgent]))
@@ -237,7 +249,7 @@ final class Catalog {
         case .nas:
             return [try await nas.link(server: item.server ?? "", path: item.fileId)]
         case .pikPak:
-            let file = try await pikpak.file(id: item.fileId)
+            let file = try await pikpak.file(for: item)
             var links: [PlayLink] = []
             for text in [file.originalLink, file.mediaLink] where !text.isEmpty {
                 guard let url = URL(string: text) else { continue }

@@ -6,7 +6,7 @@ struct PlayItem: Codable, Hashable, Identifiable, Sendable {
     enum Source: String, Codable, Sendable { case pikPak, nas, local, web, linked, telegram }
 
     var source = Source.pikPak
-    /// Máy NAS chứa phim, hoặc mã của mục trong `LinkedFiles`.
+    /// Máy NAS chứa phim, mã của mục trong `LinkedFiles`, hoặc mã link chia sẻ PikPak.
     var server: String?
     let fileId: String
     let folderId: String

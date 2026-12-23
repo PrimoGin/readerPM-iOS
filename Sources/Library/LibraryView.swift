@@ -53,6 +53,7 @@ struct LibraryView: View {
                 }
             }
             .navigationDestination(for: FolderPlace.self) { FolderScreen(place: $0) }
+            .navigationDestination(for: ShareListRoute.self) { _ in ShareListScreen() }
             .navigationDestination(for: TelegramPlace.self) { TelegramScreen(place: $0) }
             .navigationDestination(for: SearchRoute.self) { SearchScreen(source: $0.source, index: index) }
         }
@@ -62,6 +63,11 @@ struct LibraryView: View {
                 index.stop()
                 Task { await root.load(from: catalog) }
             }
+        }
+        .onChange(of: pikpak.shareToOpen, initial: true) {
+            guard let id = pikpak.shareToOpen else { return }
+            pikpak.shareToOpen = nil
+            path.append(FolderPlace(folder: .share(id: id, parent: ""), name: ShareLinks.shared.links.first { $0.id == id }?.name ?? "Link chia sẻ"))
         }
         .onChange(of: catalog.nas.servers) { index.stop() }
         .onChange(of: pikpak.isLoggedIn) {
@@ -93,6 +99,7 @@ struct LibraryView: View {
                         .padding(.top, 14)
                 }
                 if let entry = playback.history.latest(.pikPak) { ContinueCard(entry: entry) }
+                ShareLinksRow()
                 FolderContent(title: "Thư mục của anh", loader: root)
             } else {
                 PikPakLoginForm()

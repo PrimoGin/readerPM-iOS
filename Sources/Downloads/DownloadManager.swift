@@ -67,6 +67,8 @@ final class DownloadManager {
     /// File trong kho PikPak, trên NAS hoặc trong Telegram.
     func add(_ entry: LibraryEntry) {
         guard !entry.isFolder, [.pikPak, .nas, .telegram].contains(entry.playItem.source) else { return }
+        // Phim trong link chia sẻ phải lưu vào kho rồi mới tải, như bản Android.
+        if entry.playItem.source == .pikPak && entry.playItem.server != nil { return }
         // Link thật xin lúc bắt đầu tải; địa chỉ này chỉ để phân biệt.
         guard let mark = URL(string: entry.playItem.source.rawValue.lowercased() + ":///" + NasPath.escape(entry.playItem.id)) else { return }
         add(DownloadJob(name: entry.name, kind: .file, url: mark, item: entry.playItem, size: entry.size))

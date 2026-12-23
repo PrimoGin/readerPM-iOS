@@ -75,7 +75,7 @@ struct BrowserView: View {
             case .blocker: BlockerSheet(browser: browser)
             }
         }
-        .sheet(item: $browser.pikpakLink) { link in
+        .sheet(item: Binding(get: { shareIn(browser.pikpakLink) == nil ? browser.pikpakLink : nil }, set: { browser.pikpakLink = $0 })) { link in
             if pikpak.isLoggedIn || (nas.torrentServer != nil && link.text.lowercased().hasPrefix("magnet:")) {
                 AddLinksSheet(initial: link.text) {}
             } else {
@@ -84,7 +84,18 @@ struct BrowserView: View {
                     .presentationDetents([.medium])
             }
         }
+        .onChange(of: browser.pikpakLink?.id) {
+            guard let share = shareIn(browser.pikpakLink) else { return }
+            browser.pikpakLink = nil
+            pikpak.openShare(share)
+        }
         .fullScreenCover(isPresented: $showsTabs) { TabsGrid(browser: browser) }
+    }
+
+    /// Link chia sẻ PikPak thì mở ở Thư viện, không hiện bảng thêm link.
+    private func shareIn(_ link: BrowserModel.PikPakLink?) -> PikPakShare? {
+        guard pikpak.isLoggedIn, let link else { return nil }
+        return PastedLinks(link.text).shares.first
     }
 
     // MARK: - Thanh địa chỉ

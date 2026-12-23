@@ -29,7 +29,8 @@ Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ gh
 - Đánh số bản, ghi chú tự động và xoá bản cũ nhất đều đã chạy đúng (kiểm ở Bản 4).
 - **Việc kế tiếp:**
   0. **ĐÃ PHÁT HÀNH BẢN 8 (23/12, Sơn 09:09: "Làm đủ và build bản 8 luôn đi em").** CFBundleVersion 8, đã mở gói kiểm. Gồm: Telegram đủ như Android (mục 21), phụ đề AI không mất câu cuối, NAS bận thì hỏi lại. **Chờ Sơn thử Bản 7 và 8:** phim 404 ở 30% có tải tiếp không, phụ đề AI, đăng nhập và nhắn tin Telegram, xem phim trên trang.
-  - Sơn báo 23/12 12:59: đăng nhập được PikPak và Telegram trên máy thật. Các phần khác chưa báo.
+  - Sơn thử Bản 8 trên máy thật (23/12 12:59–13:20): đăng nhập PikPak, Telegram được; xem và tua phim Telegram OK; chat, nhắn tin OK. Đang thử phụ đề AI và phim 404 ở 30%.
+  - **Đã viết, CHƯA dựng (gom vào Bản 9, chờ Sơn nói build):** link chia sẻ PikPak mở ra xem luôn như Android (mục 22). Sơn 13:20: "Có hiện nhưng không phải kiểu xem nhưng ko lưu (link share) như bên bản android".
   - Lượt thử 51231734087 hỏng nhiều bài vì máy GitHub rớt mạng; các bài đó đạt ở lượt 51215168529, phần mạng giữa hai lượt không đổi. Màn chat: máy tự bấm, đạt.
   - Repo CÔNG KHAI từ 23/12 (Sơn tự chuyển) nên máy macOS miễn phí. Mọi thứ ghi vào HANDOFF, commit, nhật ký, ảnh thử ai cũng xem được: đừng ghi chuyện riêng của Sơn.
   - Máy `macos-15` hay hết chỗ (chờ 15 phút rồi bị huỷ); `macos-15-intel` có ngay nhưng chậm. `build.yml` mặc định dùng Intel. Thử vài bài: `gh workflow run thu.yml -f may=macos-15-intel -f bai="nghe tiếng|NAS"`; có chữ `bam-chat` thì máy tự bấm màn chat (`UITests/ChatTests.swift`) và chụp từng bước.
@@ -177,7 +178,7 @@ Việc cụ thể khi mở giai đoạn 1:
 - **Cần thử:** srt/ass/vtt, phụ đề tiếng Trung bảng mã cũ, tua rồi phụ đề có khớp không, nút Thử khoá, hết lượt Groq có sang Gemini không, mở lại phim có dùng bản dịch cũ không.
 
 ## 11. Nút "+", tìm kiếm, "Trên máy"
-- **Nút "+"** (tab PikPak): dán nhiều link một lúc. `mypikpak.com/s/...` thì mở xem bên trong, chọn mục rồi lưu (`share/restore`, PikPak đặt ở "Pack From Shared"); link http, magnet, ed2k thì gửi PikPak tự tải (`UPLOAD_TYPE_URL`). Dưới có danh sách PikPak đang tải, 6 giây hỏi một lần. Mới xem được lớp ngoài cùng của link chia sẻ, chưa phát thẳng từ link.
+- **Nút "+"** (tab PikPak): dán nhiều link một lúc. `mypikpak.com/s/...` thì mở xem bên trong, chọn mục rồi lưu (`share/restore`, PikPak đặt ở "Pack From Shared"); link http, magnet, ed2k thì gửi PikPak tự tải (`UPLOAD_TYPE_URL`). Dưới có danh sách PikPak đang tải, 6 giây hỏi một lần. Link chia sẻ nay mở ra xem luôn, xem mục 22.
 - **Tìm kiếm** (kính lúp): API PikPak trong mã Android không có lệnh tìm, nên app đi hết các thư mục (3 thư mục một lượt, tối đa 2000), giữ trong bộ nhớ 10 phút rồi lọc; gõ không dấu cũng ra. Kho lớn thì lần đầu lâu.
 - **Trên máy:** thư mục Documents của app, thấy được trong app Tệp. Từ Bản 6: "Mở file", "Thêm thư mục" phát thẳng file gốc (`LinkedFiles`, bookmark); chép vào app là lựa chọn riêng trong nút ⋯. Giữ tay vào phim để xoá.
 - Trang xác minh: tấm "Thêm link" tự hiện (`captchaInSheet`), RootView nhường.
@@ -294,3 +295,11 @@ Sơn 08:16 hỏi Telegram có giống yêu cầu bên Android không; Bản 7 m�
 - **Khác Android:** không vuốt để trả lời (giữ tin rồi chọn), không có thông báo tin mới (app không chạy nền), loại "APK" gọi là "App".
 - **Kiểm yêu cầu TDLib trên Linux:** npm `prebuilt-tdlib@0.1008071.0` cùng bản 1.8.71; sơ đồ đúng bản ở `tdlib/td` commit 96f502d3 (`td_api.tl`). JSON sai tên khoá thì TDLib im lặng bỏ qua, nên phải so với sơ đồ.
 - **Chưa kiểm:** với tài khoản thật (đăng nhập, nhắn, gửi file, tin mới tới, link t.me). Chat mẫu ở `SelfTestData.chat`.
+
+## 22. Link chia sẻ PikPak: xem không cần lưu (23/12)
+- Bấm link `mypikpak.com/s/...` ở đâu (tin Telegram, tab Trình duyệt, dán vào nút "+") cũng mở như một thư mục ở tab Thư viện: vào thư mục con, bấm phim là phát thẳng, có tập kế và phụ đề cùng thư mục. `PikPakModel.openShare` đặt `shareToOpen`, `RootView` chuyển tab, `LibraryView` thêm vào `path`.
+- `Folder.share(id:parent:)`; `PlayItem.server` của phim PikPak = mã link chia sẻ, `nil` là phim trong kho. Lấy link phát qua `PikPakModel.file(for:)`. Mật khẩu link nằm ở `ShareLinks` (UserDefaults), không nằm trong lịch sử xem.
+- Giữ vào mục: Lưu vào kho, Lưu rồi phát. Nút trên cùng: Lưu hết vào kho. Không tải thẳng từ link về máy (giống Android).
+- **Lưu rồi phát** (`PikPakModel.copy`): chép vào "Pack From Shared", phát, đóng trình phát thì hỏi xoá. Chỉ xoá được bản có trong `ShareLinks.copies`; bản không chắc là mới chép (không nằm trong "Pack From Shared", hoặc có sẵn từ trước) thì coi là phim của Sơn, không bao giờ xoá.
+- Dòng "Link chia sẻ" ở đầu kho PikPak: các link đã mở (đổi tên, sao chép, bỏ) và các bản lưu tạm (xoá hết, giữ hẳn).
+- **Chưa kiểm với tài khoản thật:** mở link, link có mật khẩu, phim bị ngắt ở phút nào, Lưu rồi phát, xoá bản tạm.

@@ -56,6 +56,8 @@ actor PikPakAPI {
     private var refreshTask: Task<Void, Error>?
     /// Mã xác minh vừa giải cho bước đăng nhập, dùng một lần.
     private var solvedSignInCaptcha: String?
+    /// Giấy vào cửa của các link chia sẻ có mật khẩu, theo mã link.
+    var shareTokens: [String: String] = [:]
     /// Lỗi cất Keychain gần nhất; phiên vẫn chạy trong bộ nhớ nhưng mở lại app sẽ phải đăng nhập.
     private(set) var storageError: String?
 

@@ -53,6 +53,7 @@ struct RootView: View {
         }
         .overlay { if Privacy.shared.isOn && scenePhase != .active { PrivacyCover() } }
         .onChange(of: downloads.pageToOpen) { if downloads.pageToOpen != nil { tab = 1 } }
+        .onChange(of: pikpak.shareToOpen) { if pikpak.shareToOpen != nil { tab = 0 } }
         .onOpenURL { open($0) }
         #if DEBUG
         .task {
@@ -69,6 +70,8 @@ struct RootView: View {
                 case "speech": SpeechScreen()
                 case "chat": TelegramChatScreen(sample: TelegramTalk(sample: SelfTestData.chat))
                 case "store": TelegramStore()
+                case "share": FolderScreen(sample: SelfTestData.shared, share: "VOabc123")
+                case "shares": ShareListScreen()
                 default: TorrentScreen(server: SelfTestData.ftp)
                 }
             }

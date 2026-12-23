@@ -400,7 +400,8 @@ private struct TelegramTalkView: View {
 
     private func follow(_ url: URL) {
         switch TelegramText.door(url) {
-        case let .pikpak(link): sheet = .link(link)
+        case let .pikpak(link):
+            if pikpak.isLoggedIn, let share = PastedLinks(link).shares.first { pikpak.openShare(share) } else { sheet = .link(link) }
         case let .page(page): downloads.pageToOpen = page
         case let .telegram(link):
             Task {

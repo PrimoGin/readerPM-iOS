@@ -16,15 +16,25 @@ final class FolderLoader {
     private(set) var files: [LibraryEntry]?
     private(set) var error: String?
     private(set) var loading = false
+    /// Link chia sẻ đòi mật khẩu.
+    private(set) var needsPass = false
     @ObservationIgnored private var generation = 0
 
     init(_ folder: Folder) { self.folder = folder }
+
+    #if DEBUG
+    init(sample: Folder, files: [LibraryEntry]) {
+        folder = sample
+        self.files = files
+    }
+    #endif
 
     func load(from catalog: Catalog) async {
         generation += 1
         let mine = generation
         loading = true
         error = nil
+        needsPass = false
         do {
             let result = try await catalog.list(folder)
             guard mine == generation else { return }
@@ -32,6 +42,7 @@ final class FolderLoader {
         } catch {
             guard mine == generation else { return }
             self.error = errorText(error)
+            if case PikPakError.needPassCode = error { needsPass = true }
         }
         loading = false
     }
@@ -48,6 +59,8 @@ final class FolderLoader {
 struct FolderContent: View {
     let title: String
     let loader: FolderLoader
+    /// Có khi thư mục nằm trong link chia sẻ.
+    var share: ShareActions?
 
     @Environment(Catalog.self) private var catalog
     @Environment(Playback.self) private var playback
@@ -56,6 +69,7 @@ struct FolderContent: View {
     @State private var removeError: String?
     @State private var converting: LibraryEntry?
     @State private var movie: MovieSheet.Subject?
+    @State private var pass = ""
     @AppStorage("pikpak.sort") private var sort = FolderSort.name
 
     var body: some View {
@@ -82,10 +96,23 @@ struct FolderContent: View {
                     Text(error)
                         .font(.subheadline)
                         .multilineTextAlignment(.center)
+                    if loader.needsPass, case let .share(id, _) = loader.folder {
+                        TextField("", text: $pass, prompt: Text("Mật khẩu của link").foregroundStyle(Palette.textMuted))
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .submitLabel(.go)
+                            .onSubmit { unlock(id) }
+                            .modifier(FieldBox())
+                        Button("Mở link") { unlock(id) }
+                            .font(.body.weight(.semibold))
+                            .frame(minHeight: 44)
+                            .foregroundStyle(Palette.tabActive)
+                    } else {
                     Button("Thử lại") { Task { await loader.load(from: catalog) } }
                         .font(.body.weight(.semibold))
                         .frame(minHeight: 44)
                         .foregroundStyle(Palette.tabActive)
+                    }
                 }
                 .frame(maxWidth: .infinity)
                 .padding(20)
@@ -130,6 +157,14 @@ struct FolderContent: View {
         }
     }
 
+    private func unlock(_ id: String) {
+        let code = pass.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !code.isEmpty else { return }
+        ShareLinks.shared.add(PikPakShare(id: id, passCode: code))
+        pass = ""
+        Task { await loader.load(from: catalog) }
+    }
+
     private func convert(_ file: LibraryEntry, keepsOld: Bool) {
         TSConverter.shared.convert(file.playItem.fileId, keepsOld: keepsOld) { Task { await loader.load(from: catalog) } }
     }
@@ -169,7 +204,10 @@ struct FolderContent: View {
                     }
                 }
                 .contextMenu {
-                    if !file.isFolder && (file.playItem.source == .pikPak || file.playItem.source == .nas) {
+                    if let share, let link = file.playItem.server {
+                        if file.isVideo { Button("Lưu rồi phát", systemImage: "play.square.stack") { share.asking = file } }
+                        Button("Lưu vào kho", systemImage: "tray.and.arrow.down") { share.save([file], share: link, catalog.pikpak) }
+                    } else if !file.isFolder && (file.playItem.source == .pikPak || file.playItem.source == .nas) {
                         Button("Tải về máy", systemImage: "arrow.down.to.line") { downloads.add(file) }
                     }
                     if file.isVideo, let code = MovieCode.find(file.name) {
@@ -202,16 +240,31 @@ struct FolderScreen: View {
 
     @Environment(Catalog.self) private var catalog
     @State private var loader: FolderLoader
+    @State private var actions = ShareActions()
 
     init(place: FolderPlace) {
         self.place = place
         _loader = State(initialValue: FolderLoader(place.folder))
     }
 
+    #if DEBUG
+    init(sample files: [LibraryEntry], share: String) {
+        place = FolderPlace(folder: .share(id: share, parent: ""), name: "Phim cuối tuần")
+        _loader = State(initialValue: FolderLoader(sample: place.folder, files: files))
+    }
+    #endif
+
     var body: some View {
         ScrollView {
-            FolderContent(title: loader.files.map { "\($0.count) mục" } ?? "Đang mở", loader: loader)
-                .padding(.bottom, 24)
+            VStack(spacing: 0) {
+                if case let .share(id, parent) = place.folder {
+                    SharePanel(share: id, actions: actions, isRoot: parent.isEmpty)
+                    FolderContent(title: loader.files.map { "\($0.count) mục" } ?? "Đang mở", loader: loader, share: actions)
+                } else {
+                    FolderContent(title: loader.files.map { "\($0.count) mục" } ?? "Đang mở", loader: loader)
+                }
+            }
+            .padding(.bottom, 24)
         }
         // Task riêng: danh sách vẽ lại giữa chừng không làm huỷ lần tải.
         .refreshable { await Task { await loader.load(from: catalog) }.value }
@@ -219,6 +272,14 @@ struct FolderScreen: View {
         .navigationTitle(place.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(Palette.background, for: .navigationBar)
+        .toolbar {
+            if case let .share(id, _) = place.folder, let files = loader.files, !files.isEmpty {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Lưu hết vào kho", systemImage: "tray.and.arrow.down") { actions.save(files, share: id, catalog.pikpak) }
+                        .disabled(actions.busy != nil)
+                }
+            }
+        }
     }
 }
 

@@ -64,7 +64,6 @@ jobs:
             grep -E "Test Case|error:|failed" bam.log | sort -u | head -30 | sed 's/^/BAM /'
             for f in ra/bam-*.png; do [ -f "$f" ] && dan "$(basename "$f" .png)"; done
           fi
-          [ -z "$BAI" ] || exit 0
           chup() { # tên, thời gian chờ, tham số mở app
             ten=$1; cho=$2; shift 2
             xcrun simctl launch "$sim" $id "$@" >/dev/null; sleep "$cho"
@@ -72,12 +71,16 @@ jobs:
             sips -s format jpeg -s formatOptions 60 -Z 1100 "ra/$ten.png" --out "ra/$ten.jpg" >/dev/null
             echo "ANH $ten $(base64 -i "ra/$ten.jpg" | tr -d '\n')"; xcrun simctl terminate "$sim" $id || true
           }
+          if [[ "$BAI" == *chia*sẻ* ]]; then chup chia-se 6 --screen share; chup link-chia-se 5 --screen shares; fi
+          [ -z "$BAI" ] || exit 0
           xcrun simctl launch "$sim" $id >/dev/null; sleep 5; xcrun simctl terminate "$sim" $id
           chup thu-vien 6 -tab 0
           chup trinh-duyet 20 -tab 1 -open https://www.w3schools.com/html/html5_video.asp
           chup telegram 6 -tab 0 -library.source Telegram
           chup nghe 5 --screen speech
           chup kho-file 6 --screen store
+          chup chia-se 6 --screen share
+          chup link-chia-se 5 --screen shares
           chup phu-de-ai 14 --player noi.mp4
           chup bang-phu-de 9 --panel --player noi.mp4
           chup yt-dlp 40 -tab 1 -open https://archive.org/details/BigBuckBunny_124 --ytdlp

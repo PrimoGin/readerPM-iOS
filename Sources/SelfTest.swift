@@ -26,6 +26,16 @@ enum SelfTestData {
     }()
     static let dav = NasServer(id: "thu-dav", name: "NAS thử", kind: .webdav, lan: "127.0.0.1", port: 8081, user: "son", password: "mat khau&1")
 
+    /// Vài mục trong link chia sẻ PikPak, đúng dạng máy chủ trả về.
+    static var shared: [LibraryEntry] {
+        let files: [JSONMap] = [
+            ["id": "a", "name": "Mùa 1", "kind": "drive#folder", "parent_id": "goc"],
+            ["id": "b", "name": "Tập 1.mkv", "kind": "drive#file", "size": "2254857830", "file_category": "VIDEO", "params": ["duration": "2710"] as JSONMap],
+            ["id": "c", "name": "Tập 1.srt", "kind": "drive#file", "size": "81920"],
+        ]
+        return files.map { LibraryEntry(PikPakFile(json: $0), share: "VOabc123", parent: "") }
+    }
+
     /// Chat mẫu, đúng dạng TDLib trả về: chữ có link, trả lời, ảnh, phim, file, tin hệ thống, tin gửi hỏng.
     @MainActor static var chat: [JSONMap] {
         TelegramModel.shared.pretend([10: "Minh Trần", 11: "Lan", 12: "Hải Đăng"])
@@ -197,6 +207,7 @@ private final class SelfTest {
             await test("nghe tiếng \(file)", seconds: 90) { try await self.hearShort(file, kind, words) }
         }
         await test("Telegram trả lời", seconds: 60) { try await self.telegram() }
+        await test("link chia sẻ PikPak") { try self.shareLinks() }
         await test("đọc tin Telegram") { try self.telegramWords() }
         await test("Telegram hiểu mọi yêu cầu của màn chat", seconds: 60) { try await self.telegramAsks() }
         await test("mã phim trong tên file") {
@@ -698,6 +709,25 @@ private final class SelfTest {
         ]), media.name == "Phim thử tập 1.mp4", media.kind == .video, media.id == "-100123:5242880" else { throw Wrong(text: "đọc tin sai") }
         link.tell(["@type": "close"])
         return "TDLib \(version), " + states.joined(separator: " → ")
+    }
+
+    private func shareLinks() throws -> String {
+        let pasted = PastedLinks("xem đi https://mypikpak.com/s/VOabc123?pwd=k9x2 nhé")
+        guard let share = pasted.shares.first, share == PikPakShare(id: "VOabc123", passCode: "k9x2") else { throw Wrong(text: "đọc sai link") }
+        let store = ShareLinks.shared
+        store.add(share)
+        store.add(PikPakShare(id: "VOabc123")) // bấm lại link không kèm mật khẩu: vẫn nhớ mật khẩu cũ
+        guard store.links.filter({ $0.id == "VOabc123" }).count == 1, store.share("VOabc123").passCode == "k9x2" else { throw Wrong(text: "quên mật khẩu link") }
+        store.name("VOabc123", after: [PikPakFile(json: ["name": "Mùa 1"]), PikPakFile(json: ["name": "Mùa 2"])])
+        guard store.links.first?.name == "Mùa 1 và 1 mục khác" else { throw Wrong(text: "đặt tên sai: \(store.links.first?.name ?? "")") }
+        store.add(ShareLinks.Copy(id: "x", name: "Tập 1.mkv", size: 2_254_857_830))
+        let all = SelfTestData.shared
+        guard all[0].folder == .share(id: "VOabc123", parent: "a"), all[1].isVideo, all[1].playItem.server == "VOabc123", all[2].isSubtitle,
+              all[1].playItem.id != PlayItem(source: .pikPak, fileId: "b", folderId: "", name: "").id else { throw Wrong(text: "đọc sai mục trong link") }
+        // Phim xem dở của các bản trước không có mã link: phải đọc lại được và vẫn là phim trong kho.
+        let old = try JSONDecoder().decode(PlayItem.self, from: Data(#"{"source":"pikPak","fileId":"b","folderId":"","name":"x"}"#.utf8))
+        guard old.server == nil else { throw Wrong(text: "phim cũ bị hiểu thành link") }
+        return "nhớ mật khẩu, đặt tên, tách khỏi phim trong kho"
     }
 
     private func telegramWords() throws -> String {

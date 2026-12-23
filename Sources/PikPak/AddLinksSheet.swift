@@ -1,19 +1,11 @@
 import SwiftUI
 
-/// Nút "+": dán link chia sẻ PikPak để lưu vào kho, hoặc link thường/magnet để PikPak tự tải.
+/// Nút "+": dán link chia sẻ PikPak để mở xem, hoặc link thường/magnet để PikPak tự tải.
 struct AddLinksSheet: View {
     /// Link điền sẵn (bấm từ trình duyệt).
     var initial = ""
     /// Gọi khi đóng mà trong kho có thể đã có thêm phim.
     let onAdded: () -> Void
-
-    private struct OpenShare: Identifiable {
-        let share: PikPakShare
-        let content: PikPakShareContent
-        var picked: Set<String>
-        var saved = false
-        var id: String { share.id }
-    }
 
     @Environment(PikPakModel.self) private var pikpak
     @Environment(NasModel.self) private var nas
@@ -21,9 +13,6 @@ struct AddLinksSheet: View {
     @State private var text = ""
     @State private var busy = false
     @State private var message: String?
-    @State private var shares: [OpenShare] = []
-    @State private var locked: PikPakShare?
-    @State private var passCode = ""
     @State private var tasks: [PikPakTask]?
     @State private var added = false
 
@@ -32,7 +21,6 @@ struct AddLinksSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     input
-                    ForEach($shares) { $item in shareCard($item) }
                     taskList
                 }
                 .buttonStyle(.plain)
@@ -47,11 +35,6 @@ struct AddLinksSheet: View {
         }
         .tint(Palette.tabActive)
         .captchaSheet(pikpak, active: true)
-        .alert("Link này cần mật khẩu", isPresented: Binding(get: { locked != nil }, set: { if !$0 { locked = nil } })) {
-            TextField("Mật khẩu chia sẻ", text: $passCode)
-            Button("Mở") { unlock() }
-            Button("Huỷ", role: .cancel) {}
-        }
         .task {
             while !Task.isCancelled {
                 do { tasks = try await pikpak.offlineTasks() } catch is PikPakError {
@@ -74,7 +57,7 @@ struct AddLinksSheet: View {
 
     private var input: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Dán link chia sẻ PikPak, link tải hoặc magnet. PikPak tự tải về kho, iPhone không phải tải.")
+            Text("Link chia sẻ PikPak thì mở ra xem luôn. Link tải và magnet thì PikPak tự tải về kho, iPhone không phải tải.")
                 .font(.subheadline)
                 .foregroundStyle(Palette.textMuted)
             TextField("", text: $text, prompt: Text("Mỗi dòng một link").foregroundStyle(Palette.textMuted), axis: .vertical)
@@ -91,7 +74,7 @@ struct AddLinksSheet: View {
                 Button(action: submit) {
                     HStack(spacing: 10) {
                         if busy { ProgressView().tint(.white) }
-                        Text("Thêm").font(.body.weight(.semibold))
+                        Text(opensOnly ? "Mở xem" : "Thêm").font(.body.weight(.semibold))
                     }
                     .frame(maxWidth: .infinity, minHeight: 48)
                     .background(Palette.accentButton, in: RoundedRectangle(cornerRadius: 14))
@@ -124,6 +107,12 @@ struct AddLinksSheet: View {
         }
     }
 
+    /// Chỉ có một link chia sẻ: bấm là mở ra xem.
+    private var opensOnly: Bool {
+        let links = PastedLinks(text)
+        return links.shares.count == 1 && links.downloads.isEmpty
+    }
+
     private func submit() {
         let links = PastedLinks(text)
         guard !links.isEmpty else {
@@ -139,30 +128,18 @@ struct AddLinksSheet: View {
                 message = "Đã gửi \(sent) link cho PikPak tải."
                 text = text.replacingOccurrences(of: link, with: "")
             }
-            for share in links.shares { try await open(share) }
             text = ""
+            if links.shares.count == 1, links.downloads.isEmpty {
+                pikpak.openShare(links.shares[0])
+                dismiss()
+                return
+            }
+            if !links.shares.isEmpty {
+                for share in links.shares.reversed() { ShareLinks.shared.add(share) }
+                message = [message, "Đã thêm \(links.shares.count) link vào mục Link chia sẻ."].compactMap { $0 }.joined(separator: " ")
+            }
             if let fresh = try? await pikpak.offlineTasks() { tasks = fresh }
         }
-    }
-
-    private func open(_ share: PikPakShare) async throws {
-        do {
-            let content = try await pikpak.open(share)
-            shares.removeAll { $0.id == share.id }
-            shares.append(OpenShare(share: share, content: content, picked: Set(content.files.map(\.id))))
-        } catch let PikPakError.needPassCode(wrong) {
-            if wrong { message = "Sai mật khẩu chia sẻ, anh nhập lại nhé." }
-            passCode = ""
-            locked = share
-        }
-    }
-
-    private func unlock() {
-        guard var share = locked else { return }
-        locked = nil
-        share.passCode = passCode.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !share.passCode.isEmpty else { return }
-        work { [share] in try await open(share) }
     }
 
     private func work(_ job: @escaping @MainActor () async throws -> Void) {
@@ -172,62 +149,6 @@ struct AddLinksSheet: View {
             do { try await job() } catch { message = errorText(error) }
             busy = false
         }
-    }
-
-    // MARK: - Link chia sẻ
-
-    private func shareCard(_ item: Binding<OpenShare>) -> some View {
-        let share = item.wrappedValue
-        return VStack(alignment: .leading, spacing: 8) {
-            Text("Trong link chia sẻ").font(.headline)
-            if share.content.files.isEmpty {
-                Text("Link này trống.").foregroundStyle(Palette.textMuted)
-            }
-            LazyVStack(spacing: 0) {
-                ForEach(share.content.files) { file in
-                    let on = share.picked.contains(file.id)
-                    Button {
-                        item.wrappedValue.picked.formSymmetricDifference([file.id])
-                    } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: on ? "checkmark.circle.fill" : "circle")
-                                .foregroundStyle(on ? Palette.accent : Palette.textMuted)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(file.name).lineLimit(2).truncationMode(.middle)
-                                Text(file.detail).font(.footnote).foregroundStyle(Palette.textMuted)
-                            }
-                            Spacer(minLength: 0)
-                        }
-                        .padding(.vertical, 8)
-                        .contentShape(Rectangle())
-                    }
-                    .disabled(share.saved)
-                    .accessibilityAddTraits(on ? .isSelected : [])
-                }
-            }
-            if share.saved {
-                Text("Đã nhờ PikPak lưu. Ít phút nữa phim nằm trong thư mục “Pack From Shared”.")
-                    .font(.subheadline)
-                    .foregroundStyle(Palette.textMuted)
-            } else if !share.content.files.isEmpty {
-                Button {
-                    work {
-                        try await pikpak.save(share.share, token: share.content.token, fileIds: Array(share.picked))
-                        added = true
-                        item.wrappedValue.saved = true
-                    }
-                } label: {
-                    Text("Lưu \(share.picked.count) mục vào kho")
-                        .font(.body.weight(.semibold))
-                        .frame(maxWidth: .infinity, minHeight: 48)
-                        .background(Palette.accentButton, in: RoundedRectangle(cornerRadius: 14))
-                        .foregroundStyle(.white)
-                }
-                .disabled(busy || share.picked.isEmpty)
-            }
-        }
-        .padding(16)
-        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20))
     }
 
     // MARK: - PikPak đang tải gì

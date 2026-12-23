@@ -6,12 +6,6 @@ struct PikPakShare: Identifiable, Hashable, Sendable {
     var passCode = ""
 }
 
-/// Bên trong một link chia sẻ. `token`: giấy vào cửa của link có mật khẩu.
-struct PikPakShareContent: Sendable {
-    let files: [PikPakFile]
-    let token: String
-}
-
 /// Một việc trong "Tải ngoại tuyến" của PikPak.
 struct PikPakTask: Identifiable, Hashable, Sendable {
     let id: String
@@ -87,28 +81,27 @@ extension PikPakAPI {
         }
     }
 
-    /// Các mục ở ngoài cùng của một link chia sẻ.
-    func open(_ share: PikPakShare) async throws -> PikPakShareContent {
-        var token = ""
+    /// Các mục trong một thư mục của link chia sẻ; `parent` rỗng là lớp ngoài cùng.
+    func list(_ share: PikPakShare, parent: String) async throws -> [PikPakFile] {
         var out: [PikPakFile] = []
         var page = ""
+        var triedPass = false
         for _ in 0..<200 {
             let res = try await drive("GET", "/drive/v1/share/detail", query: [
-                ("parent_id", ""),
+                ("parent_id", parent),
                 ("share_id", share.id),
                 ("thumbnail_size", "SIZE_MEDIUM"),
                 ("with_audit", "true"),
                 ("limit", "100"),
                 ("filters", #"{"phase":{"eq":"PHASE_TYPE_COMPLETE"},"trashed":{"eq":false}}"#),
                 ("page_token", page),
-                ("pass_code_token", token),
+                ("pass_code_token", shareTokens[share.id] ?? ""),
             ])
             let status = res.text("share_status")
-            if status == "PASS_CODE_EMPTY" || status == "PASS_CODE_ERROR" {
-                guard token.isEmpty, !share.passCode.isEmpty else {
-                    throw PikPakError.needPassCode(wrong: !share.passCode.isEmpty)
-                }
-                token = try await passToken(share)
+            if Self.wantsPass(status) {
+                guard !triedPass, !share.passCode.isEmpty else { throw PikPakError.needPassCode(wrong: !share.passCode.isEmpty) }
+                triedPass = true
+                try await askToken(share)
                 out = []
                 page = ""
                 continue
@@ -122,10 +115,33 @@ extension PikPakAPI {
             page = res.text("next_page_token")
             if page.isEmpty || files.isEmpty { break }
         }
-        return PikPakShareContent(files: out, token: token)
+        return out
     }
 
-    private func passToken(_ share: PikPakShare) async throws -> String {
+    /// Một file trong link chia sẻ, kèm link phát.
+    func file(_ share: PikPakShare, id: String) async throws -> PikPakFile {
+        if shareTokens[share.id] == nil, !share.passCode.isEmpty { try await askToken(share) }
+        for round in 0..<2 {
+            let res = try await drive("GET", "/drive/v1/share/file_info", query: [
+                ("share_id", share.id),
+                ("file_id", id),
+                ("pass_code_token", shareTokens[share.id] ?? ""),
+            ])
+            if let info = res.object("file_info") { return PikPakFile(json: info) }
+            if Self.wantsPass(res.text("share_status")) {
+                guard round == 0, !share.passCode.isEmpty else { throw PikPakError.needPassCode(wrong: !share.passCode.isEmpty) }
+                try await askToken(share) // giấy vào cửa cũ hết hạn
+                continue
+            }
+            let text = res.text("share_status_text")
+            throw PikPakError.message(text.isEmpty ? "Không lấy được phim từ link chia sẻ." : text)
+        }
+        throw PikPakError.needPassCode(wrong: true)
+    }
+
+    private static func wantsPass(_ status: String) -> Bool { status == "PASS_CODE_EMPTY" || status == "PASS_CODE_ERROR" }
+
+    private func askToken(_ share: PikPakShare) async throws {
         let res = try await drive("GET", "/drive/v1/share", query: [
             ("share_id", share.id),
             ("pass_code", share.passCode),
@@ -134,15 +150,29 @@ extension PikPakAPI {
         ])
         let token = res.text("pass_code_token")
         if token.isEmpty { throw PikPakError.needPassCode(wrong: true) }
-        return token
+        shareTokens[share.id] = token
     }
 
     /// Lưu các mục của link chia sẻ vào kho; PikPak đặt chúng ở thư mục "Pack From Shared".
-    func save(_ share: PikPakShare, token: String, fileIds: [String]) async throws {
-        _ = try await drive("POST", "/drive/v1/share/restore", body: [
+    /// Trả về mã file mới hoặc mã việc đang chạy, nếu PikPak có cho.
+    func restore(_ share: PikPakShare, files: [String]) async throws -> (file: String, task: String) {
+        if shareTokens[share.id] == nil, !share.passCode.isEmpty { try await askToken(share) }
+        let res = try await drive("POST", "/drive/v1/share/restore", body: [
             "share_id": share.id,
-            "pass_code_token": token,
-            "file_ids": fileIds,
+            "pass_code_token": shareTokens[share.id] ?? "",
+            "file_ids": files,
         ])
+        let task = res.text("restore_task_id")
+        return (res.text("file_id"), task.isEmpty ? res.text("task_id") : task)
+    }
+
+    func restoreStep(_ task: String) async throws -> (phase: String, file: String, message: String) {
+        let res = try await drive("GET", "/drive/v1/tasks/" + task)
+        return (res.text("phase"), res.text("file_id"), res.text("message"))
+    }
+
+    /// Xoá hẳn, không qua thùng rác.
+    func deleteForever(_ ids: [String]) async throws {
+        _ = try await drive("POST", "/drive/v1/files:batchDelete", body: ["ids": ids])
     }
 }

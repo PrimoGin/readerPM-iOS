@@ -19,6 +19,8 @@ final class PikPakModel {
     private(set) var captcha: CaptchaRequest?
     /// Một tấm khác đang mở và tự lo hiện trang xác minh.
     var captchaInSheet = false
+    /// Mã link chia sẻ cần mở ở tab Thư viện.
+    var shareToOpen: String?
 
     @ObservationIgnored private let api: PikPakAPI
     @ObservationIgnored private var captchaWaiters: [CheckedContinuation<String?, Never>] = []
@@ -75,16 +77,8 @@ final class PikPakModel {
         try await run { try await $0.offlineTasks() }
     }
 
-    func open(_ share: PikPakShare) async throws -> PikPakShareContent {
-        try await run { try await $0.open(share) }
-    }
-
-    func save(_ share: PikPakShare, token: String, fileIds: [String]) async throws {
-        try await run { try await $0.save(share, token: token, fileIds: fileIds) }
-    }
-
     /// Gọi API; PikPak đòi xác minh thì mở trang rồi gọi lại một lần.
-    private func run<T: Sendable>(_ work: @Sendable (PikPakAPI) async throws -> T) async throws -> T {
+    func run<T: Sendable>(_ work: @Sendable (PikPakAPI) async throws -> T) async throws -> T {
         do {
             do {
                 return try await work(api)
