@@ -43,6 +43,23 @@ enum PagePlayerScript {
         "window.__rpmFilm?window.__rpmFilm('\(name)',\(value)):{on:false}"
     }
 
+    /// Chỉ chạy trong thẻ ẩn: nhiều trang bấm phát rồi mới đưa link phim. Tắt tiếng, bấm phát ngay trên khung phim hoặc
+    /// nút phát của các trình phát web thông dụng; không bấm vào chỗ khác của trang.
+    static let starter = #"""
+(function(){
+function go(){try{
+ var v=[].slice.call(document.querySelectorAll('video')).sort(function(a,b){return b.offsetWidth*b.offsetHeight-a.offsetWidth*a.offsetHeight;})[0];
+ [].forEach.call(document.querySelectorAll('video,audio'),function(m){m.muted=true;});
+ if(v&&!v.paused&&v.readyState>1)return;
+ var b=document.querySelector('.jw-display-icon-container,.vjs-big-play-button,.plyr__control--overlaid,.art-control-playAndPause,.dplayer-play-icon,.dplayer-mobile-play');
+ if(b)b.click();
+ if(v){var p=v.play();if(p)p.catch(function(){});}
+}catch(e){}}
+[1500,5000,10000].forEach(function(t){setTimeout(go,t);});
+document.addEventListener('playing',function(e){e.target.muted=true;},true);
+})();
+"""#
+
     static let source = #"""
 (function(){
 if(window.__rpmFilm)return;

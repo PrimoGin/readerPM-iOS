@@ -155,6 +155,8 @@ final class Hearer: @unchecked Sendable {
         case heard(run: Int, [Cue], from: Int64, to: Int64)
         /// Đã chắc phim nói tiếng gì.
         case language(String)
+        /// Nghe lại một câu bằng đúng tiếng của phim: thay mọi câu cũ trong khoảng này.
+        case redone([Cue], from: Int64, to: Int64)
         /// Lượt đọc này hết tiếng; `at` là chỗ dừng.
         case ended(run: Int, at: Int64)
         case failed(String)
@@ -181,6 +183,16 @@ final class Hearer: @unchecked Sendable {
     private var language: String
     private var votes: [String: Int] = [:]
     private var voted = 0
+    private var told = ""
+    /// Tiếng của các câu nghe lúc chưa biết phim nói tiếng gì, giữ lại để nghe lại cho đúng.
+    private struct Early {
+        let from: Int64
+        let to: Int64
+        let sound: [Float]
+        let spoken: String
+    }
+    private var early: [Early] = []
+    private var earlySize = 0
 
     /// Đổi bộ nghe giữa phim: bộ cũ đóng hẳn rồi mới mở bộ mới, để RAM không phải chứa cả hai.
     private static let room = DispatchSemaphore(value: 1)
@@ -293,9 +305,21 @@ final class Hearer: @unchecked Sendable {
                     sound = (from..<to).map { ring[Int($0 % Int64(Self.keep))] }
                 }
                 let (text, spoken) = engine.hear(sound)
-                let start = time(segment.start)
-                cues += SpeechText.cues(isVietnamese ? SpeechText.sentenceCase(text) : text, from: start, to: start + n * 1000 / Int64(SpeechEngine.rate))
-                vote(spoken, n, text, engine)
+                let start = time(segment.start), end = start + n * 1000 / Int64(SpeechEngine.rate)
+                cues += words(text, from: start, to: end)
+                guard model == .senseVoice, language == "auto" else { continue }
+                if earlySize < SpeechEngine.rate * 240 {
+                    early.append(Early(from: start, to: end, sound: sound, spoken: spoken))
+                    earlySize += sound.count
+                }
+                guard vote(spoken, n, text, engine) else { continue }
+                // Báo các câu còn cầm trong tay trước, rồi mới thay những câu nghe nhầm tiếng.
+                report(.heard(run: run.id, cues, from: reported, to: reported))
+                cues = []
+                for one in early where one.spoken != language {
+                    report(.redone(words(engine.hear(one.sound).text, from: one.from, to: one.to), from: one.from, to: one.to))
+                }
+                early = []
             }
         }
         /// Báo phần đã chắc: không tính câu còn đang nói dở.
@@ -360,23 +384,45 @@ final class Hearer: @unchecked Sendable {
 
     // MARK: - Phim nói tiếng gì
 
-    /// Đoán từng câu thì câu ngắn hay bị nhầm tiếng. Mười hai câu dài đầu tiên phần lớn cùng một tiếng thì
-    /// giữ bộ nghe ở tiếng đó cho cả phim.
-    private func vote(_ spoken: String, _ samples: Int64, _ text: String, _ engine: SpeechEngine) {
-        guard model == .senseVoice, language == "auto", voted < 40, samples >= Int64(SpeechEngine.rate), text.count >= 2,
-              ["zh", "en", "ja", "ko", "yue"].contains(spoken) else { return }
+    /// Đoán từng câu thì câu ngắn hay bị nhầm tiếng. Các câu dài đầu tiên phần lớn cùng một tiếng thì giữ bộ nghe ở
+    /// tiếng đó cho cả phim. Trả về true khi vừa chốt.
+    /// Tiếng Anh thì không chốt: nhạc nền và tiếng động hay bị đoán thành "The.", chốt nhầm là hỏng cả phim,
+    /// mà để tự đoán thì phim Anh vẫn nghe đúng.
+    private func vote(_ spoken: String, _ samples: Int64, _ text: String, _ engine: SpeechEngine) -> Bool {
+        guard samples >= Int64(SpeechEngine.rate), SpeechText.isSure(text, of: spoken) else { return false }
         votes[spoken, default: 0] += 1
         voted += 1
-        guard voted >= 12, let top = votes.max(by: { $0.value < $1.value }), top.value * 4 >= voted * 3 else { return }
+        if voted >= 40 {
+            votes = votes.mapValues { $0 / 2 }
+            voted = votes.values.reduce(0, +)
+        }
+        guard let top = votes.max(by: { $0.value < $1.value }), top.value * 4 >= voted * 3 else { return false }
+        if top.key == "en" {
+            if voted >= 8, told != "en" {
+                told = "en"
+                report(.language("en"))
+            }
+            return false
+        }
+        // Có chữ kana thì chắc chắn là tiếng Nhật, khỏi chờ lâu.
+        guard voted >= (top.key == "ja" ? 6 : 12) else { return false }
         do {
             try engine.open(top.key)
             language = top.key
             report(.language(top.key))
+            return true
         } catch {
-            // Mở lại không được: mở kiểu tự đoán như cũ, thôi không thử nữa.
-            voted = 40
+            // Mở lại không được: mở kiểu tự đoán như cũ, lát nữa thử lại.
+            votes = [:]
+            voted = 0
             try? engine.open("auto")
+            return false
         }
+    }
+
+    private func words(_ text: String, from: Int64, to: Int64) -> [Cue] {
+        if SpeechText.isNoise(text, in: language) { return [] }
+        return SpeechText.cues(isVietnamese ? SpeechText.sentenceCase(text) : text, from: from, to: to)
     }
 }
 
@@ -396,6 +442,25 @@ enum SpeechText {
             at = end
         }
         return out
+    }
+
+    /// Chữ mô hình bịa ra từ nhạc nền hay tiếng động.
+    static func isNoise(_ text: String, in language: String) -> Bool {
+        let letters = text.filter { $0.isLetter || $0.isNumber }
+        if ["the", "i"].contains(letters.lowercased()) { return true }
+        guard ["ja", "zh", "ko", "yue"].contains(language) else { return false }
+        if language == "ja" && letters.count <= 1 { return true }
+        return !letters.contains { isCJK($0) || isHangul($0) || $0.isNumber } && text.split(whereSeparator: \.isWhitespace).count <= 2
+    }
+
+    /// Câu này đủ rõ để tính là phim nói tiếng đó.
+    static func isSure(_ text: String, of language: String) -> Bool {
+        switch language {
+        case "en": return text.split(whereSeparator: \.isWhitespace).count >= 3
+        case "ja": return text.unicodeScalars.contains { (0x3041...0x30FA).contains($0.value) } && text.count >= 3
+        case "zh", "ko", "yue": return text.filter(\.isLetter).count >= 2
+        default: return false
+        }
     }
 
     private static func isCJK(_ c: Character) -> Bool {

@@ -9,6 +9,7 @@ struct AISubtitleRows: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             row(.foreign, "Nghe phim rồi dịch", "Tiếng Trung, Nhật, Hàn, Anh, Quảng Đông")
+            if let heard = model.subtitles.heard, heard.kind != .vietnamese { spoken(heard) }
             row(.vietnamese, "Phim nói tiếng Việt", "Hiện lời nói thành chữ")
             Text("Phim Nhật nghe bằng").font(.footnote.weight(.semibold)).foregroundStyle(Palette.textMuted).padding(.top, 12)
             ear(.foreign, "Nghe được nhiều thứ tiếng")
@@ -22,6 +23,35 @@ struct AISubtitleRows: View {
                 }
             }
         }
+    }
+
+    /// Máy đoán nhầm tiếng thì anh chỉ cho nó.
+    private func spoken(_ heard: HeardFilm) -> some View {
+        let isFixed = heard.isFixed || heard.kind.isJapanese
+        let known = heard.language.isEmpty ? "" : HeardFilm.name(of: heard.language)
+        return Menu {
+            Button("Tự nhận") { speak("") }
+            ForEach(["ja", "zh", "yue", "ko", "en"], id: \.self) { code in
+                Button { speak(code) } label: {
+                    if isFixed && heard.language == code { Label(HeardFilm.name(of: code), systemImage: "checkmark") } else { Text(HeardFilm.name(of: code)) }
+                }
+            }
+        } label: {
+            HStack {
+                Text("Phim đang nói")
+                Spacer()
+                Text(isFixed ? known : known.isEmpty ? "đang nhận" : known + " (tự nhận)").foregroundStyle(Palette.tabActive)
+                Image(systemName: "chevron.up.chevron.down").font(.footnote).foregroundStyle(Palette.tabActive)
+            }
+            .frame(minHeight: 50)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func speak(_ code: String) {
+        model.speak(code)
+        done()
     }
 
     /// Một bộ nghe cho phim Nhật: chưa có thì bấm để tải, có rồi thì chọn và dùng luôn cho phim đang nghe.

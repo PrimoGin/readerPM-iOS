@@ -99,8 +99,6 @@ struct HLSSegments: Sendable {
 
 /// Tải luồng HLS: từng mẩu một file riêng (dừng thì giữ lại), rồi nối thành một file và đổi vỏ sang .mp4 (không được thì để .ts).
 enum HLSDownload {
-    private static let workers = 6
-
     struct Result: Sendable {
         let file: URL
         let ext: String
@@ -135,13 +133,13 @@ enum HLSDownload {
     }
 
     static func run(_ url: URL, audio: URL?, headers: [String: String], folder: URL,
-                    meter: DownloadMeter) async throws -> Result {
+                    meter: DownloadMeter, workers: Int = 6) async throws -> Result {
         let picture = try await load(url, headers)
         let sound: (list: HLSSegments, url: URL)?
         if let audio { sound = (list: try await load(audio, headers), url: audio) } else { sound = nil }
         meter.change { $0.totalPieces = picture.pieces.count + (sound?.list.pieces.count ?? 0) }
 
-        let (video, lost) = try await grab(picture, from: url, headers, folder.appending(path: "video"), meter)
+        let (video, lost) = try await grab(picture, from: url, headers, folder.appending(path: "video"), meter, workers)
         let joined = folder.appending(path: "joined.mp4")
         guard let sound else {
             if !picture.isMP4, try await Remux.toMP4(video, audio: nil, into: joined, meter: meter) {
@@ -149,7 +147,7 @@ enum HLSDownload {
             }
             return Result(file: video, ext: picture.isMP4 ? "mp4" : "ts", audio: nil, missing: lost)
         }
-        let (track, quiet) = try await grab(sound.list, from: sound.url, headers, folder.appending(path: "audio"), meter)
+        let (track, quiet) = try await grab(sound.list, from: sound.url, headers, folder.appending(path: "audio"), meter, workers)
         let missing = lost + quiet
 
         meter.change { $0.note = "Đang ghép hình với tiếng" }
@@ -263,8 +261,22 @@ enum HLSDownload {
         try await piece(list.pieces[index], headers, Keys(), again: 2) == (try? Data(contentsOf: file))
     }
 
+    /// Link vừa bắt lại có đúng là phim đang tải dở trong `folder` không: cùng số mẩu, và một mẩu đã có giống hệt.
+    static func matches(_ url: URL, _ headers: [String: String], folder: URL) async -> Bool {
+        let home = folder.appending(path: "video")
+        guard let old = (try? Data(contentsOf: home.appending(path: "joined.json"))).flatMap({ try? JSONDecoder().decode(Joined.self, from: $0) }),
+              let list = try? await load(url, headers), list.pieces.count == old.total else { return false }
+        for i in old.count..<old.total {
+            let file = home.appending(path: String(format: "p%06d", i))
+            guard FileManager.default.fileExists(atPath: file.path) else { continue }
+            return (try? await isSame(list, headers, have: i, at: file)) == true
+        }
+        // Chưa có mẩu nào để so.
+        return false
+    }
+
     private static func grab(_ list: HLSSegments, from url: URL, _ headers: [String: String], _ home: URL,
-                             _ meter: DownloadMeter) async throws -> (file: URL, missing: Int) {
+                             _ meter: DownloadMeter, _ workers: Int) async throws -> (file: URL, missing: Int) {
         let files = FileManager.default
         let stateFile = home.appending(path: "joined.json")
         let out = home.appending(path: "all.bin")

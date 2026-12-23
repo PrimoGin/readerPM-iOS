@@ -146,6 +146,9 @@ enum DownloadNet {
 enum WebCookies {
     private static var recent: [String: (header: String?, date: Date)] = [:]
 
+    /// Vừa mở lại trang: cookie có thể đã đổi.
+    static func forget() { recent = [:] }
+
     static func header(for url: URL) async -> String? {
         guard let host = url.host?.lowercased() else { return nil }
         // Phim HLS có hàng nghìn mẩu cùng một máy chủ: nhớ nửa phút, khỏi hỏi lại từng mẩu.

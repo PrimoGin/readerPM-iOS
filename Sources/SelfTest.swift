@@ -184,6 +184,7 @@ private final class SelfTest {
         await test("HLS ra MP4", seconds: 120) { try await self.hls(disguised: false) }
         await test("HLS giấu trong ảnh ra MP4", seconds: 120) { try await self.hls(disguised: true) }
         await test("HLS đứt giữa chừng", seconds: 150) { try await self.brokenHLS() }
+        await test("tự mở lại trang lấy link mới", seconds: 200) { try await self.renewsFromPage() }
         await test("xem ngay HLS giấu trong ảnh", seconds: 90) { try await self.watch() }
         await test("điều khiển trình phát của trang", seconds: 120) { try await self.pageFilm() }
         await test("đọc trước tiếng phim đúng mốc giờ", seconds: 200) { try await self.soundTimes() }
@@ -216,6 +217,7 @@ private final class SelfTest {
         for (file, kind, words) in [("vi", HeardFilm.Kind.vietnamese, ["chào", "đẹp", "cảng"]), ("ja", .foreign, ["天気", "駅"]), ("ja", .moonshine, ["天気", "駅"]), ("ja", .haas, ["天気", "駅"])] {
             await test("nghe tiếng \(file) bằng \(kind.ear)", seconds: 120) { try await self.hearShort(file, kind, words) }
         }
+        await test("nghe tiếng Nhật có tiếng Anh lẫn ở đầu", seconds: 200) { try await self.mixedStart() }
         await test("Telegram trả lời", seconds: 60) { try await self.telegram() }
         await test("link chia sẻ PikPak") { try self.shareLinks() }
         await test("đọc tin Telegram") { try self.telegramWords() }
@@ -580,6 +582,9 @@ private final class SelfTest {
         guard SpeechText.sentenceCase("XIN CHÀO  ĐỨC") == "Xin chào đức" else { throw Wrong(text: SpeechText.sentenceCase("XIN CHÀO  ĐỨC")) }
         let cues = SpeechText.cues("This is a rather long sentence, and it should be cut into two or three parts for reading.", from: 1000, to: 7000)
         guard cues.count > 1, cues.first?.start == 1000, cues.last?.end == 7000, SpeechText.cues(" .。 ", from: 0, to: 1).isEmpty else { throw Wrong(text: "chia câu sai: \(cues)") }
+        guard SpeechText.isNoise("The.", in: "auto"), SpeechText.isNoise("う。", in: "ja"), SpeechText.isNoise("Yeah.", in: "ja"),
+              !SpeechText.isNoise("Yes.", in: "auto"), !SpeechText.isNoise("はい。", in: "ja"), !SpeechText.isNoise("好", in: "zh"),
+              !SpeechText.isNoise("네.", in: "ko") else { throw Wrong(text: "lọc chữ bịa sai") }
         return "\(cues.count) phần"
     }
 
@@ -675,6 +680,30 @@ private final class SelfTest {
         }
         if bad { throw Wrong(text: out.joined(separator: ", ")) }
         return out.joined(separator: ", ")
+    }
+
+    /// Câu tiếng Anh ở đầu phim Nhật không được làm máy tưởng phim Anh, và câu đó phải được nghe lại bằng tiếng Nhật.
+    private func mixedStart() async throws -> String {
+        guard let url = URL(string: "http://127.0.0.1:8090/ja-dai.m4a") else { return "" }
+        guard ((try await URLSession.shared.data(from: url).1) as? HTTPURLResponse)?.statusCode == 200 else { return "máy này không có giọng để thử" }
+        let film = HeardFilm(.foreign, film: "thu-\(UUID())", track: nil) { HeardFilm.Sound(link: PlayLink(url: url)) }
+        defer { film.close() }
+        let length = Int64(try await AVURLAsset(url: url).load(.duration).seconds * 1000)
+        func listen() async throws -> String {
+            while !film.isFinished || film.isReading {
+                film.follow(0, of: length)
+                if let problem = film.problem { throw Wrong(text: problem) }
+                try await Task.sleep(for: .milliseconds(200))
+            }
+            return film.lines.map(\.text).joined(separator: " | ")
+        }
+        let text = try await listen()
+        guard film.language == "ja", !text.lowercased().contains("meeting"), text.contains("天気") else { throw Wrong(text: "tiếng “\(film.language)”: \(text)") }
+        film.speak("ja")
+        guard film.lines.isEmpty, film.isFixed else { throw Wrong(text: "chọn tiếng mà không nghe lại") }
+        let again = try await listen()
+        guard again.contains("天気"), film.language == "ja" else { throw Wrong(text: "nghe lại ra: \(again)") }
+        return text
     }
 
     private func hearShort(_ file: String, _ kind: HeardFilm.Kind, _ words: [String]) async throws -> String {
@@ -786,6 +815,55 @@ private final class SelfTest {
     }
 
     /// Trang có khung khác máy chủ chứa phim, kèm một link mà máy chủ từ chối.
+    /// Máy chủ giả như các trang phim thật: mỗi lần mở trang được một phiên, phiên tải được một số mẩu rồi hết hạn cả danh sách.
+    private actor Sessions {
+        private var left: [String: Int] = [:]
+        private(set) var opened = 0
+
+        func answer(_ path: String) -> LocalServer.Answer {
+            let parts = path.split(separator: "/").map(String.init)
+            if parts.first == "trang" {
+                opened += 1
+                left["s\(opened)"] = 28
+                // Quảng cáo đứng trước phim: app phải tự nhận ra đâu là phim đang tải dở.
+                let html = "<title>Thử</title><script>fetch('/qc/s\(opened)/list.m3u8');setTimeout(function(){fetch('/a/s\(opened)/list.m3u8')},1500)</script>"
+                return LocalServer.Answer(type: "text/html", body: Data(html.utf8))
+            }
+            guard parts.count == 3, let more = left[parts[1]], more > 0 else { return LocalServer.Answer(status: 404) }
+            if parts[2] == "list.m3u8" {
+                let lines = (0..<Tickets.pieces).map { "#EXTINF:4,\n\($0)\n" }.joined()
+                return LocalServer.Answer(type: "application/vnd.apple.mpegurl",
+                                          body: Data(("#EXTM3U\n#EXT-X-TARGETDURATION:4\n" + lines + "#EXT-X-ENDLIST\n").utf8))
+            }
+            guard let i = Int(parts[2]) else { return LocalServer.Answer(status: 404) }
+            left[parts[1]] = more - 1
+            return LocalServer.Answer(type: "video/mp2t", body: Tickets.body(parts[0], i))
+        }
+    }
+
+    private func renewsFromPage() async throws -> String {
+        let sessions = Sessions()
+        let server = LocalServer { await sessions.answer($0) }
+        defer { withExtendedLifetime(server) {} }
+        let port = try await server.start()
+        _ = await sessions.answer("/trang")
+        guard let page = URL(string: "http://127.0.0.1:\(port)/trang"), let url = URL(string: "http://127.0.0.1:\(port)/a/s1/list.m3u8") else { return "" }
+        let manager = DownloadManager(catalog: Catalog(pikpak: PikPakModel(), nas: NasModel()))
+        let job = DownloadJob(name: "thu-link-moi", kind: .hls, url: url, page: page)
+        manager.add(job)
+        defer { manager.remove(job.id) }
+        while true {
+            try await Task.sleep(for: .milliseconds(300))
+            guard let now = manager.jobs.first(where: { $0.id == job.id }) else { throw Wrong(text: "mất việc tải") }
+            if now.state == .failed { throw Wrong(text: now.message ?? "hỏng") }
+            guard now.state == .done, let saved = now.saved else { continue }
+            let file = LocalFiles.url(saved)
+            defer { try? FileManager.default.removeItem(at: file) }
+            guard try Data(contentsOf: file) == Tickets.whole("a") else { throw Wrong(text: "phim ghép sai nội dung") }
+            return "tự mở trang \(await sessions.opened - 1) lần, phim đủ \(Tickets.pieces) mẩu, đúng thứ tự"
+        }
+    }
+
     private func pageFilm() async throws -> String {
         let url = try await playlist(disguised: false)
         let film = try Data(contentsOf: try await HLSDownload.run(url, audio: nil, headers: [:], folder: try folder("trang"), meter: DownloadMeter()).file)

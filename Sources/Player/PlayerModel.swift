@@ -463,6 +463,11 @@ final class PlayerModel: NSObject, Identifiable {
         checksReady = true
     }
 
+    func speak(_ code: String) {
+        subtitles.speak(code)
+        checksReady = true
+    }
+
     // MARK: - Điều khiển
 
     func togglePlay() {

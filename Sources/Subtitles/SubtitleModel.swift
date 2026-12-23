@@ -206,6 +206,14 @@ final class SubtitleModel {
         startTranslating()
     }
 
+    /// Anh chọn phim nói tiếng gì; trống là để máy tự nhận.
+    func speak(_ code: String) {
+        guard let now = heard, now.kind != .vietnamese else { return }
+        if !code.isEmpty && code != "ja" { HeardFilm.forgetJapanese(film, track) }
+        if now.kind != .foreign { hear(.foreign) }
+        heard?.speak(code)
+    }
+
     /// Đổi rãnh tiếng: nghe lại theo rãnh mới.
     func use(track id: Int32) {
         track = id
@@ -218,7 +226,7 @@ final class SubtitleModel {
         if heard.kind == .foreign, heard.language == "ja", picked.isJapanese, SpeechModels.shared.isReady(picked.model) {
             // SenseVoice vừa nhận ra phim Nhật, mà anh đã chọn bộ nghe khác cho phim Nhật.
             Task { [weak self] in
-                guard let self, self.heard === heard else { return }
+                guard let self, self.heard === heard, heard.language == "ja" else { return }
                 hear(picked)
                 onSwitch?()
             }

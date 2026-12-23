@@ -28,6 +28,12 @@ jobs:
           vi=$(giong vi_VN); ja=$(giong ja_JP); echo "giọng: $vi / $ja"
           [ -n "$vi" ] && say -v "$vi" -o vi.aiff "Xin chào các bạn. [[slnc 1500]] Hôm nay trời rất đẹp. [[slnc 1500]] Chúng tôi đang làm việc ở cảng." && afconvert -f m4af -d aac vi.aiff research/tieng/vi.m4a || true
           [ -n "$ja" ] && say -v "$ja" -o ja.aiff "おはようございます。[[slnc 1500]]今日はとても天気がいいですね。[[slnc 1500]]駅はどこにありますか。" && afconvert -f m4af -d aac ja.aiff research/tieng/ja.m4a || true
+          if [ -n "$ja" ]; then
+            say -o d1.wav --data-format=LEI16@22050 "Good morning everyone, thank you for coming to the meeting today. [[slnc 1500]]"
+            say -v "$ja" -o d2.wav --data-format=LEI16@22050 "今日はとても天気がいいですね。[[slnc 1500]]昨日は友達と一緒に映画を見ました。[[slnc 1500]]すみません、駅はどこにありますか。[[slnc 1500]]明日の朝は早く起きなければなりません。[[slnc 1500]]この料理はとても美味しいです。[[slnc 1500]]私は毎日電車で会社に行きます。[[slnc 1500]]週末は家でゆっくり休みたいです。[[slnc 1500]]雨が降っているので傘を持っていきます。[[slnc 1500]]"
+            python3 -c "import wave; a=[wave.open(f'd{i}.wav') for i in (1,2)]; o=wave.open('d.wav','wb'); o.setparams(a[0].getparams()); [o.writeframes(x.readframes(x.getnframes())) for x in a]; o.close()"
+            afconvert -f m4af -d aac d.wav research/tieng/ja-dai.m4a
+          fi
           afconvert -f m4af -d aac noi.aiff research/tieng/noi.m4a && ls -l research/tieng
           for f in vi ja; do [ -f research/tieng/$f.m4a ] && echo "TIENG $f $(base64 -i research/tieng/$f.m4a | tr -d '\n')"; done; true
       - name: Chuẩn bị Python và yt-dlp

@@ -58,12 +58,15 @@ final class HeardFilm {
         var lines: [Line]
         var done: [[Int64]]
         var language: String
+        var fixed: Bool?
     }
 
     let kind: Kind
     private(set) var lines: [Line] = []
     /// "ja", "zh", "yue", "ko", "en", "vi"; trống khi chưa chắc.
     private(set) var language = ""
+    /// Tiếng do anh tự chọn, không phải máy đoán.
+    private(set) var isFixed = false
     private(set) var problem: String?
     private(set) var isReading = false
     /// Các đoạn đã nghe, xếp theo giờ, không chồng nhau.
@@ -75,6 +78,8 @@ final class HeardFilm {
     @ObservationIgnored private let track: Int32?
     @ObservationIgnored private let file: URL
     @ObservationIgnored private var hearer: Hearer?
+    /// Đổi mỗi lần thay bộ nghe, để tin tới muộn của bộ cũ không lẫn vào.
+    @ObservationIgnored private var ear = 0
     @ObservationIgnored private var sound: SoundReader?
     @ObservationIgnored private var opening: Task<Void, Never>?
     @ObservationIgnored private var run = 0
@@ -89,6 +94,8 @@ final class HeardFilm {
     @ObservationIgnored private var failures = 0
     @ObservationIgnored private var retryAt = Date.distantPast
     @ObservationIgnored private var nextId = 0
+    /// Phần đọc từ đĩa: hoá ra lần trước đoán nhầm tiếng thì bỏ, nghe lại.
+    @ObservationIgnored private var old: (language: String, lines: Int, done: [ClosedRange<Int64>])?
     @ObservationIgnored private var position: Int64 = 0
     @ObservationIgnored private var duration: Int64 = 0
     @ObservationIgnored private var lastSave = Date()
@@ -230,8 +237,12 @@ final class HeardFilm {
                 if hearer == nil {
                     let denoises = UserDefaults.standard.object(forKey: "ai.denoise") as? Bool ?? true
                     if kind == .haas { JapaneseEar.heavy(true) }
-                    hearer = Hearer(kind.model, language: language, denoises: denoises) { [weak self] event in
-                        Task { @MainActor in self?.received(event) }
+                    // Tiếng Anh do máy đoán thì vẫn để nghe tự đoán, lỡ nhầm còn sửa được.
+                    let spoken = language == "en" && !isFixed ? "" : language
+                    ear += 1
+                    let own = ear
+                    hearer = Hearer(kind.model, language: spoken, denoises: denoises) { [weak self] event in
+                        Task { @MainActor in if self?.ear == own { self?.received(event) } }
                     }
                 }
                 hearer?.hear(reader, run: mine, from: max(0, place - 300))
@@ -257,6 +268,17 @@ final class HeardFilm {
             onChange?()
         case let .language(code):
             language = code
+            if let old, !old.language.isEmpty, old.language != code {
+                lines.removeAll { $0.id < old.lines }
+                for part in old.done { unmark(part) }
+            }
+            old = nil
+            lines.removeAll { SpeechText.isNoise($0.text, in: code) }
+            dirty = true
+            onChange?()
+        case let .redone(cues, from, to):
+            lines.removeAll { $0.start >= from && $0.start < to }
+            for cue in cues { insert(cue) }
             dirty = true
             onChange?()
         case let .ended(id, at):
@@ -330,6 +352,40 @@ final class HeardFilm {
         done = out.sorted { $0.lowerBound < $1.lowerBound }
     }
 
+    private func unmark(_ part: ClosedRange<Int64>) {
+        done = done.flatMap { one -> [ClosedRange<Int64>] in
+            guard one.overlaps(part) else { return [one] }
+            var rest: [ClosedRange<Int64>] = []
+            if one.lowerBound < part.lowerBound { rest.append(one.lowerBound...part.lowerBound) }
+            if one.upperBound > part.upperBound { rest.append(part.upperBound...one.upperBound) }
+            return rest
+        }
+    }
+
+    /// Anh chọn phim nói tiếng gì (trống là để máy tự nhận): bỏ phần đã nghe, nghe lại.
+    func speak(_ code: String) {
+        halt()
+        opening?.cancel()
+        hearer?.close()
+        hearer = nil
+        ear += 1
+        lines = []
+        done = []
+        old = nil
+        language = code
+        isFixed = !code.isEmpty
+        retry()
+        retryAt = .distantPast
+        dirty = false
+        try? FileManager.default.removeItem(at: file)
+        onChange?()
+    }
+
+    /// Phim không phải tiếng Nhật: bỏ phần các bộ nghe tiếng Nhật đã nghe, để lần sau mở lại không dùng nhầm.
+    static func forgetJapanese(_ film: String, _ track: Int32?) {
+        for kind in Kind.allCases where kind.isJapanese { try? FileManager.default.removeItem(at: file(kind, film, track)) }
+    }
+
     // MARK: - Bản dịch và cất giữ
 
     func keep(_ translations: [Int: String]) {
@@ -358,7 +414,12 @@ final class HeardFilm {
         lines = saved.lines
         done = saved.done.compactMap { $0.count == 2 && $0[0] < $0[1] ? $0[0]...$0[1] : nil }
         nextId = (lines.map(\.id).max() ?? -1) + 1
-        if kind == .foreign { language = saved.language }
+        if kind == .foreign {
+            language = saved.language
+            isFixed = saved.fixed ?? false
+            old = (language, nextId, done)
+        }
+        lines.removeAll { SpeechText.isNoise($0.text, in: language) }
     }
 
     private func save() {
@@ -366,7 +427,8 @@ final class HeardFilm {
         dirty = false
         lastSave = Date()
         try? FileManager.default.createDirectory(at: Self.folder, withIntermediateDirectories: true)
-        let saved = Saved(lines: lines, done: done.map { [$0.lowerBound, $0.upperBound] }, language: language)
+        let saved = Saved(lines: lines, done: done.map { [$0.lowerBound, $0.upperBound] }, language: language,
+                          fixed: isFixed ? true : nil)
         try? JSONEncoder().encode(saved).write(to: file, options: .atomic)
     }
 }

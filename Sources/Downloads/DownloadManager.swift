@@ -184,9 +184,10 @@ final class DownloadManager {
                     $0.state = .failed
                     $0.message = errorText(problem) ?? "Bị ngắt."
                     if (problem as? DownloadRefused)?.isGone == true, $0.item == nil, $0.progress > 0 {
-                        $0.message = "Link phim hết hạn giữa chừng, đã giữ \(Int($0.progress * 100))%. "
+                        let code = (problem as? DownloadRefused)?.status.map { " (\($0))" } ?? ""
+                        $0.message = "Link phim hết hạn giữa chừng\(code), đã giữ \(Int($0.progress * 100))%. "
                             + ($0.page == nil ? "Anh lấy link mới rồi tải lại, app sẽ tải tiếp."
-                                : "Anh mở lại trang phim rồi bấm tải, app sẽ tải tiếp.")
+                                : "App đã tự mở lại trang mà chưa lấy được link mới. Anh mở trang rồi bấm tải, app sẽ tải tiếp.")
                     }
                 }
             }
@@ -195,19 +196,41 @@ final class DownloadManager {
         }
     }
 
-    /// Link PikPak hết hạn giữa chừng thì tự xin link mới, miễn là lần trước có tải thêm được.
-    private func runRenewing(_ job: DownloadJob, _ meter: DownloadMeter) async throws {
+    /// Link hết hạn giữa chừng thì tự lấy link mới rồi tải tiếp, miễn là lần trước có tải thêm được. PikPak thì hỏi kho;
+    /// phim trên web thì mở lại trang ở phía sau, đúng như lúc anh tự mở. Trang không cho link mới thì nghỉ nửa phút
+    /// rồi thử lại link cũ, vì có máy chủ chỉ tạm từ chối do bị hỏi dồn.
+    private func runRenewing(_ first: DownloadJob, _ meter: DownloadMeter) async throws {
+        var job = first
         var had: Int64 = -1
+        var workers = 6
         while true {
-            do { return try await run(job, meter) } catch let error as DownloadRefused {
+            do { return try await run(job, meter, workers: workers) } catch let error as DownloadRefused {
                 let now = meter.now.bytes
-                guard error.isGone, job.item?.source == .pikPak, now > had else { throw error }
+                guard error.isGone, now > had else { throw error }
                 had = now
+                if job.item?.source == .pikPak { continue }
+                read(job.id)
+                if let latest = jobs.first(where: { $0.id == job.id }) { job = latest }
+                guard job.item == nil, job.progress > 0 else { throw error }
+                meter.change { $0.note = "Link hết hạn, app đang tự lấy link mới" }
+                if let page = job.page, let new = await LinkFinder.find(page, for: job) {
+                    job.url = new.url
+                    job.audio = new.audio
+                    job.headers = new.headers
+                    change(job.id) { $0.url = new.url; $0.audio = new.audio; $0.headers = new.headers }
+                    save()
+                } else {
+                    meter.change { $0.note = "Máy chủ đang từ chối, app nghỉ nửa phút rồi thử lại" }
+                    try await Task.sleep(for: .seconds(30))
+                }
+                try Task.checkCancellation()
+                workers = 3
+                meter.change { $0 = DownloadMeter.Reading() } // lượt mới tự đếm lại phần đã có
             }
         }
     }
 
-    private func run(_ job: DownloadJob, _ meter: DownloadMeter) async throws {
+    private func run(_ job: DownloadJob, _ meter: DownloadMeter, workers: Int) async throws {
         var url = job.url
         var headers = job.headers
         if let item = job.item, item.source == .nas {
@@ -264,7 +287,7 @@ final class DownloadManager {
             }
         } else {
             if Self.isFileType((name as NSString).pathExtension) { name = (name as NSString).deletingPathExtension }
-            let got = try await HLSDownload.run(url, audio: job.audio, headers: headers, folder: job.folder, meter: meter)
+            let got = try await HLSDownload.run(url, audio: job.audio, headers: headers, folder: job.folder, meter: meter, workers: workers)
             file = got.file
             sound = got.audio
             name += "." + got.ext

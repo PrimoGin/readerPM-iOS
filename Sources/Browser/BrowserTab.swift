@@ -73,7 +73,8 @@ final class BrowserTab: NSObject, Identifiable {
     @ObservationIgnored private var filmFrame: WKFrameInfo?
     @ObservationIgnored private var rulesInUse: [ObjectIdentifier] = []
 
-    init(browser: BrowserModel, url: String = "", title: String = "") {
+    /// Không có `browser` là thẻ ẩn của `LinkFinder`: câm, không hỏi, không mở gì ra ngoài.
+    init(browser: BrowserModel?, url: String = "", title: String = "") {
         self.browser = browser
         self.url = url
         self.title = title
@@ -102,6 +103,10 @@ final class BrowserTab: NSObject, Identifiable {
                          in: PagePlayerScript.world))
         config.userContentController.add(ScriptRelay(self), contentWorld: PagePlayerScript.world, name: "film")
         config.userContentController.add(ScriptRelay(self), name: "picker")
+        if browser == nil {
+            config.userContentController.addUserScript(
+                WKUserScript(source: PagePlayerScript.starter, injectionTime: .atDocumentEnd, forMainFrameOnly: false))
+        }
 
         let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 700), configuration: config)
         web.navigationDelegate = self
@@ -500,7 +505,7 @@ extension BrowserTab: WKNavigationDelegate {
             return (.cancel, preferences)
         }
         // Tự nhảy sang trang khác mà không ai bấm link: thường là quảng cáo, giữ lại hỏi.
-        if action.navigationType == .other && !expected && scheme.hasPrefix("http") && browser?.guardsJumps == true
+        if action.navigationType == .other && !expected && scheme.hasPrefix("http") && browser?.guardsJumps ?? true
             && !url.isEmpty && WebAddress.site(address) != site {
             blockedJumps += 1
             browser?.askToLeave(address, from: self)
@@ -607,6 +612,7 @@ extension BrowserTab: WKUIDelegate {
 
     /// `nil` là bấm Huỷ, hoặc không hiện được hộp.
     private func ask(_ web: WKWebView, _ message: String, field: String?, canCancel: Bool) async -> String? {
+        if browser == nil { return nil }
         var host = web.window?.rootViewController
         while let next = host?.presentedViewController { host = next }
         guard let host, !host.isBeingDismissed, !(host is UIAlertController) else { return nil }
