@@ -5,6 +5,7 @@ Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ gh
 
 ## 0. Trạng thái
 - **Bản mới nhất: Bản 10** (24/12 11:20, thẻ `ban-10`, commit `e64d8f0`, CFBundleVersion 10, 55 MB; đã mở gói kiểm). Gồm mục 27. Bài thử nghe và bộ dịch đạt trên cả hai loại máy giả lập (lượt 51499403340, 51499407038). **ĐANG CHỜ SƠN THỬ:** Cohere Nano trên iPhone thật (RAM, nóng máy, độ đúng trên phim thật), Gemini dịch trước với khoá thật. Releases giữ Bản 8, 9, 10. Muốn dựng Bản 11 phải chờ Sơn nói "build".
+- **Đang bàn cho Bản 11 (CHƯA sửa mã, CHƯA được phép dựng):** sửa bộ dịch Gemini theo kết quả thử thật của bên Android (mục 28). Chờ Sơn trả lời 3 câu hỏi ở cuối mục 28.
 - **Bản 9** (23/12 18:29, thẻ `ban-9`, commit `823950d`, CFBundleVersion 9, 55 MB; đã mở gói kiểm, đủ thư viện). Gồm mục 22, 23, 24. **ĐANG CHỜ SƠN THỬ.**
 - Bản 8 (23/12, mục 21), Bản 7 (23/12, mục 18–20): xem dưới "Việc kế tiếp".
 - Bản 6 (22/12, thẻ `ban-6`, Sơn 22:03 "ok thêm làm 3.4.5.6.7 và những cái ở trên em vừa nói rồi build bản 6"): mục 17. Đã qua bài thử giả lập, trừ cửa sổ nhỏ (giả lập không có). **ĐANG CHỜ SƠN THỬ.** Releases còn 4, 5, 6.
@@ -62,7 +63,7 @@ Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ gh
 |---|---|
 | PikPak, NAS, lõi VLC, phụ đề | Torrent |
 | Dịch bằng API Gemini và Groq | Dịch trên máy (Hy-MT3) |
-| Phụ đề AI bằng mô hình nhẹ (SenseVoice, Moonshine) | Mô hình nặng (Qwen3, Haas, Parakeet) |
+| Phụ đề AI: SenseVoice mặc định; Moonshine, Haas-ja (Bản 9), Cohere Nano (Bản 10) là tuỳ chọn | Qwen3, Parakeet |
 | Trình duyệt bắt link, tải video | |
 | Python + yt-dlp (Bản 5) | App tự cập nhật (yt-dlp thì có nút cập nhật riêng) |
 | Telegram | |
@@ -354,5 +355,37 @@ Bản Android `5e7c47c`, mục 15ap và 15aq.
 - **Thiếu RAM:** trước khi mở mô hình nặng hỏi `os_proc_available_memory()`, thiếu thì báo chứ không mở (Nano cần 1,9 GB trống, Haas-ja 1,4 GB). Chốt chặn cũ (`PickedEar.heavy`) áp dụng cho cả hai.
 - Sửa kèm: máy chậm mở mô hình nặng quá 25 giây thì trước đây app tưởng đứt tiếng, làm lại mãi (`Hearer.isWorking`, lộ ra ở lượt 51495080720 trên máy Intel); mở mô hình hỏng rồi bấm "Thử nghe lại" thì trước đây treo (luồng nghe đã chết).
 - **Bộ dịch:** Gemini trước, Groq dự phòng (`Translators.firstWorking`). Thứ tự Gemini: 3.8 Flash, 4 Hydrogen, 3.6, 3, rồi các bản Lite; đoạn trên 20 câu dùng bản mạnh (20 lượt/ngày mỗi bản), đoạn ngắn dùng Lite. Mô hình quá tải nghỉ ít nhất 1 phút, mô hình khác dịch thay, tối đa đổi 2 lần mỗi đoạn. Mỗi mô hình có nhịp gọi riêng. Groq cách nhau 6,3 giây.
-- **`thinkingLevel`:** trang của Google ghi 3.8 Flash và Gemini 4 chỉ có low, medium, high; gửi "minimal" là lỗi. App gửi "low" từ 3.8 trở lên. **Bản Android `13adf80` vẫn gửi "minimal" cho 3.8 Flash, nên báo bên đó sửa.**
+- **`thinkingLevel`:** trang của Google ghi 3.8 Flash và Gemini 4 chỉ có low, medium, high; gửi "minimal" là lỗi. App gửi "low" từ 3.8 trở lên. (Bản Android đã sửa ở `cb782c3`.)
 - Trang hạn mức Groq ghi số này là mức gốc của gói Developer, không ghi riêng gói miễn phí; số đúng xem trong tài khoản.
+
+## 28. So mã với handoff dịch và nghe của bên Android (24/12 11:26; MỚI SO, CHƯA SỬA MÃ)
+Nguồn: file Sơn gửi, cùng nội dung với mục 15as của repo `readerPM`. Bên đó gọi API thật một lần (24/12, 10:20–10:40), chất lượng do Claude chấm: tin vừa phải.
+
+**Kết quả thử thật** (lượt/phút, lượt/ngày; ngày tính theo giờ Los Angeles)
+| Mô hình | Hạn mức | thinkingLevel | Kết quả |
+|---|---|---|---|
+| 4 Hydrogen | 5 / 20 | low | tự nhiên nhất, 2–9 s |
+| 3 Flash | 5 / 20 | minimal | tốt, 2–5 s |
+| Helium (`gemini-helium`) | 5 / 20 | minimal | hay ngang Hydrogen, hay quá tải |
+| 3.8 Flash | 5 / 20 | low | tốt, quá tải nặng (9–155 s) |
+| 3.1 Flash Lite | 15 / 500 | minimal | tốt, thường 2–5 s |
+| 3.5 Flash Lite | 15 / 500 | minimal | được, đôi lúc dính chữ |
+| Gemma 4 31B (`gemma-4-31b-it`) | 30 / 14.400, 16.000 token/phút | minimal | dịch tốt, gần như luôn quá tải, 31–50 s |
+| Gemma 4 26B (`gemma-4-26b-a4b-it`) | như trên | minimal | khá, có lúc trả danh sách rỗng, 13–59 s |
+| 3.6 Flash | 5 / 20 | minimal | kém nhất, chậm |
+
+**Cần sửa trong `GeminiClient` / `Translators`**
+1. **Lỗi nặng nhất, có trong Bản 10:** mô hình không trả lời thì chờ tới 90 giây rồi ném `URLError`. `translate` và `firstWorking` chỉ bắt `TranslateError`, nên vòng dịch gọi lại đúng mô hình đó, không đổi. Bản 10 lại đặt 3.8 Flash (hay quá tải) lên đầu. Sửa: quá 40 s (Gemma 90 s) thì bỏ, nghỉ 10 phút, chuyển mô hình.
+2. Thứ tự đoạn dài: 4 Hydrogen → 3 Flash → Helium → 3.8 Flash → 3.1 Lite → 3.5 Lite → Gemma 31B → Gemma 26B → 3.6 Flash. Đoạn ngắn: 3.1 Lite → 3.5 Lite → các bản 20 lượt → Gemma. Bỏ 2.5 Flash Lite.
+3. Thêm Helium và Gemma: `core()` chỉ nhận tên bắt đầu bằng "gemini"; `thinking()` chỉ nhận tên có số nên Helium và Gemma chạy mức mặc định; Gemma cần giữ nhịp 16.000 token/phút (bên Android tính 14.000).
+4. Danh sách mô hình đã lưu không có số phiên bản: thêm mô hình mới mà không hỏi lại Google thì không dùng được. Thêm số phiên bản như `PLAN_V`.
+5. Lỗi 5xx: đang nghỉ 60 s và vẫn trừ lượt; cần nghỉ 5 phút, không trừ lượt.
+6. Trả thiếu quá nửa số câu: đang nhận luôn (hỏi lại 3 lần rồi để tiếng gốc); cần đưa mô hình khác. Trả rỗng hoàn toàn thì đã đổi rồi.
+7. Đang đổi tối đa 2 lần mỗi đoạn; cần 4. Lỗi 400 nhắc `schema`: chưa xử lý, mới xử lý `thinking`.
+8. Groq: file ghi Sơn muốn Groq là một lựa chọn, chỉ tự chuyển khi bộ đang chọn hết lượt ngày hoặc khoá bị từ chối. App hiện chuyển sang Groq cả khi Gemini chỉ trục trặc tạm, dễ hết 100 lượt/ngày.
+
+**Đã giống, không phải sửa:** lời dặn, schema, `temperature` 0.15, 50 câu kèm 6 câu trước, bỏ phần `thought`, nhặt JSON bị cắt, 429 theo ngày và theo phút, `low` cho 3.8 Flash và 4 Hydrogen, Groq cách 6,3 s với gpt-oss-120b, khoá trong Keychain; Nano: file bọc và sha256, `use_itn`, chạm trần 6 mã/giây.
+
+**Khác có chủ ý:** app dùng bản mạnh khi đoạn TRÊN 20 câu (file ghi từ 20), vì đoạn đang cần gấp của app dài đúng 20 câu và nên đi Lite cho nhanh. Không cần đoán tiếng theo chữ viết cho Nano vì SenseVoice nhận tiếng trước.
+
+**Câu hỏi chờ Sơn:** (a) sửa mục 1–7; (b) Groq thành lựa chọn như mục 8; (c) khi chọn Nano, phim Trung vẫn để SenseVoice (đo 24/12 lúc có nhạc to: SenseVoice sai 1,7%, Nano 4,3%). File khuyên Nhật dùng Haas-ja, nhưng em đo thì Nano không bịa chữ trên nhạc (0/40) còn Haas-ja 22/40: để Sơn thử trên phim thật rồi chốt.
