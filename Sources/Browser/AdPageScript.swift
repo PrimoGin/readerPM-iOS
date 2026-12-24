@@ -268,8 +268,8 @@ enum AdPageScript {
     var GAMBLE = /(^|[^a-z])(\d*bet\d*|\d+win|casino|nohu|no-hu|nhacai|nha-cai|ca-do|taixiu|tai-xiu|xoso|xo-so|lo-de|baccarat|poker|jackpot|ban-ca|w88|fb88|kubet|sv388|hi88|jun88|new88|mu88|okvip|vic\d*|go88|sunwin|b52|rikvip|hitclub|789club|iwin|fun88|m88|v9bet|12bet|dafabet|cmd368|bk8|letou|k8)([^a-z]|$)/i;
     var ADW = /(^|[^a-z])(ads?|adv|advert\w*|banners?|qc|quangcao|quang-cao|sponsor\w*|promo\w*|catfish|preload|popup|aff|affiliate|partners?|campaign|bn)([^a-z0-9]|$)/i;
     var REDIR = /\/(go|out|away|redirect|redir|link|click|aff|ref|ads?|banner|qc)(\/|\.php|\?|$)|[?&](url|u|link|target|redirect|goto|to|dest)=/i;
-    // Khung nhúng có ích: trình phát, mã xác nhận, bình luận, bản đồ, nhạc, đăng nhập, thanh toán.
-    var USEFUL = /embed|player|video|stream|watch|youtube|vimeo|dailymotion|facebook\.com\/plugins|captcha|challenge|turnstile|disqus|comment|\/maps|maps\.|spotify|soundcloud|twitter|instagram|tiktok|telegram|discord|login|accounts\.|oauth|checkout|payment|\bpay\./i;
+    // Khung nhúng có ích: trình phát, mã xác nhận, bình luận, bản đồ, nhạc, đăng nhập, thanh toán, nhắn tin, hỏi cookie.
+    var USEFUL = /embed|player|video|stream|watch|youtube|vimeo|dailymotion|facebook\.com\/plugins|captcha|challenge|turnstile|disqus|comment|\/maps|maps\.|spotify|soundcloud|twitter|instagram|tiktok|telegram|discord|login|accounts\.|oauth|checkout|payment|\bpay\.|stripe|paypal|chat|zalo|messenger|tawk\.|intercom|crisp\.|consent|cookie/i;
     var SIZES = [[300, 250], [320, 50], [320, 100], [728, 90], [970, 90], [970, 250], [300, 600], [160, 600], [468, 60],
       [336, 280], [300, 100], [300, 50], [250, 250], [200, 200], [120, 600], [980, 90], [1200, 90]];
     function base(h) {

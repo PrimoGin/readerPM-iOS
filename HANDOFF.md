@@ -409,3 +409,22 @@ Sơn đồng ý cả ba câu hỏi ở mục 28.
 4. Bảng tên riêng khi dịch: gửi kèm trong lời dặn của `TranslateFormat`. Chờ Sơn chọn lưu theo thư mục phim hay dùng chung.
 5. Phụ đề có sẵn của trang web: `CaptureScript` chưa bắt file .vtt/.srt hay `textTracks`. Việc lớn hơn, để sau.
 - Chưa cần: chọn Qwen cho Groq (đã có 9 mô hình Gemini), vạch chương, lặp A–B, bỏ qua mở đầu, danh sách câu.
+
+## 31. Chặn quảng cáo ngang bản Android (24/12, Sơn 23:01: "Gắn repo và viết đi")
+**Vì sao:** Sơn thử Bản 11, một trang vẫn hiện khung quảng cáo; quảng cáo dính đáy thì bị khung nút "Chọn phần tử để ẩn" nằm đè lên, không chạm được. Đọc mã Android (`assets/rpm/adblock.js`, `WebAdBlock.java`) thì iOS thiếu: tự nhận biết banner, luật ẩn nâng cao, scriptlet, ba danh sách uBlock.
+
+**Đã viết (chưa dựng bản cài):**
+1. **Khung chọn phần tử** (`PickerScript`): thấy có thứ dính đáy thì khung nút tự lên đầu trang; đang đè lên khối vừa chọn cũng tránh; nút "↑ Lên / ↓ Xuống" đổi chỗ bằng tay (đã bấm thì thôi tự nhảy). Có tấm trong suốt hứng chạm nên chọn được cả khung nhúng của máy chủ khác (bản cũ và Android chạm vào đó là rơi vào khung). Chạy trong thế giới riêng `rpm-ads`, trang không giả tin được.
+2. **Tự nhận biết banner** (`AdPageScript`, từ phần 7 của `adblock.js`): theo tên khối, khung nổi, dáng banner, nơi link dẫn tới, chữ nhà cái. Công tắc chung "Tự nhận biết banner quảng cáo" (bật sẵn, `adblock.banners`) và "Tự ẩn banner trên <trang>" (`adblock.banners.off`) trong bảng Chặn quảng cáo; bảng ghi số banner đã ẩn. Trang mà bộ lọc ghi `$generichide` thì không chạy.
+   - Chặt hơn Android để khỏi ẩn nhầm: tên như `downloads-top`, `popup-add` không tính; khối mang tên quảng cáo mà bọc trình phát, menu, tiêu đề, nhiều chữ hay nhiều link thì giữ; đầu trang, menu, ô tìm không bao giờ ẩn cả khối.
+   - Mạnh hơn Android: khung nhúng của máy chủ khác đúng cỡ quảng cáo (300×250, 320×50…) thì ẩn, trừ trình phát, mã xác nhận, bản đồ, nhạc, đăng nhập, thanh toán (`USEFUL`).
+3. **Luật uBlock nâng cao** (`PageRules`): `:has-text`, `:upward`, `:xpath`, `:matches-css/attr/path`, `:min-text-length`, `:remove`, `:remove-attr/class`, `:style`; luật cho `trang.*`; luật ẩn cho khung nhúng (WebKit chỉ xét tên trang chính nên trước đây luật của khung trình phát không chạy).
+4. **Scriptlet** (`Scriptlets`): tự viết 30 đoạn theo tài liệu của uBlock, không chép mã. Phủ khoảng 2.800/3.050 lời gọi trong các danh sách đang bật. **Không làm:** nhóm `trusted-…` và vài đoạn hiếm.
+5. **Danh sách:** thêm uBlock sửa trang lỗi, sửa nhanh, trang độc hại (bật sẵn, máy cũ tự bật). Lần đầu mở bản mới, app tải lại bộ lọc một lần.
+
+**Cách gắn:** script đầu trang của iPhone không hỏi lại app kịp, nên `BrowserTab.applyScripts` gắn lại script theo máy chủ lúc trang sắp mở (`decidePolicyFor`), khung nhúng thì `addScripts` ngay trước khi khung tải. Luật cất ở Application Support/`adblock-page.txt`. `AdBlocker.restore()` chạy trước khi mở lại thẻ cũ, để trang đầu tiên không lọt quảng cáo.
+
+**iPhone không làm được như Android:** xem từng yêu cầu mạng (nên không đếm được số mục chặn, không thay bằng file giả `$redirect`), quy tắc mạng viết bằng regex, `$csp`, `$removeparam`.
+
+**Chưa làm, chờ Sơn chọn:** cả Android lẫn iOS đều bỏ qua dòng `!#include` trong danh sách uBlock, nên thiếu khoảng 30.000 dòng luật (`filters-general`, `filters-mobile`, `filters-2020` tới `filters-2026`). Thêm vào thì chặn mạnh hơn, bộ lọc nặng hơn, lần đầu nạp lâu hơn.
+

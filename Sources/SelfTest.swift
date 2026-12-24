@@ -380,7 +380,7 @@ private final class SelfTest {
             func html(_ s: String) -> LocalServer.Answer { LocalServer.Answer(type: "text/html; charset=utf-8", body: Data(s.utf8)) }
             let other = "http://127.0.0.1:\(port.value)"
             if path.hasPrefix("/anh/") {
-                return LocalServer.Answer(type: "image/svg+xml", body: Data(#"<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300"><rect width="300" height="300" fill="#38a"/></svg>"#.utf8))
+                return LocalServer.Answer(type: "image/svg+xml", body: Data(#"<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300"><rect width="300" height="300" fill="steelblue"/></svg>"#.utf8))
             }
             switch path.split(separator: "?").first.map(String.init) ?? path {
             case "/xem": return html(#"""
