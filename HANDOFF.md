@@ -4,8 +4,8 @@ Bàn giao cho phiên làm app iPhone. Viết 22/12/2026 11:30. **Đọc mục 0 
 Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ ghi tên secret.
 
 ## 0. Trạng thái
-- **Bản mới nhất: Bản 9** (23/12 18:29, thẻ `ban-9`, commit `823950d`, CFBundleVersion 9, 55 MB; đã mở gói kiểm, đủ thư viện). Gồm mục 22, 23, 24. **ĐANG CHỜ SƠN THỬ.** Releases giữ Bản 7, 8, 9. Muốn dựng Bản 10 phải chờ Sơn nói "build".
-- **Bản 10 (Sơn nói "Build" 24/12 09:18):** bộ nghe Cohere Nano và đổi bộ dịch sang Gemini trước (mục 27). Đang chạy thử giả lập, đạt thì dựng.
+- **Bản mới nhất: Bản 10** (24/12 11:20, thẻ `ban-10`, commit `e64d8f0`, CFBundleVersion 10, 55 MB; đã mở gói kiểm). Gồm mục 27. Bài thử nghe và bộ dịch đạt trên cả hai loại máy giả lập (lượt 51499403340, 51499407038). **ĐANG CHỜ SƠN THỬ:** Cohere Nano trên iPhone thật (RAM, nóng máy, độ đúng trên phim thật), Gemini dịch trước với khoá thật. Releases giữ Bản 8, 9, 10. Muốn dựng Bản 11 phải chờ Sơn nói "build".
+- **Bản 9** (23/12 18:29, thẻ `ban-9`, commit `823950d`, CFBundleVersion 9, 55 MB; đã mở gói kiểm, đủ thư viện). Gồm mục 22, 23, 24. **ĐANG CHỜ SƠN THỬ.**
 - Bản 8 (23/12, mục 21), Bản 7 (23/12, mục 18–20): xem dưới "Việc kế tiếp".
 - Bản 6 (22/12, thẻ `ban-6`, Sơn 22:03 "ok thêm làm 3.4.5.6.7 và những cái ở trên em vừa nói rồi build bản 6"): mục 17. Đã qua bài thử giả lập, trừ cửa sổ nhỏ (giả lập không có). **ĐANG CHỜ SƠN THỬ.** Releases còn 4, 5, 6.
 - Bản 5 (22/12, thẻ `ban-5`, Sơn 21:11 "Em dựng bản 5 đi"): Mạng và DNS, yt-dlp (mục 15). Đã qua bài thử trên iPhone giả lập. Sơn chưa báo kết quả.
