@@ -37,11 +37,19 @@ final class LocalServer: @unchecked Sendable {
         read(link, Data())
     }
 
+    /// Yêu cầu có phần thân (POST) thì phải nhận hết rồi mới trả lời, không thì bên gọi báo mất kết nối.
+    private static func isWhole(_ all: Data, _ end: Range<Data.Index>) -> Bool {
+        let head = String(decoding: all[all.startIndex..<end.lowerBound], as: UTF8.self).lowercased()
+        guard let line = head.components(separatedBy: "\r\n").first(where: { $0.hasPrefix("content-length:") }),
+              let length = Int(line.dropFirst(15).trimmingCharacters(in: .whitespaces)) else { return true }
+        return all.distance(from: end.upperBound, to: all.endIndex) >= length
+    }
+
     private func read(_ link: NWConnection, _ have: Data) {
         link.receive(minimumIncompleteLength: 1, maximumLength: 16_384) { [weak self] data, _, complete, error in
             var all = have
             if let data { all.append(data) }
-            if let end = all.range(of: Data("\r\n\r\n".utf8)) {
+            if let end = all.range(of: Data("\r\n\r\n".utf8)), complete || error != nil || all.count > 65_536 || Self.isWhole(all, end) {
                 self?.answer(link, String(decoding: all[all.startIndex..<end.lowerBound], as: UTF8.self))
             } else if complete || error != nil || all.count > 65_536 {
                 link.cancel()
