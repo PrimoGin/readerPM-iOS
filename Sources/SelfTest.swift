@@ -18,7 +18,7 @@ struct SelfTestView: View {
 /// Các hàng mới của bảng Phụ đề và bảng tên riêng, để chụp hình.
 struct SubtitleTryout: View {
     let names: Bool
-    let model: SubtitleModel
+    @State var model: SubtitleModel
 
     var body: some View {
         if names {
