@@ -201,6 +201,10 @@ private final class SelfTest {
         await test("file đang tải phát qua máy chủ trong máy") { try await self.streaming() }
         await test("chỉnh chữ nghe được") { try self.speechText() }
         await test("chọn bộ dịch") { try await self.translatorChoice() }
+        await test("trình phát: phụ đề sớm muộn", seconds: 60) { try await self.subtitleOffset() }
+        await test("trình phát: cỡ và chỗ phụ đề trong phim", seconds: 120) { try await self.insideSubtitle() }
+        await test("trình phát: tự sang tập kế", seconds: 120) { try await self.goesToNext() }
+        await test("bộ dịch: bảng tên riêng") { try await self.fixedNames() }
         await test("bộ dịch gặp mô hình hỏng", seconds: 90) { try await self.geminiTroubles() }
         await test("mô hình nặng bị tắt giữa chừng") {
             PickedEar.kind = .haas
@@ -369,6 +373,176 @@ private final class SelfTest {
         while web.title?.isEmpty != false { try await Task.sleep(for: .milliseconds(200)) }
         guard WebTunnel.shared.served > before else { throw Wrong(text: "trang mở được nhưng không đi qua proxy") }
         return web.title ?? ""
+    }
+
+    // MARK: - Chỉnh phụ đề, tập kế, tên riêng
+
+    /// Thư mục "thu" trong máy: hai tập 30 giây có phụ đề nằm trong phim, tập 1 có thêm file rời.
+    private func twoFilms() async throws -> (Catalog, [LibraryEntry]) {
+        guard let url = URL(string: "http://127.0.0.1:8090/phu-de.mkv") else { throw Wrong(text: "link hỏng") }
+        let film = try await URLSession.shared.data(from: url).0
+        let folder = LocalFiles.url("thu")
+        try? FileManager.default.removeItem(at: folder)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for name in ["Phim 01.mkv", "Phim 02.mkv"] { try film.write(to: folder.appending(path: name)) }
+        try Data("1\n00:00:03,000 --> 00:00:05,000\nChào Lý Tiêu Dao\n\n2\n00:00:08,000 --> 00:00:10,000\nTạm biệt\n".utf8).write(to: folder.appending(path: "Phim 01.srt"))
+        let catalog = Catalog(pikpak: PikPakModel(), nas: NasModel())
+        let list = try await catalog.list(.local(path: "thu"))
+        guard list.filter(\.isVideo).count == 2 else { throw Wrong(text: "thư mục có \(list.map(\.name))") }
+        return (catalog, list)
+    }
+
+    private func subtitleOffset() async throws -> String {
+        let (catalog, list) = try await twoFilms()
+        guard let film = list.first(where: { $0.name == "Phim 01.mkv" })?.playItem else { throw Wrong(text: "thiếu tập 1") }
+        func open() async throws -> SubtitleModel {
+            let model = SubtitleModel(catalog: catalog, translators: Translators())
+            model.open(for: film, folder: list)
+            while model.isLoading || model.selected == nil { try await Task.sleep(for: .milliseconds(50)) }
+            return model
+        }
+        func seen(_ model: SubtitleModel, _ time: Int64) -> String { model.show(at: time); return model.original }
+        let first = try await open()
+        first.offset = 0
+        guard seen(first, 3500).hasPrefix("Chào"), seen(first, 6000).isEmpty else { throw Wrong(text: "chưa chỉnh đã sai") }
+        first.offset += 2000
+        guard seen(first, 3500).isEmpty, seen(first, 5500).hasPrefix("Chào") else { throw Wrong(text: "muộn 2 giây không đúng") }
+        first.offset = -1500
+        guard first.original.isEmpty, seen(first, 2000).hasPrefix("Chào"), seen(first, 4000).isEmpty, seen(first, 7000) == "Tạm biệt" else { throw Wrong(text: "sớm 1,5 giây không đúng") }
+        first.close()
+        guard first.offset == 0 else { throw Wrong(text: "đóng phim mà còn giữ độ lệch") }
+        let again = try await open()
+        guard again.offset == -1500 else { throw Wrong(text: "mở lại quên độ lệch: \(again.offset)") }
+        again.select(nil)
+        guard again.offset == 0 else { throw Wrong(text: "phụ đề khác mà dùng chung độ lệch") }
+        again.select(again.choices.first?.id)
+        while again.isLoading { try await Task.sleep(for: .milliseconds(50)) }
+        again.offset = 0
+        again.close()
+        return "muộn, sớm đều đúng, nhớ riêng từng phụ đề; ghi là “\(SubtitleOffset.words(-1500))”"
+    }
+
+    /// Mở một tập trong cửa sổ thật, phát tới khi chạy.
+    private func watch(_ name: String, _ catalog: Catalog, _ list: [LibraryEntry]) async throws -> PlayerModel {
+        guard let film = list.first(where: { $0.name == name })?.playItem else { throw Wrong(text: "thiếu " + name) }
+        let model = PlayerModel(item: film, folder: list, history: WatchHistory(), catalog: catalog,
+                                subtitles: SubtitleModel(catalog: catalog, translators: Translators()))
+        model.surface.frame = CGRect(x: 0, y: 0, width: 640, height: 360)
+        UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.windows.first }.first?.addSubview(model.surface)
+        model.begin()
+        try await playing(model)
+        return model
+    }
+
+    private func playing(_ model: PlayerModel) async throws {
+        while !model.isStarted || model.isLoading {
+            if let error = model.error { throw Wrong(text: error) }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+    }
+
+    /// Chữ sáng nằm từ hàng nào tới hàng nào trên hình đen 640×360.
+    private func textRows(_ model: PlayerModel, _ name: String) async throws -> ClosedRange<Int> {
+        let file = URL.temporaryDirectory.appending(path: name + ".png")
+        for _ in 0..<20 {
+            try? FileManager.default.removeItem(at: file)
+            model.snapshot(file)
+            try await Task.sleep(for: .milliseconds(700))
+            guard let image = UIImage(contentsOfFile: file.path)?.cgImage else { continue }
+            var dots = [UInt8](repeating: 0, count: 640 * 360)
+            guard let c = CGContext(data: &dots, width: 640, height: 360, bitsPerComponent: 8, bytesPerRow: 640, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0) else { break }
+            c.draw(image, in: CGRect(x: 0, y: 0, width: 640, height: 360))
+            let rows = (0..<360).filter { y in dots[(y * 640)..<((y + 1) * 640)].contains { $0 > 128 } }
+            guard let top = rows.first, let low = rows.last else { continue }
+            if let small = UIImage(cgImage: image).jpegData(compressionQuality: 0.6) { write("ANH \(name) \(small.base64EncodedString())") }
+            return top...low
+        }
+        throw Wrong(text: "không thấy chữ trên hình (\(name))")
+    }
+
+    private func insideSubtitle() async throws -> String {
+        let style = SubtitleStyle.shared
+        style.reset()
+        let (catalog, list) = try await twoFilms()
+        let model = try await watch("Phim 02.mkv", catalog, list)
+        defer { model.close(); model.surface.removeFromSuperview(); style.reset() }
+        while model.subtitleTracks.filter({ $0.id != -1 }).isEmpty { try await Task.sleep(for: .milliseconds(100)) }
+        guard let track = model.subtitleTracks.first(where: { $0.id != -1 }) else { throw Wrong(text: "không có rãnh") }
+        model.selectSubtitle(track.id)
+        let usual = try await textRows(model, "phu-de-thuong")
+        model.subtitles.offset = 1500
+        try await Task.sleep(for: .seconds(1.5))
+        guard model.insideDelay == 1_500_000 else { throw Wrong(text: "VLC nhận độ lệch \(model.insideDelay)") }
+        model.subtitles.offset = 0
+        style.size = 2
+        style.height = 0.4
+        let before = style.settled
+        while style.settled == before { try await Task.sleep(for: .milliseconds(100)) }
+        let place = model.position
+        model.restyleInside() // trong app thì màn trình phát gọi
+        try await playing(model)
+        while model.insideTrack != track.id { try await Task.sleep(for: .milliseconds(100)) }
+        let big = try await textRows(model, "phu-de-to-cao")
+        guard abs(model.position - place) < 12_000 else { throw Wrong(text: "nhảy từ \(place) sang \(model.position)") }
+        guard big.count > usual.count * 3 / 2, big.upperBound < usual.upperBound - 60 else { throw Wrong(text: "thường \(usual), to và cao \(big)") }
+        return "độ lệch vào VLC, chữ từ hàng \(usual) thành \(big), vẫn đúng rãnh và đúng chỗ"
+    }
+
+    private func goesToNext() async throws -> String {
+        let (catalog, list) = try await twoFilms()
+        let model = try await watch("Phim 01.mkv", catalog, list)
+        defer { model.close(); model.surface.removeFromSuperview() }
+        var closed = false
+        model.onClose = { closed = true }
+        func toEnd() async throws {
+            while model.duration <= 0 { try await Task.sleep(for: .milliseconds(100)) }
+            model.seek(to: 28_000)
+            while model.upNext == nil && !closed { try await Task.sleep(for: .milliseconds(100)) }
+        }
+        try await toEnd()
+        guard model.upNext?.item.name == "Phim 02.mkv" else { throw Wrong(text: "không đếm sang tập 2") }
+        model.cancelNext()
+        try await Task.sleep(for: .seconds(2.5))
+        guard model.upNext != nil, model.upNext?.left == nil, model.item.name == "Phim 01.mkv" else { throw Wrong(text: "bấm Huỷ mà vẫn chạy") }
+        model.retry() // xem lại tập 1, lần này để tự sang
+        try await playing(model)
+        try await toEnd()
+        let start = Date()
+        while model.item.name == "Phim 01.mkv" { try await Task.sleep(for: .milliseconds(100)) }
+        let took = Date().timeIntervalSince(start)
+        guard abs(took - 10) < 2 else { throw Wrong(text: "chờ \(took) giây mới sang") }
+        try await playing(model)
+        try await toEnd()
+        guard closed else { throw Wrong(text: "tập cuối mà không đóng") }
+        return "Huỷ thì đứng lại, để yên thì sang sau \(String(format: "%.1f", took)) giây, tập cuối thì đóng"
+    }
+
+    private func fixedNames() async throws -> String {
+        let one = PlayItem(source: .local, fileId: "thu/1.mkv", folderId: "thu", name: "1"), two = PlayItem(source: .local, fileId: "thu/2.mkv", folderId: "thu", name: "2")
+        let other = PlayItem(source: .local, fileId: "khac/1.mkv", folderId: "khac", name: "1")
+        let names = [FixedName(original: "李逍遥", vietnamese: "Lý Tiêu Dao"), FixedName(original: "Moon \"Gate\"", vietnamese: "Cổng Trăng")]
+        try NameList.save(names, NameList.key(one))
+        defer { try? NameList.save([], NameList.key(one)) }
+        guard NameList.load(NameList.key(two)) == names, NameList.load(NameList.key(other)).isEmpty else { throw Wrong(text: "không theo thư mục") }
+        let order = TranslateFormat.system(source: "zh", heard: false, fixed: names)
+        guard order.contains(#""李逍遥":"Lý Tiêu Dao""#), order.contains(#"Moon \"Gate\""#), order.contains("Return a JSON array"),
+              !TranslateFormat.system(source: "zh", heard: false).contains("has fixed how") else { throw Wrong(text: order) }
+        let many = (0..<60).map { FixedName(original: "tên\($0)x", vietnamese: "\($0)") }
+        guard NameList.needed(many, in: ["có TÊN7x ở đây"]).map(\.vietnamese) == ["7"], NameList.needed(names, in: [""]).count == 2 else { throw Wrong(text: "lọc tên sai") }
+        // Sửa bảng tên trong lúc xem: bảng cất cho cả thư mục.
+        let (catalog, list) = try await twoFilms()
+        guard let film = list.first(where: { $0.name == "Phim 01.mkv" })?.playItem, let next = list.first(where: { $0.name == "Phim 02.mkv" })?.playItem else { throw Wrong(text: "thiếu phim") }
+        let model = SubtitleModel(catalog: catalog, translators: Translators())
+        model.open(for: film, folder: list)
+        while model.isLoading { try await Task.sleep(for: .milliseconds(50)) }
+        model.show(at: 3500)
+        guard model.lastSeen.original == "Chào Lý Tiêu Dao" else { throw Wrong(text: "không giữ câu vừa xem") }
+        try model.setNames([names[0]])
+        model.open(for: next, folder: list)
+        guard model.names == [names[0]] else { throw Wrong(text: "tập sau không thấy bảng tên") }
+        try model.setNames([])
+        model.close()
+        return "mọi tập cùng thư mục dùng chung, vào đúng lời dặn bộ dịch"
     }
 
     // MARK: - Chặn quảng cáo

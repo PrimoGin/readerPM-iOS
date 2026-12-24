@@ -782,3 +782,14 @@ extension PlayerModel: VLCMediaPlayerDelegate {
         Task { @MainActor in self.stateChanged(from: sender) }
     }
 }
+
+#if DEBUG
+/// Cho bài tự thử nhìn vào VLC.
+extension PlayerModel {
+    var insideDelay: Int { player?.currentVideoSubTitleDelay ?? 0 }
+    var insideTrack: Int32 { player?.currentVideoSubTitleIndex ?? -1 }
+    var isStarted: Bool { started }
+
+    func snapshot(_ file: URL) { player?.saveVideoSnapshot(at: file.path, withWidth: 640, andHeight: 360) }
+}
+#endif
