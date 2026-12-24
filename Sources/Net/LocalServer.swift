@@ -62,7 +62,7 @@ final class LocalServer: @unchecked Sendable {
     private func answer(_ link: NWConnection, _ request: String) {
         let lines = request.components(separatedBy: "\r\n")
         let words = lines[0].split(separator: " ").map(String.init)
-        guard words.count >= 2, words[0] == "GET" || words[0] == "HEAD" else { return link.cancel() }
+        guard words.count >= 2, ["GET", "HEAD", "POST"].contains(words[0]) else { return link.cancel() }
         let range = lines.dropFirst().first { $0.lowercased().hasPrefix("range:") }
         let handler = handler
         Task {
