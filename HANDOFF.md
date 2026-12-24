@@ -5,6 +5,7 @@ Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ gh
 
 ## 0. Trạng thái
 - **Bản mới nhất: Bản 11** (24/12 12:19, thẻ `ban-11`, commit `200e5a2`, CFBundleVersion 11, 55 MB; đã mở gói kiểm; Sơn 11:30: "Em viết rồi build luôn đi, a test 1 thể"). Gồm mục 28, 29. Đã đạt bài thử giả lập (lượt 51510087356, 51513002186). **ĐANG CHỜ SƠN THỬ:** Cohere Nano trên iPhone thật (mục 27), dịch bằng khoá thật, chọn Gemini hoặc Groq. Releases giữ Bản 9, 10, 11. Muốn dựng Bản 12 phải chờ Sơn nói "build".
+- **Đang bàn cho Bản 12 (chưa viết mã, chưa được phép dựng):** lấy vài tính năng từ PlayerM sang (mục 30), gom cùng lỗi Sơn báo khi thử Bản 11. Chờ Sơn chọn.
 - **Bản 10** (24/12 11:20, thẻ `ban-10`, commit `e64d8f0`, CFBundleVersion 10, 55 MB; đã mở gói kiểm). Gồm mục 27. Bài thử nghe và bộ dịch đạt trên cả hai loại máy giả lập (lượt 51499403340, 51499407038). **ĐANG CHỜ SƠN THỬ:** Cohere Nano trên iPhone thật (RAM, nóng máy, độ đúng trên phim thật), Gemini dịch trước với khoá thật.
 - **Bản 9** (23/12 18:29, thẻ `ban-9`, commit `823950d`, CFBundleVersion 9, 55 MB; đã mở gói kiểm, đủ thư viện). Gồm mục 22, 23, 24. **ĐANG CHỜ SƠN THỬ.**
 - Bản 8 (23/12, mục 21), Bản 7 (23/12, mục 18–20): xem dưới "Việc kế tiếp".
@@ -397,3 +398,14 @@ Sơn đồng ý cả ba câu hỏi ở mục 28.
 - **Cài đặt › Dịch phụ đề › Dịch bằng:** Gemini (mặc định) hoặc Groq (`Translators.preferred`, khoá `translate.engine`). Chỉ sang bộ kia khi hết lượt ngày hoặc hỏng khoá.
 - **Phim Trung:** chọn Nano thì vẫn nghe bằng SenseVoice (`Kind.hears`).
 - Bài thử "bộ dịch gặp mô hình hỏng" dùng máy chủ Google giả: một mô hình im lặng, một lỗi 503, một trả thiếu câu, một hết lượt ngày. **Chưa gọi API thật từ app iPhone.**
+
+## 30. Đối chiếu ba bản reader (24/12 15:14, Sơn gửi bảng so Android, iOS, PlayerM)
+Đã dò lại các dòng nói về iOS trong mã: đúng cả. Sáu lỗi trong bảng iOS đều đã sửa, không phải bù gì.
+
+**iOS còn thiếu, theo thứ tự đề xuất**
+1. Chỉnh phụ đề sớm, muộn: chưa có. Phụ đề do app vẽ thì dời giờ trong `SubtitleModel`; phụ đề có sẵn trong phim thì phải chỉnh qua VLC. Có ích nhất với file SubtitleCat.
+2. Cỡ chữ và vị trí: `SubtitleOverlay` đang cố định 18/22 điểm, cách đáy 14.
+3. Hết phim tự sang tập kế: `PlayerModel` lúc `.ended` thì đóng, `playNext()` đã có sẵn. Chờ Sơn chọn: tự sang luôn, hay đếm ngược và có nút huỷ.
+4. Bảng tên riêng khi dịch: gửi kèm trong lời dặn của `TranslateFormat`. Chờ Sơn chọn lưu theo thư mục phim hay dùng chung.
+5. Phụ đề có sẵn của trang web: `CaptureScript` chưa bắt file .vtt/.srt hay `textTracks`. Việc lớn hơn, để sau.
+- Chưa cần: chọn Qwen cho Groq (đã có 9 mô hình Gemini), vạch chương, lặp A–B, bỏ qua mở đầu, danh sách câu.
