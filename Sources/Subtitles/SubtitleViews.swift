@@ -5,23 +5,30 @@ struct SubtitleOverlay: View {
     let subtitles: SubtitleModel
     /// Nút đang hiện: nhấc chữ lên khỏi thanh tua.
     let lifted: Bool
+    /// Đang xem phụ đề do VLC vẽ: khỏi hiện câu mẫu.
+    var isInside = false
 
     @Environment(\.verticalSizeClass) private var height
 
     var body: some View {
-        let big: CGFloat = height == .compact ? 22 : 18
-        VStack(spacing: 3) {
-            Spacer()
-            if subtitles.translated.isEmpty {
-                line(subtitles.original, size: big, weight: .semibold)
-            } else {
-                if subtitles.showsOriginal { line(subtitles.original, size: big * 0.72, weight: .regular) }
-                line(subtitles.translated, size: big, weight: .semibold)
+        let style = SubtitleStyle.shared
+        let usual: CGFloat = height == .compact ? 22 : 18
+        let big = usual * CGFloat(style.size)
+        GeometryReader { space in
+            let raised = 14 + CGFloat(style.height) * space.size.height
+            VStack(spacing: 3) {
+                Spacer(minLength: 0)
+                if subtitles.translated.isEmpty {
+                    line(subtitles.original.isEmpty && style.isTrying && !isInside ? "Chữ phụ đề mẫu" : subtitles.original, size: big, weight: .semibold)
+                } else {
+                    if subtitles.showsOriginal { line(subtitles.original, size: big * 0.72, weight: .regular) }
+                    line(subtitles.translated, size: big, weight: .semibold)
+                }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding(.horizontal, 24)
+            .padding(.bottom, max(lifted ? 112 : 14, raised))
         }
-        .frame(maxWidth: .infinity)
-        .padding(.horizontal, 24)
-        .padding(.bottom, lifted ? 112 : 14)
         .animation(.easeOut(duration: 0.2), value: lifted)
         .allowsHitTesting(false)
     }
@@ -102,6 +109,8 @@ struct SubtitlePanel: View {
                 if model.showsSubtitle {
                     header("Chữ sớm hay muộn")
                     SubtitleOffsetRow(subtitles: subtitles)
+                    header("Cỡ và chỗ của chữ")
+                    SubtitleStyleRows(isInside: model.showsInsideSubtitle)
                 }
 
                 header("Dịch")

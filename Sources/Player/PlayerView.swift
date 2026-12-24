@@ -27,7 +27,7 @@ struct PlayerView: View {
             } else if model.isFloating {
                 floatingNote
             } else {
-                SubtitleOverlay(subtitles: model.subtitles, lifted: showsControls && !locked)
+                SubtitleOverlay(subtitles: model.subtitles, lifted: showsControls && !locked, isInside: model.showsInsideSubtitle)
                 if model.isLoading {
                     ProgressView().controlSize(.large).tint(.white).allowsHitTesting(false)
                 }
@@ -60,6 +60,7 @@ struct PlayerView: View {
         }
         #endif
         .onChange(of: model.isPlaying) { showControls() }
+        .onChange(of: SubtitleStyle.shared.settled) { model.restyleInside() }
         .onChange(of: scenePhase) { _, phase in
             // Đang có cửa sổ nhỏ thì ra ngoài vẫn xem tiếp.
             if phase == .background && !model.isFloating { model.pause() }

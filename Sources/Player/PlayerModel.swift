@@ -95,6 +95,11 @@ final class PlayerModel: NSObject, Identifiable {
     @ObservationIgnored private var picture: UIView?
     @ObservationIgnored private var links: [PlayLink] = []
     @ObservationIgnored private var pickedAudio: Int32?
+    /// Cỡ và chỗ của chữ đã đưa cho VLC, và chiều cao hình để đổi ra điểm ảnh.
+    @ObservationIgnored private var styleInUse: [String] = []
+    @ObservationIgnored private var pictureHeight = 1080.0
+    /// Rãnh phải chọn lại sau khi mở lại phim để đổi cỡ chữ.
+    @ObservationIgnored private var wanted: (audio: Int32?, subtitle: Int32)?
     @ObservationIgnored private var linkIndex = 0
     @ObservationIgnored private var opening: Task<Void, Never>?
     @ObservationIgnored private var ticker: Task<Void, Never>?
@@ -197,6 +202,7 @@ final class PlayerModel: NSObject, Identifiable {
         waiting = nil
         checksReady = true
         pickedAudio = nil
+        wanted = nil
         links = []
         subtitles.close()
         subtitles.show(at: start)
@@ -219,10 +225,11 @@ final class PlayerModel: NSObject, Identifiable {
     private func startPlayer() {
         dropPlayer()
         let caching = 3000 // mili giây VLC đọc sẵn trước khi phát, như readerPM
+        styleInUse = SubtitleStyle.shared.options(picture: pictureHeight)
         let p = VLCMediaPlayer(options: [
             "--http-reconnect", "--network-caching=\(caching)", "--audio-time-stretch", "--subsdec-encoding=UTF-8",
             "--no-sub-autodetect-file", // app tự lo phụ đề rời
-        ])
+        ] + styleInUse)
         // Mỗi lần phát một khung hình riêng, để VLC cũ dọn dẹp muộn không đụng khung mới.
         let view = UIView(frame: surface.bounds)
         view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -381,8 +388,10 @@ final class PlayerModel: NSObject, Identifiable {
         if isLoading != waiting { isLoading = waiting }
         ticks += 1
         if started && ticks % 5 == 0 {
+            pickWanted(p)
             refreshTracks(p)
             checkShape(p)
+            if let size = Self.pictureSize(p) { pictureHeight = size.height }
             if now.timeIntervalSince(lastSave) > 10 { save() }
         }
     }
@@ -614,7 +623,7 @@ final class PlayerModel: NSObject, Identifiable {
         if (subtitles.selected != nil || subtitles.heard != nil) && p.currentVideoSubTitleIndex != -1 { p.currentVideoSubTitleIndex = -1 }
         if subtitleTrack != p.currentVideoSubTitleIndex { subtitleTrack = p.currentVideoSubTitleIndex }
         // VLC tính bằng micro giây.
-        let late = subtitles.selected == nil && subtitles.heard == nil && subtitleTrack != -1 ? Int(subtitles.offset) * 1000 : 0
+        let late = showsInsideSubtitle ? Int(subtitles.offset) * 1000 : 0
         if p.currentVideoSubTitleDelay != late { p.currentVideoSubTitleDelay = late }
     }
 
@@ -623,6 +632,30 @@ final class PlayerModel: NSObject, Identifiable {
             guard let id = (id as? NSNumber)?.int32Value else { return nil }
             return MediaTrack(id: id, name: id == -1 ? "Tắt" : (name as? String ?? "Rãnh \(id)"))
         }
+    }
+
+    /// Đang xem phụ đề nằm trong phim, do VLC vẽ.
+    var showsInsideSubtitle: Bool { subtitles.selected == nil && subtitles.heard == nil && subtitleTrack != -1 }
+
+    /// VLC chỉ nhận cỡ và chỗ của chữ lúc mở phim: mở lại đúng chỗ đang xem, giữ rãnh đang chọn.
+    func restyleInside() {
+        guard started, !isFloating, showsInsideSubtitle, SubtitleStyle.shared.options(picture: pictureHeight) != styleInUse else { return }
+        let wasPlaying = isPlaying
+        wanted = (pickedAudio, subtitleTrack)
+        isPlaying = true
+        isLoading = true
+        startPlayer()
+        if !wasPlaying { pausesOnStart = true }
+    }
+
+    /// Chọn lại rãnh sau khi mở lại phim; VLC cần một lúc mới đọc ra các rãnh.
+    private func pickWanted(_ p: VLCMediaPlayer) {
+        guard let want = wanted else { return }
+        let inside = Self.tracks(p.videoSubTitlesNames, p.videoSubTitlesIndexes)
+        guard inside.contains(where: { $0.id == want.subtitle }) else { return }
+        wanted = nil
+        p.currentVideoSubTitleIndex = want.subtitle
+        if let audio = want.audio { p.currentAudioTrackIndex = audio }
     }
 
     /// Đang có phụ đề, của app hay của phim.
@@ -638,9 +671,11 @@ final class PlayerModel: NSObject, Identifiable {
 
     /// Phụ đề trong phim; -1 là tắt hết, kể cả file rời.
     func selectSubtitle(_ id: Int32) {
+        wanted = nil
         subtitles.select(nil)
         player?.currentVideoSubTitleIndex = id
         subtitleTrack = id
+        restyleInside()
     }
 
     // MARK: - Xoay màn hình (cùng luật với PlayerRotate của readerPM)
