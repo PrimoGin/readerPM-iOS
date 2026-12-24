@@ -15,13 +15,13 @@ actor GroqClient {
 
     func keyChanged() { UserDefaults.standard.removeObject(forKey: Self.outKey) }
 
-    func translate(context: [TranslateContext], lines: [String], source: String, heard: Bool) async throws -> [String?] {
+    func translate(context: [TranslateContext], lines: [String], source: String, heard: Bool, names: [FixedName] = []) async throws -> [String?] {
         guard let key = Keychain.string(Self.keyName) else {
             throw TranslateError(text: "Chưa có khoá Groq", badKey: true)
         }
         let input = try TranslateFormat.input(context: context, lines: lines)
         let messages: [[String: String]] = [
-            ["role": "system", "content": TranslateFormat.system(source: source, heard: heard)
+            ["role": "system", "content": TranslateFormat.system(source: source, heard: heard, fixed: names)
                 + " Wrap the array as {\"items\": [...]} so the reply is one JSON object."],
             ["role": "user", "content": input],
         ]

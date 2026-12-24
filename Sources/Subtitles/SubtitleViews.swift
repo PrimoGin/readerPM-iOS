@@ -49,6 +49,7 @@ struct SubtitleOverlay: View {
 struct SubtitlePanel: View {
     let model: PlayerModel
     let search: () -> Void
+    let names: () -> Void
     let done: () -> Void
 
     var body: some View {
@@ -118,6 +119,13 @@ struct SubtitlePanel: View {
                     Toggle("Dịch sang tiếng Việt", isOn: $subtitles.translates).frame(minHeight: 48)
                     if subtitles.translates {
                         Toggle("Hiện cả tiếng gốc", isOn: $subtitles.showsOriginal).frame(minHeight: 48)
+                        Button(action: names) {
+                            Label(subtitles.names.isEmpty ? "Bảng tên riêng" : "Bảng tên riêng (\(subtitles.names.count))", systemImage: "character.book.closed")
+                                .foregroundStyle(Palette.tabActive)
+                                .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
                     }
                 } else {
                     Text(explanation)

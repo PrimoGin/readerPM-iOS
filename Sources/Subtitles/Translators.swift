@@ -52,7 +52,7 @@ final class Translators {
     }
 
     func translate(context: [TranslateContext], lines: [String], source: String,
-                   heard: Bool) async throws -> (lines: [String?], engine: Engine) {
+                   heard: Bool, names: [FixedName] = []) async throws -> (lines: [String?], engine: Engine) {
         guard hasKey else { throw TranslateError(text: "Chưa có khoá Gemini hoặc Groq. Anh nhập trong Cài đặt nhé.", badKey: true) }
         let geminiOut = await gemini.isOut, groqOut = await groq.isOut
         let ready = [preferred, preferred == .gemini ? .groq : .gemini].filter { engine in
@@ -60,8 +60,8 @@ final class Translators {
         }
         return try await Self.firstWorking(ready) { [groq, gemini] engine in
             switch engine {
-            case .gemini: return try await gemini.translate(context: context, lines: lines, source: source, heard: heard)
-            case .groq: return try await groq.translate(context: context, lines: lines, source: source, heard: heard)
+            case .gemini: return try await gemini.translate(context: context, lines: lines, source: source, heard: heard, names: names)
+            case .groq: return try await groq.translate(context: context, lines: lines, source: source, heard: heard, names: names)
             }
         }
     }

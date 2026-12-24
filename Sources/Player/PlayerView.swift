@@ -14,6 +14,7 @@ struct PlayerView: View {
     @State private var panel: Panel?
     @State private var scrub: Double?
     @State private var searchesSubtitles = false
+    @State private var editsNames = false
     @State private var resumesAfterSearch = false
     @State private var hideTask: Task<Void, Never>?
 
@@ -52,6 +53,11 @@ struct PlayerView: View {
             if resumesAfterSearch && !model.isPlaying { model.togglePlay() }
         } content: {
             SubtitleSearchSheet(model: model)
+        }
+        .sheet(isPresented: $editsNames) {
+            if resumesAfterSearch && !model.isPlaying { model.togglePlay() }
+        } content: {
+            NameListSheet(subtitles: model.subtitles)
         }
         .onAppear(perform: hideLater)
         #if DEBUG
@@ -435,6 +441,11 @@ struct PlayerView: View {
                         resumesAfterSearch = model.isPlaying
                         model.pause()
                         searchesSubtitles = true
+                    }, names: {
+                        self.panel = nil
+                        resumesAfterSearch = model.isPlaying
+                        model.pause()
+                        editsNames = true
                     }, done: { self.panel = nil; hideLater() })
                 } else if choices.isEmpty {
                     Text("Chưa đọc được rãnh tiếng.")

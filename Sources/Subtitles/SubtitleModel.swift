@@ -49,6 +49,10 @@ final class SubtitleModel {
     /// Câu đang hiện.
     private(set) var original = ""
     private(set) var translated = ""
+    /// Bảng tên riêng của thư mục phim này.
+    private(set) var names: [FixedName] = []
+    /// Câu gần nhất đã hiện, để chép tên từ đó.
+    @ObservationIgnored private(set) var lastSeen: (original: String, translated: String) = ("", "")
 
     var translates = UserDefaults.standard.bool(forKey: "subtitle.translate") {
         didSet {
@@ -88,6 +92,7 @@ final class SubtitleModel {
     /// Rãnh tiếng anh tự chọn trong phim; `nil` là rãnh mặc định.
     @ObservationIgnored private var track: Int32?
     @ObservationIgnored private var film = ""
+    @ObservationIgnored private var namesKey = ""
     @ObservationIgnored private var lastFollow = Date.distantPast
     /// Bộ dịch đã dừng hẳn (hết lượt, thiếu khoá): đừng bắt phim chờ bản dịch nữa.
     @ObservationIgnored private var gaveUp = false
@@ -121,6 +126,8 @@ final class SubtitleModel {
     func open(for item: PlayItem, folder: [LibraryEntry]) {
         close()
         film = item.id
+        namesKey = NameList.key(item)
+        names = NameList.load(namesKey)
         restoreOffset()
         track = nil
         let onlyFilm = folder.filter(\.isVideo).count == 1
@@ -155,6 +162,8 @@ final class SubtitleModel {
     func close() {
         select(nil)
         choices = []
+        names = []
+        lastSeen = ("", "")
         film = ""
     }
 
@@ -327,6 +336,7 @@ final class SubtitleModel {
         let target = ready ? shown.compactMap { done[ids[$0]] }.joined(separator: "\n") : ""
         if original != source { original = source }
         if translated != target { translated = target }
+        if !source.isEmpty { lastSeen = (source, target) }
     }
 
     // MARK: - Dịch
@@ -364,7 +374,8 @@ final class SubtitleModel {
             let keys = batch.map { ids[$0] }
             do {
                 let result = try await translators.translate(
-                    context: Array(context.suffix(6)), lines: lines, source: language, heard: heard != nil)
+                    context: Array(context.suffix(6)), lines: lines, source: language, heard: heard != nil,
+                    names: NameList.needed(names, in: lines))
                 guard !Task.isCancelled else { return }
                 for (k, i) in keys.enumerated() {
                     if let text = result.lines[k] {
@@ -404,6 +415,21 @@ final class SubtitleModel {
                 try? await Task.sleep(for: .seconds(min(60, 5 * failures)))
             }
         }
+    }
+
+    /// Đổi bảng tên: cất cho cả thư mục, rồi dịch lại những câu có tên vừa thêm, sửa hay bỏ.
+    func setNames(_ new: [FixedName]) throws {
+        guard new != names else { return }
+        try NameList.save(new, namesKey)
+        let old = Set(names), fresh = Set(new)
+        names = new
+        let changed = old.symmetricDifference(fresh).map(\.original)
+        for i in cues.indices where changed.contains(where: { cues[i].text.localizedCaseInsensitiveContains($0) }) {
+            done[ids[i]] = nil
+            tries[ids[i]] = nil
+        }
+        saveCache()
+        startTranslating()
     }
 
     private func line(_ i: Int) -> String { cues[i].text.replacingOccurrences(of: "\n", with: " ") }

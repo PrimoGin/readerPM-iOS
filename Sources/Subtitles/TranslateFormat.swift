@@ -27,7 +27,8 @@ struct TranslateContext: Sendable {
 enum TranslateFormat {
     /// `source`: tiếng của phim ("zh", "ja", "ko", "en", "" chưa biết), quyết định cách viết tên riêng.
     /// `heard`: câu do máy nghe ra (phụ đề AI), có thể sai chữ.
-    static func system(source: String, heard: Bool) -> String {
+    /// `fixed`: bảng tên riêng của anh, đứng trên cách viết tên mặc định.
+    static func system(source: String, heard: Bool, fixed: [FixedName] = []) -> String {
         let names: String
         switch source {
         case "zh", "yu":
@@ -49,8 +50,9 @@ enum TranslateFormat {
                     + "use the context to guess what was meant. "
                 : "A sentence may run over several lines: use the lines around it and the context to understand it. ")
             + "Keep each translation short like a subtitle, " + names
-            + ", and pick Vietnamese pronouns that fit the speakers when the context shows them"
-            + ". Return a JSON array with exactly one object {\"i\": index, \"t\": translation} for every input line, "
+            + ", and pick Vietnamese pronouns that fit the speakers when the context shows them."
+            + NameList.order(fixed)
+            + " Return a JSON array with exactly one object {\"i\": index, \"t\": translation} for every input line, "
             + "in the same order, and nothing else."
     }
 

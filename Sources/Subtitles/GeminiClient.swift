@@ -189,7 +189,7 @@ actor GeminiClient {
 
     // MARK: Dịch
 
-    func translate(context: [TranslateContext], lines: [String], source: String, heard: Bool) async throws -> [String?] {
+    func translate(context: [TranslateContext], lines: [String], source: String, heard: Bool, names: [FixedName] = []) async throws -> [String?] {
         guard let key = readKey() else {
             throw TranslateError(text: "Chưa có khoá Gemini", badKey: true)
         }
@@ -201,7 +201,7 @@ actor GeminiClient {
             _ = try? await findModels()
         }
         let input = try TranslateFormat.input(context: context, lines: lines)
-        let system = TranslateFormat.system(source: source, heard: heard)
+        let system = TranslateFormat.system(source: source, heard: heard, fixed: names)
         var lookedAgain = false
         var moves = 0
         /// Bản dịch thiếu nhiều câu nhưng đỡ hơn không có gì.
