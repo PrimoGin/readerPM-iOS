@@ -64,7 +64,7 @@ jobs:
           for t in "ban-$LAST" $([ "$LAST" = 1 ] && echo test); do
             git rev-parse -q --verify "refs/tags/$t" >/dev/null && from="$t" && break
           done
-          if [ -n "$from" ]; then git log "$from..HEAD" --no-merges --pretty='- %s' | sed 's/ *\[skip ci\]//' | grep -v '^- HANDOFF' > list.md || true; else git log -1 --pretty='- %s' > list.md; fi
+          if [ -n "$from" ]; then git log "$from..HEAD" --no-merges --pretty='- %s' | sed 's/ *\[skip ci\]//' | grep -vE '^- (HANDOFF|Bài thử|Sửa bài thử)' > list.md || true; else git log -1 --pretty='- %s' > list.md; fi
           { echo "Thay đổi so với bản $LAST:"; cat list.md; } > notes.md
           gh release create "ban-$BAN" "readerPM-ban$BAN.ipa" --target "$GITHUB_SHA" --title "Bản $BAN ($(TZ=Asia/Ho_Chi_Minh date '+%d/%m %H:%M'))" --notes-file notes.md
           # có bản mới rồi mới xoá bản cũ; chỉ đụng tới thẻ ban-N

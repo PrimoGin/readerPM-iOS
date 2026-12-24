@@ -472,7 +472,7 @@ private final class SelfTest {
     /// Chữ sáng nằm từ hàng nào tới hàng nào trên hình đen 640×360.
     private func textRows(_ model: PlayerModel, _ name: String) async throws -> ClosedRange<Int> {
         let file = URL.temporaryDirectory.appending(path: name + ".png")
-        var seen = "không có ảnh"
+        var seen = ""
         for turn in 0..<16 {
             try? FileManager.default.removeItem(at: file)
             model.snapshot(file)
@@ -487,7 +487,7 @@ private final class SelfTest {
             c.draw(image, in: CGRect(x: 0, y: 0, width: 640, height: 360))
             let rows = (0..<360).filter { y in dots[(y * 640)..<((y + 1) * 640)].contains { $0 > 128 } }
             guard let top = rows.first, let low = rows.last else {
-                seen = "ảnh \(image.width)×\(image.height), sáng nhất \(dots.max() ?? 0), rãnh \(model.insideTrack), phim ở \(model.position)"
+                seen += " | " + (turn % 2 == 0 ? "VLC" : "màn") + " \(image.width)×\(image.height), sáng nhất \(dots.max() ?? 0), rãnh \(model.insideTrack), phim ở \(model.position)"
                 continue
             }
             if let small = UIImage(cgImage: image).jpegData(compressionQuality: 0.6) { write("ANH \(name) \(small.base64EncodedString())") }
