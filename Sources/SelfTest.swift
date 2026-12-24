@@ -216,7 +216,7 @@ private final class SelfTest {
         await test("phụ đề AI nghe tiếng Anh", seconds: 240) { try await self.hearFilm() }
         await test("phụ đề AI trong trình phát", seconds: 120) { try await self.playWithAI() }
         for (file, kind, words) in [("vi", HeardFilm.Kind.vietnamese, ["chào", "đẹp", "cảng"]), ("ja", .foreign, ["天気", "駅"]), ("ja", .moonshine, ["天気", "駅"]), ("ja", .haas, ["天気", "駅"]), ("ja", .nano, ["天気", "駅"]), ("vi", .nano, ["chào", "đẹp", "cảng"])] {
-            await test("nghe tiếng \(file) bằng \(kind.ear)", seconds: 120) { try await self.hearShort(file, kind, words) }
+            await test("nghe tiếng \(file) bằng \(kind.ear)", seconds: 240) { try await self.hearShort(file, kind, words) }
         }
         await test("nghe tiếng Nhật có tiếng Anh lẫn ở đầu", seconds: 200) { try await self.mixedStart() }
         await test("nhận ra tiếng Nhật rồi tự đổi sang Nano", seconds: 400) { try await self.switchesToNano() }

@@ -201,6 +201,20 @@ final class Hearer: @unchecked Sendable {
     private var waiting: Run?
     private var current = 0
     private var closed = false
+    private var working = false
+
+    /// Đang mở mô hình hoặc đang nghe một câu, không phải đang chờ tiếng phim.
+    var isWorking: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return working
+    }
+
+    private func setWorking(_ on: Bool) {
+        lock.lock()
+        working = on
+        lock.unlock()
+    }
 
     // Chỉ luồng nghe đụng tới.
     private var language: String
@@ -281,6 +295,8 @@ final class Hearer: @unchecked Sendable {
             let stop = closed
             lock.unlock()
             guard !stop, let run else { return }
+            setWorking(true)
+            defer { setWorking(false) }
             do {
                 if engine == nil {
                     hasRoom = Self.room.wait(timeout: .now() + 15) == .success
@@ -357,7 +373,9 @@ final class Hearer: @unchecked Sendable {
         }
 
         while isCurrent(run.id) {
+            setWorking(false)
             let (count, at) = run.sound.read(&buffer)
+            setWorking(true)
             if count == 0 {
                 guard run.sound.isOver else { continue }
                 // Bị dừng giữa chừng: bỏ câu đang nói dở, lượt sau nghe lại trọn câu.

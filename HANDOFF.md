@@ -352,7 +352,7 @@ Bản Android `5e7c47c`, mục 15ap và 15aq.
 - Nano phải được bảo trước tiếng phim (để tự nhận thì bịa chữ), nên SenseVoice vẫn nghe trước, nhận ra Nhật, Hàn, Trung, Anh thì tự đổi. Phim nói tiếng Việt: dòng "Phim nói tiếng Việt" dùng Nano nếu đang chọn Nano, không thì Zipformer. Quảng Đông vẫn SenseVoice.
 - Nói nhanh chạm trần 6 mã/giây thì nghe lại với im lặng nối sau (`SpeechEngine.hear`). Đã thử qua cổng C của 2.0.4 trên Linux.
 - **Thiếu RAM:** trước khi mở mô hình nặng hỏi `os_proc_available_memory()`, thiếu thì báo chứ không mở (Nano cần 1,9 GB trống, Haas-ja 1,4 GB). Chốt chặn cũ (`PickedEar.heavy`) áp dụng cho cả hai.
-- Sửa kèm: mở mô hình hỏng rồi bấm "Thử nghe lại" thì trước đây treo (luồng nghe đã chết).
+- Sửa kèm: máy chậm mở mô hình nặng quá 25 giây thì trước đây app tưởng đứt tiếng, làm lại mãi (`Hearer.isWorking`, lộ ra ở lượt 51495080720 trên máy Intel); mở mô hình hỏng rồi bấm "Thử nghe lại" thì trước đây treo (luồng nghe đã chết).
 - **Bộ dịch:** Gemini trước, Groq dự phòng (`Translators.firstWorking`). Thứ tự Gemini: 3.8 Flash, 4 Hydrogen, 3.6, 3, rồi các bản Lite; đoạn trên 20 câu dùng bản mạnh (20 lượt/ngày mỗi bản), đoạn ngắn dùng Lite. Mô hình quá tải nghỉ ít nhất 1 phút, mô hình khác dịch thay, tối đa đổi 2 lần mỗi đoạn. Mỗi mô hình có nhịp gọi riêng. Groq cách nhau 6,3 giây.
 - **`thinkingLevel`:** trang của Google ghi 3.8 Flash và Gemini 4 chỉ có low, medium, high; gửi "minimal" là lỗi. App gửi "low" từ 3.8 trở lên. **Bản Android `13adf80` vẫn gửi "minimal" cho 3.8 Flash, nên báo bên đó sửa.**
 - Trang hạn mức Groq ghi số này là mức gốc của gói Developer, không ghi riêng gói miễn phí; số đúng xem trong tài khoản.

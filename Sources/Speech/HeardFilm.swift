@@ -180,6 +180,8 @@ final class HeardFilm {
 
         let covered = end(from: place)
         if isReading {
+            // Máy đang bận mở mô hình nặng hay nghe câu dài thì không phải là hết tiếng.
+            if hearer?.isWorking == true { stallAt = max(stallAt, Date().addingTimeInterval(patience)) }
             if Date() > stallAt { return stumbled("không có thêm tiếng") }
             let inside = place >= runFrom - 1000 && place <= readTo + 8000
             if covered <= place && !inside {
