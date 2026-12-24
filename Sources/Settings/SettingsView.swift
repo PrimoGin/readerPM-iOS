@@ -5,6 +5,7 @@ struct SettingsView: View {
     @Environment(Translators.self) private var translators
     @State private var editingKey: Translators.Engine?
     @AppStorage("ai.wait") private var waits = true
+    @AppStorage("player.autonext") private var goesOn = true
 
     @State private var confirmsLogout = false
     @State private var asksPassword = false
@@ -33,6 +34,16 @@ struct SettingsView: View {
                         key(.gemini)
                         line
                         key(.groq)
+                    }
+                    section("Xem phim") {
+                        Toggle(isOn: $goesOn) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Hết phim tự sang tập kế")
+                                Text("Đếm ngược \(PlayerModel.countdown) giây, bấm Huỷ thì đứng lại").font(.footnote).foregroundStyle(Palette.textMuted)
+                            }
+                        }
+                        .tint(Palette.accentButton)
+                        .padding(.vertical, 12)
                     }
                     section("Phụ đề AI") {
                         link("Mô hình nghe") { SpeechScreen() }

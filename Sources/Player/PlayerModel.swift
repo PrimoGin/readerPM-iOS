@@ -79,6 +79,9 @@ final class PlayerModel: NSObject, Identifiable {
     /// Phim đang chạy trong cửa sổ nhỏ.
     private(set) var isFloating = false
     private(set) var isPreparingFloat = false
+    /// Hết phim mà còn tập sau: tập đó và số giây còn lại; `left` trống là anh đã bấm Huỷ, chỉ còn chờ anh chọn.
+    private(set) var upNext: (item: PlayItem, left: Int?)?
+    static let countdown = 10
     /// Đang đứng chờ phụ đề AI: đã sẵn và cần bao nhiêu mili giây.
     private(set) var waiting: (ready: Int64, need: Int64)?
     /// Vừa mở, vừa tua hoặc vừa bật phụ đề AI: lần tới phải xem chữ đã sẵn chưa.
@@ -102,6 +105,7 @@ final class PlayerModel: NSObject, Identifiable {
     @ObservationIgnored private var wanted: (audio: Int32?, subtitle: Int32)?
     @ObservationIgnored private var linkIndex = 0
     @ObservationIgnored private var opening: Task<Void, Never>?
+    @ObservationIgnored private var counting: Task<Void, Never>?
     @ObservationIgnored private var ticker: Task<Void, Never>?
     @ObservationIgnored private var hintTask: Task<Void, Never>?
     @ObservationIgnored private var levelTask: Task<Void, Never>?
@@ -174,6 +178,8 @@ final class PlayerModel: NSObject, Identifiable {
         floating?.onEnd = nil
         floating?.stop()
         opening?.cancel()
+        counting?.cancel()
+        upNext = nil
         ticker?.cancel()
         subtitles.close()
         dropPlayer()
@@ -188,6 +194,8 @@ final class PlayerModel: NSObject, Identifiable {
 
     private func open(_ next: PlayItem, at start: Int64) {
         opening?.cancel()
+        counting?.cancel()
+        upNext = nil
         dropPlayer()
         item = next
         error = nil
@@ -405,7 +413,7 @@ final class PlayerModel: NSObject, Identifiable {
             if duration > 0 && position > duration / 10 * 9 {
                 history.remove(item.id)
                 started = false // xem hết rồi, đừng lưu lại chỗ dở
-                close()
+                finished()
             } else if started {
                 fail("Phim dừng giữa chừng, có thể do mạng.")
             } else {
@@ -603,6 +611,32 @@ final class PlayerModel: NSObject, Identifiable {
         guard let films = folder?.filter(\.isVideo),
               let i = films.firstIndex(where: { $0.playItem.id == item.id }), i + 1 < films.count else { return nil }
         return films[i + 1].playItem
+    }
+
+    /// Hết phim: còn tập sau thì đếm ngược rồi tự sang, không thì đóng.
+    private func finished() {
+        guard UserDefaults.standard.object(forKey: "player.autonext") as? Bool ?? true, let next = nextItem else { return close() }
+        dropPlayer()
+        waiting = nil
+        drag = nil
+        isPlaying = false
+        isLoading = false
+        upNext = (next, Self.countdown)
+        counting?.cancel()
+        counting = Task { [weak self] in
+            for left in stride(from: Self.countdown - 1, through: 0, by: -1) {
+                try? await Task.sleep(for: .seconds(1))
+                guard !Task.isCancelled, let self, self.upNext != nil else { return }
+                self.upNext?.left = left
+            }
+            self?.playNext()
+        }
+    }
+
+    /// Thôi đếm, đứng lại chờ anh chọn. Rời app giữa lúc đếm cũng vậy, khỏi tự phát lúc không ai xem.
+    func cancelNext() {
+        counting?.cancel()
+        upNext?.left = nil
     }
 
     func playNext() {

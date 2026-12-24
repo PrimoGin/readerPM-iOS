@@ -26,6 +26,8 @@ struct PlayerView: View {
                 failure(error)
             } else if model.isFloating {
                 floatingNote
+            } else if let next = model.upNext {
+                nextCard(next.item, next.left)
             } else {
                 SubtitleOverlay(subtitles: model.subtitles, lifted: showsControls && !locked, isInside: model.showsInsideSubtitle)
                 if model.isLoading {
@@ -64,6 +66,7 @@ struct PlayerView: View {
         .onChange(of: scenePhase) { _, phase in
             // Đang có cửa sổ nhỏ thì ra ngoài vẫn xem tiếp.
             if phase == .background && !model.isFloating { model.pause() }
+            if phase == .background { model.cancelNext() }
         }
     }
 
@@ -349,6 +352,38 @@ struct PlayerView: View {
             .buttonStyle(.plain)
         }
         .padding(30)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.black)
+    }
+
+    /// Hết phim, sắp sang tập kế.
+    private func nextCard(_ next: PlayItem, _ left: Int?) -> some View {
+        VStack(spacing: 14) {
+            Text(left.map { "Tập kế sau \($0) giây" } ?? "Đã dừng, chưa sang tập kế").font(.headline).monospacedDigit()
+            if !Privacy.shared.isOn {
+                Text(next.name).font(.subheadline).foregroundStyle(Palette.textMuted).multilineTextAlignment(.center).lineLimit(3)
+            }
+            if let left {
+                ProgressView(value: Double(PlayerModel.countdown - left), total: Double(PlayerModel.countdown))
+                    .tint(Palette.accent)
+                    .animation(.linear(duration: 1), value: left)
+            }
+            HStack(spacing: 12) {
+                Button(left == nil ? "Đóng phim" : "Huỷ") { if left == nil { model.close() } else { model.cancelNext() } }
+                    .padding(.horizontal, 22)
+                    .frame(minHeight: 48)
+                    .background(Palette.surfaceRaised, in: Capsule())
+                Button("Xem luôn") { model.playNext(); showControls() }
+                    .padding(.horizontal, 22)
+                    .frame(minHeight: 48)
+                    .background(Palette.accentButton, in: Capsule())
+            }
+            .font(.body.weight(.semibold))
+            .buttonStyle(.plain)
+        }
+        .padding(24)
+        .frame(width: 320)
+        .background(Palette.surface.opacity(0.95), in: RoundedRectangle(cornerRadius: 20))
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.black)
     }
