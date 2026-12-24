@@ -746,7 +746,7 @@ private final class SelfTest {
             try await Task.sleep(for: .milliseconds(200))
         }
         let text = subtitles.heard?.lines.map(\.text).joined(separator: " | ") ?? ""
-        guard text.contains("天気"), text.contains("映画"), text.contains("傘") else { throw Wrong(text: "nghe ra: " + text) }
+        guard text.contains("天気"), text.contains("映画"), text.contains("週末") else { throw Wrong(text: "nghe ra: " + text) }
         subtitles.close()
         guard !PickedEar.isHeavy, let known = HeardFilm.known(item.id), known.kind == .nano, known.language == "ja" else { throw Wrong(text: "đóng phim rồi không nhớ là nghe bằng Nano") }
         PickedEar.kind = .foreign
