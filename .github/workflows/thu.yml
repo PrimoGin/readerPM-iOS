@@ -10,7 +10,7 @@ concurrency: { group: "thu-${{ inputs.may }}-${{ inputs.bai }}", cancel-in-progr
 jobs:
   thu:
     runs-on: ${{ inputs.may }}
-    timeout-minutes: 70
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -59,7 +59,7 @@ jobs:
           mkdir -p ra
           xcrun simctl launch --stdout="$PWD/ra/out.txt" --stderr="$PWD/ra/err.txt" "$sim" $id --selftest -only "$BAI"
           log="$(xcrun simctl get_app_container "$sim" $id data)/Documents/selftest.txt"
-          het=$(( $(date +%s) + 900 )); while [ $(date +%s) -lt $het ]; do sleep 5; grep -q '^XONG' "$log" 2>/dev/null && break; xcrun simctl spawn "$sim" launchctl list | grep -q $id || { echo "app đã thoát"; break; }; done
+          het=$(( $(date +%s) + 1800 )); while [ $(date +%s) -lt $het ]; do sleep 5; grep -q '^XONG' "$log" 2>/dev/null && break; xcrun simctl spawn "$sim" launchctl list | grep -q $id || { echo "app đã thoát"; break; }; done
           echo "=== KẾT QUẢ"; grep -v '^\.\.\.' "$log" || true; tail -1 "$log"
           cp "$log" ra/ || true
           xcrun simctl terminate "$sim" $id || true

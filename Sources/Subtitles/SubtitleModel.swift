@@ -60,11 +60,11 @@ final class SubtitleModel {
         didSet { UserDefaults.standard.set(showsOriginal, forKey: "subtitle.original") }
     }
 
-    var canTranslate: Bool { (heard.map { $0.kind != .vietnamese } ?? false) || (selected != nil && !cues.isEmpty && language != "vi") }
+    var canTranslate: Bool { (heard.map { !$0.isVietnamese } ?? false) || (selected != nil && !cues.isEmpty && language != "vi") }
 
     /// Trình phát cho biết lấy tiếng phim ở đâu; đặt trước khi mở phim.
     @ObservationIgnored var soundSource: (() async throws -> HeardFilm.Sound)?
-    /// Vừa tự đổi sang bộ nghe tiếng Nhật: trình phát chờ chữ lại từ đầu.
+    /// Vừa tự đổi sang bộ nghe đã chọn: trình phát chờ chữ lại từ đầu.
     @ObservationIgnored var onSwitch: (() -> Void)?
     /// Rãnh tiếng anh tự chọn trong phim; `nil` là rãnh mặc định.
     @ObservationIgnored private var track: Int32?
@@ -110,8 +110,8 @@ final class SubtitleModel {
             + found.filter { !$0.belongs }
         if let first = choices.first, first.belongs {
             select(first.id)
-        } else if let kind = HeardFilm.known(film), SpeechModels.shared.isReady(kind.model) {
-            hear(kind)
+        } else if let known = HeardFilm.known(film), SpeechModels.shared.isReady(known.kind.model) {
+            hear(known.kind, language: known.language)
         }
     }
 
@@ -195,10 +195,10 @@ final class SubtitleModel {
     // MARK: - Phụ đề AI
 
     /// Bật máy nghe cho phim này.
-    func hear(_ kind: HeardFilm.Kind) {
+    func hear(_ kind: HeardFilm.Kind, language: String = "", fixed: Bool = false) {
         select(nil)
         guard let soundSource, !film.isEmpty else { return }
-        let new = HeardFilm(kind, film: film, track: track, source: soundSource)
+        let new = HeardFilm(kind, film: film, track: track, language: language, fixed: fixed, source: soundSource)
         new.onChange = { [weak self] in self?.heardMore() }
         heard = new
         for line in new.lines { if let text = line.vi { done[line.id] = text } }
@@ -208,26 +208,43 @@ final class SubtitleModel {
 
     /// Anh chọn phim nói tiếng gì; trống là để máy tự nhận.
     func speak(_ code: String) {
-        guard let now = heard, now.kind != .vietnamese else { return }
-        if !code.isEmpty && code != "ja" { HeardFilm.forgetJapanese(film, track) }
+        guard let now = heard, !now.isVietnamese else { return }
         if now.kind != .foreign { hear(.foreign) }
+        HeardFilm.forget(film, track, keeping: code)
         heard?.speak(code)
     }
 
-    /// Đổi rãnh tiếng: nghe lại theo rãnh mới.
+    /// Anh vừa chọn bộ nghe khác: đổi luôn cho phim đang nghe nếu bộ đó nghe được tiếng phim. Chưa biết tiếng thì
+    /// cứ nghe tiếp, nhận ra rồi tự đổi. Trả về true khi vừa đổi.
+    func pick(_ kind: HeardFilm.Kind) -> Bool {
+        guard let now = heard else { return false }
+        var next = PickedEar.best(for: now.language)
+        if now.isVietnamese {
+            next = PickedEar.vietnamese
+        } else if now.language.isEmpty {
+            // Hai bộ chỉ nghe tiếng Nhật: anh chọn nghĩa là phim Nhật.
+            next = kind.isJapanese ? kind : .foreign
+        }
+        guard next != now.kind, SpeechModels.shared.isReady(next.model) else { return false }
+        hear(next, language: now.language, fixed: now.isFixed)
+        return true
+    }
+
+    /// Đổi rãnh tiếng: nghe lại theo rãnh mới. Rãnh khác có thể là tiếng khác nên nhận lại từ đầu.
     func use(track id: Int32) {
         track = id
-        if let kind = heard?.kind { hear(kind) }
+        guard let now = heard else { return }
+        if now.kind == .nano && !now.isVietnamese { hear(.foreign) } else { hear(now.kind, language: now.language) }
     }
 
     private func heardMore() {
         guard let heard else { return }
-        let picked = JapaneseEar.kind
-        if heard.kind == .foreign, heard.language == "ja", picked.isJapanese, SpeechModels.shared.isReady(picked.model) {
-            // SenseVoice vừa nhận ra phim Nhật, mà anh đã chọn bộ nghe khác cho phim Nhật.
+        let spoken = heard.language, better = PickedEar.best(for: spoken)
+        if heard.kind == .foreign, better != .foreign {
+            // SenseVoice vừa nhận ra tiếng phim, mà anh đã chọn bộ nghe khác nghe được tiếng này.
             Task { [weak self] in
-                guard let self, self.heard === heard, heard.language == "ja" else { return }
-                hear(picked)
+                guard let self, self.heard === heard, heard.language == spoken else { return }
+                hear(better, language: spoken, fixed: heard.isFixed)
                 onSwitch?()
             }
         }

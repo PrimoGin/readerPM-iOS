@@ -9,13 +9,14 @@ struct AISubtitleRows: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             row(.foreign, "Nghe phim rồi dịch", "Tiếng Trung, Nhật, Hàn, Anh, Quảng Đông")
-            if let heard = model.subtitles.heard, heard.kind != .vietnamese { spoken(heard) }
-            row(.vietnamese, "Phim nói tiếng Việt", "Hiện lời nói thành chữ")
-            Text("Phim Nhật nghe bằng").font(.footnote.weight(.semibold)).foregroundStyle(Palette.textMuted).padding(.top, 12)
+            if let heard = model.subtitles.heard, !heard.isVietnamese { spoken(heard) }
+            row(PickedEar.vietnamese, "Phim nói tiếng Việt", "Hiện lời nói thành chữ")
+            Text("Nghe phim bằng").font(.footnote.weight(.semibold)).foregroundStyle(Palette.textMuted).padding(.top, 12)
             ear(.foreign, "Nghe được nhiều thứ tiếng")
-            ear(.moonshine, "Nhẹ và nhanh nhất")
-            ear(.haas, "Nặng nhất, cần khoảng 1,2 GB RAM")
-            Text("Đang xem phim Nhật thì bấm qua lại để so: máy nghe lại từ chỗ đang xem.").font(.footnote).foregroundStyle(Palette.textMuted).padding(.vertical, 4)
+            ear(.nano, "Đúng nhất. Nhật, Hàn, Trung, Anh, Việt; cần khoảng 1,5 GB RAM")
+            ear(.haas, "Chỉ phim Nhật, cần khoảng 1,2 GB RAM")
+            ear(.moonshine, "Chỉ phim Nhật, nhẹ và nhanh nhất")
+            Text("SenseVoice nhận ra tiếng phim trước, rồi app đổi sang bộ anh chọn. Đang xem thì bấm qua lại để so: máy nghe lại từ chỗ đang xem.").font(.footnote).foregroundStyle(Palette.textMuted).padding(.vertical, 4)
             if let heard = model.subtitles.heard {
                 Text(heard.status).font(.footnote).foregroundStyle(heard.problem == nil ? Palette.textMuted : Palette.tabActive).padding(.vertical, 6)
                 if heard.problem != nil {
@@ -54,17 +55,14 @@ struct AISubtitleRows: View {
         done()
     }
 
-    /// Một bộ nghe cho phim Nhật: chưa có thì bấm để tải, có rồi thì chọn và dùng luôn cho phim đang nghe.
+    /// Một bộ nghe: chưa có thì bấm để tải, có rồi thì chọn và dùng luôn cho phim đang nghe.
     private func ear(_ kind: HeardFilm.Kind, _ note: String) -> some View {
         let state = SpeechModels.shared.state(kind.model)
         return Button {
             switch state {
             case .ready:
                 picked = kind.rawValue
-                if let now = model.subtitles.heard, now.kind != .vietnamese, now.kind != kind {
-                    model.hearFilm(kind)
-                    done()
-                }
+                if model.pick(kind) { done() }
             case .missing, .failed: SpeechModels.shared.download(kind.model)
             case .loading, .checking: break
             }
@@ -87,12 +85,12 @@ struct AISubtitleRows: View {
     }
 
     @ViewBuilder private func row(_ kind: HeardFilm.Kind, _ title: String, _ note: String) -> some View {
-        let isOn = kind == .foreign ? model.subtitles.heard.map { $0.kind != .vietnamese } ?? false : model.subtitles.heard?.kind == kind
+        let isOn = model.subtitles.heard.map { $0.isVietnamese == (kind != .foreign) } ?? false
         let state = SpeechModels.shared.state(kind.model)
         Button {
             switch state {
             case .ready:
-                if !isOn { model.hearFilm(kind) }
+                if !isOn { model.hearFilm(kind, language: kind == .foreign ? "" : "vi") }
                 done()
             case .missing, .failed: SpeechModels.shared.download(kind.model)
             case .loading, .checking: break
@@ -136,7 +134,7 @@ struct SpeechScreen: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Text("Máy nghe tiếng phim ngay trên iPhone, không gửi tiếng đi đâu. Chữ nghe được mới gửi cho Groq hoặc Gemini để dịch.")
+                Text("Máy nghe tiếng phim ngay trên iPhone, không gửi tiếng đi đâu. Chữ nghe được mới gửi cho Gemini hoặc Groq để dịch.")
                     .font(.subheadline)
                     .foregroundStyle(Palette.textMuted)
                 ForEach(SpeechModel.allCases) { card($0) }

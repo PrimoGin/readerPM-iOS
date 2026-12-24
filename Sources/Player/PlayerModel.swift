@@ -456,11 +456,18 @@ final class PlayerModel: NSObject, Identifiable {
     /// Bấm "Xem luôn", khỏi chờ.
     func skipWaiting() { stopWaiting(plays: true) }
 
-    func hearFilm(_ kind: HeardFilm.Kind) {
-        if kind != .vietnamese { subtitles.translates = true }
+    func hearFilm(_ kind: HeardFilm.Kind, language: String = "") {
+        if kind != .vietnamese && language != "vi" { subtitles.translates = true }
         player?.currentVideoSubTitleIndex = -1
-        subtitles.hear(kind)
+        subtitles.hear(kind, language: language)
         checksReady = true
+    }
+
+    /// Trả về true khi vừa đổi bộ nghe cho phim đang xem.
+    func pick(_ kind: HeardFilm.Kind) -> Bool {
+        guard subtitles.pick(kind) else { return false }
+        checksReady = true
+        return true
     }
 
     func speak(_ code: String) {

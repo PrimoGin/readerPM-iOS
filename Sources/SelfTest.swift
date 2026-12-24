@@ -190,17 +190,18 @@ private final class SelfTest {
         await test("đọc trước tiếng phim đúng mốc giờ", seconds: 200) { try await self.soundTimes() }
         await test("file đang tải phát qua máy chủ trong máy") { try await self.streaming() }
         await test("chỉnh chữ nghe được") { try self.speechText() }
+        await test("chọn bộ dịch") { try await self.translatorChoice() }
         await test("mô hình nặng bị tắt giữa chừng") {
-            JapaneseEar.kind = .haas
-            JapaneseEar.heavy(true)
-            JapaneseEar.inBackground(true)
-            guard JapaneseEar.recover() == nil, JapaneseEar.kind == .haas else { throw Wrong(text: "tắt ở nền mà bị tính là thiếu RAM") }
-            JapaneseEar.inBackground(false)
-            guard JapaneseEar.recover() != nil, JapaneseEar.kind == .foreign, JapaneseEar.recover() == nil else { throw Wrong(text: "không quay về SenseVoice") }
-            JapaneseEar.heavy(false)
+            PickedEar.kind = .haas
+            PickedEar.heavy(true)
+            PickedEar.inBackground(true)
+            guard PickedEar.recover() == nil, PickedEar.kind == .haas else { throw Wrong(text: "tắt ở nền mà bị tính là thiếu RAM") }
+            PickedEar.inBackground(false)
+            guard PickedEar.recover() != nil, PickedEar.kind == .foreign, PickedEar.recover() == nil else { throw Wrong(text: "không quay về SenseVoice") }
+            PickedEar.heavy(false)
             return "tự quay về SenseVoice"
         }
-        await test("tải mô hình nghe", seconds: 700) {
+        await test("tải mô hình nghe", seconds: 1200) {
             for model in SpeechModel.allCases {
                 SpeechModels.shared.download(model)
                 while true {
@@ -214,10 +215,11 @@ private final class SelfTest {
         await test("đọc tiếng tới hết phim", seconds: 150) { try await self.soundEnd() }
         await test("phụ đề AI nghe tiếng Anh", seconds: 240) { try await self.hearFilm() }
         await test("phụ đề AI trong trình phát", seconds: 120) { try await self.playWithAI() }
-        for (file, kind, words) in [("vi", HeardFilm.Kind.vietnamese, ["chào", "đẹp", "cảng"]), ("ja", .foreign, ["天気", "駅"]), ("ja", .moonshine, ["天気", "駅"]), ("ja", .haas, ["天気", "駅"])] {
+        for (file, kind, words) in [("vi", HeardFilm.Kind.vietnamese, ["chào", "đẹp", "cảng"]), ("ja", .foreign, ["天気", "駅"]), ("ja", .moonshine, ["天気", "駅"]), ("ja", .haas, ["天気", "駅"]), ("ja", .nano, ["天気", "駅"]), ("vi", .nano, ["chào", "đẹp", "cảng"])] {
             await test("nghe tiếng \(file) bằng \(kind.ear)", seconds: 120) { try await self.hearShort(file, kind, words) }
         }
         await test("nghe tiếng Nhật có tiếng Anh lẫn ở đầu", seconds: 200) { try await self.mixedStart() }
+        await test("nhận ra tiếng Nhật rồi tự đổi sang Nano", seconds: 400) { try await self.switchesToNano() }
         await test("Telegram trả lời", seconds: 60) { try await self.telegram() }
         await test("link chia sẻ PikPak") { try self.shareLinks() }
         await test("đọc tin Telegram") { try self.telegramWords() }
@@ -638,7 +640,7 @@ private final class SelfTest {
         let after = first.subtitles.original, note = first.subtitles.note ?? ""
         while first.subtitles.heard?.isFinished != true { try await Task.sleep(for: .milliseconds(200)) }
         first.close()
-        guard HeardFilm.known(item.id) == .foreign else { throw Wrong(text: "không nhớ phim đã nghe") }
+        guard HeardFilm.known(item.id)?.kind == .foreign else { throw Wrong(text: "không nhớ phim đã nghe") }
         let again = open()
         defer { again.close() }
         guard again.subtitles.heard?.isFinished == true || (again.subtitles.heard?.lines.count ?? 0) > 10 else { throw Wrong(text: "mở lại không có sẵn chữ") }
@@ -682,6 +684,76 @@ private final class SelfTest {
         return out.joined(separator: ", ")
     }
 
+    private func translatorChoice() async throws -> String {
+        typealias Model = GeminiClient.Model
+        func model(_ id: String, _ perDay: Int) -> Model { Model(id: id, label: id, perMinute: 5, perDay: perDay) }
+        // Thứ tự bản cũ đã lưu trên máy.
+        let chain = GeminiClient.ranked([model("gemini-3.5-flash-lite", 500), model("gemini-3.1-flash-lite", 500), model("gemini-3.8-flash", 20), model("gemini-3-flash-preview", 20)])
+        guard chain.map(\.id) == ["gemini-3.8-flash", "gemini-3-flash-preview", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"] else { throw Wrong(text: "xếp sai: \(chain.map(\.id))") }
+        var usage = GeminiClient.Usage()
+        func pick(_ lines: Int, _ rest: [String: Date] = [:]) -> String { GeminiClient.pick(chain, lines: lines, usage: usage, resting: rest)?.id ?? "" }
+        guard pick(50) == "gemini-3.8-flash", pick(20) == "gemini-3.5-flash-lite", pick(50, ["gemini-3.8-flash": .distantFuture]) == "gemini-3-flash-preview" else { throw Wrong(text: "chọn sai mô hình") }
+        usage.calls["gemini-3.8-flash"] = 20
+        usage.out = ["gemini-3-flash-preview"]
+        guard pick(50) == "gemini-3.5-flash-lite" else { throw Wrong(text: "hết lượt mà không đổi: " + pick(50)) }
+        usage.out = Set(chain.map(\.id))
+        guard pick(50).isEmpty else { throw Wrong(text: "hết sạch lượt mà vẫn gọi") }
+        func level(_ id: String) -> String { GeminiClient.thinking(id)?["thinkingLevel"] as? String ?? "" }
+        guard level("gemini-3.8-flash") == "low", level("gemini-4-hydrogen") == "low", level("gemini-3.5-flash-lite") == "minimal",
+              level("gemini-3-flash-preview") == "minimal", level("gemini-2.5-flash-lite").isEmpty else { throw Wrong(text: "mức suy nghĩ sai") }
+
+        let busy = TranslateError(text: "quá tải"), out = TranslateError(text: "hết lượt", exhausted: true)
+        let got = try await Translators.firstWorking([.gemini, .groq]) { engine in
+            if engine == .gemini { throw busy }
+            return ["chào"]
+        }
+        guard got.engine == .groq else { throw Wrong(text: "Gemini lỗi mà không sang Groq") }
+        for order in [[busy, out], [out, busy]] {
+            do {
+                _ = try await Translators.firstWorking([.gemini, .groq]) { engine in throw order[engine == .gemini ? 0 : 1] }
+                throw Wrong(text: "hỏng cả hai mà không báo")
+            } catch let error as TranslateError { guard !error.exhausted else { throw Wrong(text: "một bộ còn chờ được mà báo hết lượt") } }
+        }
+        return "đoạn dài bản mạnh, câu lẻ bản Lite, Groq dự phòng"
+    }
+
+    /// Đi trọn đường anh sẽ đi: chọn Nano, SenseVoice nhận ra tiếng Nhật, phụ đề tự sang Nano; mở lại phim vẫn là Nano.
+    private func switchesToNano() async throws -> String {
+        guard let url = URL(string: "http://127.0.0.1:8090/ja-dai.m4a") else { return "" }
+        guard ((try await URLSession.shared.data(from: url).1) as? HTTPURLResponse)?.statusCode == 200 else { return "máy này không có giọng để thử" }
+        PickedEar.kind = .nano
+        defer { PickedEar.kind = .foreign }
+        let length = Int64(try await AVURLAsset(url: url).load(.duration).seconds * 1000)
+        let item = PlayItem(source: .local, fileId: "thu-\(UUID())", folderId: "", name: "thu.mp4")
+        let subtitles = SubtitleModel(catalog: Catalog(pikpak: PikPakModel(), nas: NasModel()), translators: Translators())
+        subtitles.soundSource = { HeardFilm.Sound(link: PlayLink(url: url)) }
+        var switched = false
+        subtitles.onSwitch = { switched = true }
+        subtitles.open(for: item, folder: [])
+        subtitles.hear(.foreign)
+        defer { subtitles.close() }
+        var late = 0
+        while true {
+            subtitles.follow(0, of: length)
+            guard let heard = subtitles.heard else { throw Wrong(text: "mất phụ đề AI") }
+            if let problem = heard.problem { throw Wrong(text: heard.kind.ear + ": " + problem) }
+            // Vừa nghe xong bằng SenseVoice thì chờ thêm chút cho nó đổi.
+            if heard.isFinished && !heard.isReading { late += 1 }
+            if late > 0 && heard.kind == .nano && heard.isFinished || late > 50 {
+                guard switched, heard.kind == .nano, heard.language == "ja", PickedEar.isHeavy else { throw Wrong(text: "nghe xong mà vẫn là \(heard.kind.ear), tiếng “\(heard.language)”") }
+                break
+            }
+            try await Task.sleep(for: .milliseconds(200))
+        }
+        let text = subtitles.heard?.lines.map(\.text).joined(separator: " | ") ?? ""
+        guard text.contains("天気"), text.contains("映画"), text.contains("傘") else { throw Wrong(text: "nghe ra: " + text) }
+        subtitles.close()
+        guard !PickedEar.isHeavy, let known = HeardFilm.known(item.id), known.kind == .nano, known.language == "ja" else { throw Wrong(text: "đóng phim rồi không nhớ là nghe bằng Nano") }
+        PickedEar.kind = .foreign
+        guard HeardFilm.known(item.id)?.kind == .foreign else { throw Wrong(text: "đổi về SenseVoice mà phim cũ vẫn mở Nano") }
+        return text
+    }
+
     /// Câu tiếng Anh ở đầu phim Nhật không được làm máy tưởng phim Anh. Câu đó nói tiếng Anh thật nên vẫn ghi tiếng Anh.
     private func mixedStart() async throws -> String {
         guard let url = URL(string: "http://127.0.0.1:8090/ja-dai.m4a") else { return "" }
@@ -709,7 +781,7 @@ private final class SelfTest {
     private func hearShort(_ file: String, _ kind: HeardFilm.Kind, _ words: [String]) async throws -> String {
         guard let url = URL(string: "http://127.0.0.1:8090/\(file).m4a") else { return "" }
         guard ((try await URLSession.shared.data(from: url).1) as? HTTPURLResponse)?.statusCode == 200 else { return "máy này không có giọng để thử" }
-        let film = HeardFilm(kind, film: "thu-\(UUID())", track: nil) { HeardFilm.Sound(link: PlayLink(url: url)) }
+        let film = HeardFilm(kind, film: "thu-\(UUID())", track: nil, language: kind == .nano ? file : "") { HeardFilm.Sound(link: PlayLink(url: url)) }
         defer { film.close() }
         let length = Int64(try await AVURLAsset(url: url).load(.duration).seconds * 1000)
         while !film.isFinished || film.isReading {

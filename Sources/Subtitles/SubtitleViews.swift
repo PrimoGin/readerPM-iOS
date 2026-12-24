@@ -155,7 +155,7 @@ struct SubtitlePanel: View {
     }
 }
 
-/// Màn nhập khoá Groq hoặc Gemini.
+/// Màn nhập khoá Gemini hoặc Groq.
 struct KeyForm: View {
     let engine: Translators.Engine
 
@@ -171,8 +171,8 @@ struct KeyForm: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     Text(engine == .groq
-                        ? "Bộ dịch chính. Hết lượt thì app tự chuyển sang Gemini."
-                        : "Bộ dịch dự phòng, dùng khi Groq hết lượt.")
+                        ? "Bộ dịch dự phòng, dùng khi Gemini hết lượt hoặc trục trặc."
+                        : "Bộ dịch chính. Đoạn dài dùng bản dịch tốt nhất, câu lẻ dùng bản Lite. Hết lượt thì app tự chuyển sang Groq.")
                         .foregroundStyle(Palette.textMuted)
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Khoá \(engine.rawValue)").font(.footnote.weight(.semibold))

@@ -1,5 +1,6 @@
 import Foundation
 import Libs
+import os
 
 /// Các mô hình đang mở: dò tiếng nói, nghe ra chữ, lọc nhạc nền. Chỉ dùng trên luồng của `Hearer`.
 private final class SpeechEngine {
@@ -15,6 +16,7 @@ private final class SpeechEngine {
     private var recognizer: OpaquePointer?
     private let denoiser: OpaquePointer?
     private let model: SpeechModel
+    private var language = "auto"
 
     init(_ model: SpeechModel, language: String, denoises: Bool) throws {
         self.model = model
@@ -56,6 +58,7 @@ private final class SpeechEngine {
     func open(_ language: String) throws {
         if let recognizer { SherpaOnnxDestroyOfflineRecognizer(recognizer) }
         recognizer = nil
+        self.language = language
         let words = Words()
         var c = SherpaOnnxOfflineRecognizerConfig()
         c.feat_config.sample_rate = Int32(Self.rate)
@@ -70,6 +73,12 @@ private final class SpeechEngine {
         case .moonshine:
             c.model_config.moonshine.encoder = words[m.path("encoder_model.ort")]
             c.model_config.moonshine.merged_decoder = words[m.path("decoder_model_merged.ort")]
+        case .nano:
+            c.model_config.cohere_transcribe.encoder = words[m.path("encoder.int8.onnx")]
+            c.model_config.cohere_transcribe.decoder = words[m.path("decoder.int8.onnx")]
+            c.model_config.cohere_transcribe.language = words["en"] // tiếng thật đặt theo từng câu
+            c.model_config.cohere_transcribe.use_punct = 1
+            c.model_config.cohere_transcribe.use_itn = 1
         default:
             c.model_config.sense_voice.model = words[m.path("model.int8.onnx")]
             c.model_config.sense_voice.language = words[language]
@@ -108,16 +117,30 @@ private final class SpeechEngine {
     // MARK: - Nghe
 
     func hear(_ samples: [Float]) -> (text: String, language: String) {
-        guard let recognizer, let stream = SherpaOnnxCreateOfflineStream(recognizer) else { return ("", "") }
-        defer { SherpaOnnxDestroyOfflineStream(stream) }
         let sound = model == .haas ? Self.louder(clean(samples)) : clean(samples)
+        let first = once(sound)
+        // Thư viện bản 2.0.4 cho Nano tối đa 6 mã mỗi giây, nói nhanh thì cụt câu: nối im lặng vào sau rồi nghe lại.
+        guard model == .nano, first.count > 0, first.count >= sound.count * 6 / Self.rate - 1 else { return (first.text, first.language) }
+        let again = once(sound + [Float](repeating: 0, count: sound.count + 3 * Self.rate))
+        return again.text.count > first.text.count ? (again.text, again.language) : (first.text, first.language)
+    }
+
+    private func once(_ sound: [Float]) -> (text: String, language: String, count: Int) {
+        guard let recognizer, let stream = SherpaOnnxCreateOfflineStream(recognizer) else { return ("", "", 0) }
+        defer { SherpaOnnxDestroyOfflineStream(stream) }
+        if model == .nano {
+            // Trong bản đã bọc, `use_itn` bằng 0 nghĩa là tự nhận tiếng.
+            let isKnown = language != "auto"
+            SherpaOnnxOfflineStreamSetOption(stream, "language", isKnown ? language : "en")
+            SherpaOnnxOfflineStreamSetOption(stream, "use_itn", isKnown ? "1" : "0")
+        }
         SherpaOnnxAcceptWaveformOffline(stream, Int32(Self.rate), sound, Int32(sound.count))
         SherpaOnnxDecodeOfflineStream(recognizer, stream)
-        guard let result = SherpaOnnxGetOfflineStreamResult(stream) else { return ("", "") }
+        guard let result = SherpaOnnxGetOfflineStreamResult(stream) else { return ("", "", 0) }
         defer { SherpaOnnxDestroyOfflineRecognizerResult(result) }
         let text = result.pointee.text.map { String(cString: $0) } ?? ""
         let spoken = result.pointee.lang.map { String(cString: $0) } ?? "" // "<|ja|>"
-        return (text, spoken.filter(\.isLetter))
+        return (text, spoken.filter(\.isLetter), Int(result.pointee.count))
     }
 
     /// Haas-ja nghe kém khi tiếng quá nhỏ.
@@ -261,6 +284,9 @@ final class Hearer: @unchecked Sendable {
             do {
                 if engine == nil {
                     hasRoom = Self.room.wait(timeout: .now() + 15) == .success
+                    // Giả lập trả về 0: không biết thì cứ mở.
+                    let free = Int(os_proc_available_memory())
+                    if free > 0, free < model.memory { throw NasError("iPhone đang thiếu RAM cho \(model.name). Anh chọn SenseVoice, hoặc đóng app rồi mở lại.") }
                     engine = try SpeechEngine(model, language: language, denoises: denoises)
                 }
                 if let engine { listen(run, engine) }

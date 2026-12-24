@@ -3,12 +3,13 @@ import Foundation
 import Observation
 
 /// Mô hình nghe chạy ngay trên iPhone. File lấy từ `PrimoGin/readerPM-Public-APK`, kiểm bằng SHA-256.
-/// Chuyển từ `ModelPack.java`: các mô hình nhẹ (Sơn chốt 22/12), thêm hai mô hình tiếng Nhật để so sánh (23/12).
+/// Chuyển từ `ModelPack.java`: các mô hình nhẹ (Sơn chốt 22/12), thêm hai mô hình tiếng Nhật (23/12) và Cohere Nano (24/12).
 enum SpeechModel: String, CaseIterable, Identifiable {
     case senseVoice = "sensevoice"
     case vietnamese = "vi"
     case moonshine = "moon-ja"
     case haas
+    case nano
     case denoise
 
     struct Part {
@@ -28,6 +29,7 @@ enum SpeechModel: String, CaseIterable, Identifiable {
         case .vietnamese: return "Zipformer tiếng Việt"
         case .moonshine: return "Moonshine tiếng Nhật"
         case .haas: return "Haas-ja (tiếng Nhật)"
+        case .nano: return "Cohere Nano"
         case .denoise: return "DPDFNet (lọc nhạc nền)"
         }
     }
@@ -38,6 +40,7 @@ enum SpeechModel: String, CaseIterable, Identifiable {
         case .vietnamese: return "Nghe phim nói tiếng Việt"
         case .moonshine: return "Chỉ nghe phim Nhật. Nhẹ và nhanh nhất"
         case .haas: return "Chỉ nghe phim Nhật. Nặng, lúc nghe tốn khoảng 1,2 GB RAM"
+        case .nano: return "Nghe tiếng Nhật, Hàn, Trung, Anh, Việt. Đúng nhất và ít bịa chữ nhất, nhưng nặng: lúc nghe tốn khoảng 1,5 GB RAM"
         case .denoise: return "Lọc nhạc và tiếng ồn khỏi lời nói trước khi nghe"
         }
     }
@@ -89,11 +92,25 @@ enum SpeechModel: String, CaseIterable, Identifiable {
                 Part(asset: "haas-ja-encoder.int8.onnx", local: "encoder.int8.onnx", size: 652_283_116,
                      sha: "3c9223f05eb8fb24901709c8b56cfe56459fa01f6702c824085ca16fd979e16f"),
             ]
+        case .nano:
+            // Bản int8 của sherpa-onnx, bọc lại bằng `tools/wrap_cohere_nano.py` (repo readerPM) cho bản 2.0.4 đọc được.
+            return [
+                Self.silero,
+                Part(asset: "cohere-nano-tokens.txt", local: "tokens.txt", size: 207_432,
+                     sha: "21ab6cd6f8e45f78021764f2e904e66434ff3a82508463a7f0a218eada320899"),
+                Part(asset: "cohere-nano-decoder.int8.onnx.gz", local: "decoder.int8.onnx", size: 199_824_695,
+                     sha: "002d10a92376fc06bd10a83974fc464349eea85f693912be4432ba4f01f1ffd9", packed: 118_440_933),
+                Part(asset: "cohere-nano-encoder.int8.onnx.gz", local: "encoder.int8.onnx", size: 754_558_800,
+                     sha: "178e6ab1e93f4e3f19fcaef52d7051c18fa948ada3546018881d6beee968d04a", packed: 459_792_482),
+            ]
         case .denoise:
             return [Part(asset: "dpdfnet2.onnx", local: "dpdfnet2.onnx", size: 10_249_356,
                          sha: "ce35d6025fc71df0ef10d1540e1b7916837bbfe5f6896deb744508d2cad487a9")]
         }
     }
+
+    /// RAM còn trống cần có trước khi mở, để iOS không tắt app giữa chừng.
+    var memory: Int { self == .nano ? 1_900 << 20 : self == .haas ? 1_400 << 20 : 0 }
 
     var transfer: Int64 { parts.reduce(0) { $0 + ($1.packed > 0 ? $1.packed : $1.size) } }
 
@@ -220,10 +237,10 @@ final class SpeechModels {
     }
 }
 
-/// Phim Nhật nghe bằng mô hình nào, và chốt chặn cho mô hình nặng: iOS tắt app vì thiếu RAM thì không báo gì, nên app
+/// Phim nghe bằng mô hình nào, và chốt chặn cho mô hình nặng: iOS tắt app vì thiếu RAM thì không báo gì, nên app
 /// tự đánh dấu lúc đang dùng; mở lại mà dấu còn đó thì quay về SenseVoice.
 @MainActor
-enum JapaneseEar {
+enum PickedEar {
     private static let key = "ai.ja", mark = "ai.heavy"
 
     static var kind: HeardFilm.Kind {
@@ -231,7 +248,15 @@ enum JapaneseEar {
         set { UserDefaults.standard.set(newValue.rawValue, forKey: key) }
     }
 
-    static let all: [HeardFilm.Kind] = [.foreign, .moonshine, .haas]
+    static let all: [HeardFilm.Kind] = [.foreign, .nano, .haas, .moonshine]
+
+    /// Bộ nghe đã chọn, nếu nghe được tiếng này và đã tải; không thì SenseVoice.
+    static func best(for language: String) -> HeardFilm.Kind {
+        kind.hears(language) && SpeechModels.shared.isReady(kind.model) ? kind : .foreign
+    }
+
+    /// Phim nói tiếng Việt thì nghe bằng bộ nào.
+    static var vietnamese: HeardFilm.Kind { best(for: "vi") == .nano ? .nano : .vietnamese }
 
     private(set) static var isHeavy = false
 
@@ -247,7 +272,8 @@ enum JapaneseEar {
     static func recover() -> String? {
         guard UserDefaults.standard.bool(forKey: mark) else { return nil }
         UserDefaults.standard.set(false, forKey: mark)
+        let name = kind.isHeavy ? kind.ear : "mô hình nặng"
         kind = .foreign
-        return "Lần trước app bị tắt lúc đang nghe bằng Haas-ja, có thể vì thiếu RAM. Phim Nhật tạm quay về SenseVoice. Muốn thử lại thì chọn Haas-ja trong bảng Phụ đề."
+        return "Lần trước app bị tắt lúc đang nghe bằng \(name), có thể vì thiếu RAM. App tạm quay về SenseVoice. Muốn thử lại thì chọn lại trong bảng Phụ đề."
     }
 }

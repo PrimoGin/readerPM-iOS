@@ -1,13 +1,13 @@
 import Foundation
 import Observation
 
-/// Hai bộ dịch: Groq trước, hết lượt hoặc phải chờ lâu thì sang Gemini (Sơn chốt 22/12).
+/// Hai bộ dịch: Gemini trước, hết lượt hoặc trục trặc thì sang Groq (Sơn chốt 24/12; trước đó là Groq trước).
 @MainActor
 @Observable
 final class Translators {
     enum Engine: String, CaseIterable, Identifiable {
-        case groq = "Groq"
         case gemini = "Gemini"
+        case groq = "Groq"
 
         var id: String { rawValue }
         fileprivate var keyName: String { self == .groq ? GroqClient.keyName : GeminiClient.keyName }
@@ -48,20 +48,28 @@ final class Translators {
 
     func translate(context: [TranslateContext], lines: [String], source: String,
                    heard: Bool) async throws -> (lines: [String?], engine: Engine) {
-        let groqOut = await groq.isOut, geminiOut = await gemini.isOut
-        let geminiReady = hints[.gemini] != nil && !geminiOut
-        if hints[.groq] != nil && !groqOut {
-            do {
-                return (try await groq.translate(context: context, lines: lines, source: source, heard: heard), .groq)
-            } catch let error as TranslateError {
-                guard geminiReady, error.exhausted || error.badKey || error.retry > 8 else { throw error }
+        guard hasKey else { throw TranslateError(text: "Chưa có khoá Gemini hoặc Groq. Anh nhập trong Cài đặt nhé.", badKey: true) }
+        let geminiOut = await gemini.isOut, groqOut = await groq.isOut
+        var ready: [Engine] = []
+        if hints[.gemini] != nil && !geminiOut { ready.append(.gemini) }
+        if hints[.groq] != nil && !groqOut { ready.append(.groq) }
+        return try await Self.firstWorking(ready) { [groq, gemini] engine in
+            switch engine {
+            case .gemini: return try await gemini.translate(context: context, lines: lines, source: source, heard: heard)
+            case .groq: return try await groq.translate(context: context, lines: lines, source: source, heard: heard)
             }
         }
-        if geminiReady {
-            return (try await gemini.translate(context: context, lines: lines, source: source, heard: heard), .gemini)
+    }
+
+    /// Bộ trước trục trặc thì bộ sau dịch thay. Báo lỗi nào còn chờ được, để phụ đề không dừng hẳn vì một bộ hết lượt.
+    static func firstWorking(_ engines: [Engine], _ work: (Engine) async throws -> [String?]) async throws -> (lines: [String?], engine: Engine) {
+        var kept: TranslateError?
+        for engine in engines {
+            do { return (try await work(engine), engine) } catch let error as TranslateError {
+                if kept == nil || kept?.exhausted == true || kept?.badKey == true { kept = error }
+            }
         }
-        if hasKey { throw TranslateError(text: "Đã hết lượt dịch hôm nay", exhausted: true) }
-        throw TranslateError(text: "Chưa có khoá Groq hoặc Gemini. Anh nhập trong Cài đặt nhé.", badKey: true)
+        throw kept ?? TranslateError(text: "Đã hết lượt dịch hôm nay", exhausted: true)
     }
 
     private func readHint(_ engine: Engine) {

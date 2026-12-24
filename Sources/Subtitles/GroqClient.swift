@@ -5,8 +5,8 @@ actor GroqClient {
     static let keyName = "groq.key"
     private static let url = URL(string: "https://api.groq.com/openai/v1/chat/completions")!
     private static let model = "openai/gpt-oss-120b"
-    /// Gói miễn phí khoảng 30 lần một phút; chậm hơn một chút cho chắc.
-    private static let gap = 2.5
+    /// Trang hạn mức của Groq (xem 24/12/2026) ghi 10 lần một phút, 100 lần một ngày; chậm hơn một chút cho chắc.
+    private static let gap = 6.3
     private static let outKey = "groq.out"
 
     private var nextCall = Date.distantPast

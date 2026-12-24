@@ -6,14 +6,15 @@ actor GeminiClient {
     private static let api = "https://generativelanguage.googleapis.com/v1beta/"
     private static let zone = "America/Los_Angeles" // Google tính ngày theo giờ này
 
-    /// Mô hình miễn phí theo thứ tự dùng: lần mỗi phút, lần mỗi ngày (số AI Studio hiện cho khoá của Sơn 18/12/2026).
+    /// Mô hình miễn phí, dịch tốt đứng trước (Sơn chốt 24/12): lần mỗi phút, lần mỗi ngày (số AI Studio hiện cho khoá
+    /// của Sơn 18/12/2026). Bản mạnh chỉ có 20 lần một ngày nên để dành cho đoạn dài, xem `pick`.
     private static let plan: [(name: String, perMinute: Int, perDay: Int)] = [
-        ("3 5 flash lite", 15, 500),
-        ("3 1 flash lite", 15, 500),
         ("3 8 flash", 5, 20),
+        ("4 hydrogen", 5, 20),
         ("3 6 flash", 5, 20),
         ("3 flash", 5, 20),
-        ("4 hydrogen", 5, 20),
+        ("3 5 flash lite", 15, 500),
+        ("3 1 flash lite", 15, 500),
         ("2 5 flash lite", 10, 20),
     ]
 
@@ -24,13 +25,18 @@ actor GeminiClient {
         let perDay: Int
     }
 
-    private struct Usage: Codable {
+    struct Usage: Codable {
         var day = ""
         var calls: [String: Int] = [:]
         var out: Set<String> = []
+
+        func left(_ model: Model) -> Bool { !out.contains(model.id) && calls[model.id, default: 0] < model.perDay }
     }
 
-    private var nextCall = Date.distantPast
+    /// Mỗi mô hình có nhịp gọi riêng.
+    private var nextCall: [String: Date] = [:]
+    /// Mô hình vừa quá tải hoặc không chịu dịch: để yên tới lúc này.
+    private var resting: [String: Date] = [:]
     /// Mô hình không nhận mục "thinking".
     private var plainModels: Set<String> = []
 
@@ -38,7 +44,27 @@ actor GeminiClient {
 
     private var chain: [Model] {
         UserDefaults.standard.data(forKey: "gemini.chain")
-            .flatMap { try? JSONDecoder().decode([Model].self, from: $0) } ?? []
+            .flatMap { try? JSONDecoder().decode([Model].self, from: $0) }
+            .map(Self.ranked) ?? []
+    }
+
+    /// Chuỗi do bản cũ lưu còn theo thứ tự cũ.
+    static func ranked(_ models: [Model]) -> [Model] {
+        func rank(_ m: Model) -> Int {
+            let id = core(m.id.lowercased()), label = m.label.lowercased()
+            let shown = core(label.hasPrefix("gemini") ? label : "gemini " + label)
+            return plan.firstIndex { $0.name == id || $0.name == shown } ?? plan.count
+        }
+        return models.enumerated().sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map(\.element)
+    }
+
+    /// Đoạn trên 20 câu dùng bản mạnh trước; đoạn ngắn (đang cần gấp, hoặc vài câu lẻ) dùng bản Lite, vừa nhanh vừa
+    /// không phí lượt của bản mạnh.
+    static func pick(_ models: [Model], lines: Int, usage: Usage, resting: [String: Date], now: Date = Date()) -> Model? {
+        let left = models.filter { usage.left($0) }
+        let awake = left.filter { (resting[$0.id] ?? .distantPast) <= now }
+        let wanted = awake.first { lines > 20 || $0.id.lowercased().contains("lite") }
+        return wanted ?? awake.first ?? left.first
     }
 
     private var usage: Usage {
@@ -52,12 +78,10 @@ actor GeminiClient {
         set { UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: "gemini.usage") }
     }
 
-    private func current() -> Model? {
-        let u = usage
-        return chain.first { !u.out.contains($0.id) && u.calls[$0.id, default: 0] < $0.perDay }
+    var isOut: Bool {
+        let all = chain, used = usage
+        return !all.isEmpty && !all.contains { used.left($0) }
     }
-
-    var isOut: Bool { !chain.isEmpty && current() == nil }
 
     func keyChanged() {
         UserDefaults.standard.removeObject(forKey: "gemini.chain")
@@ -133,16 +157,22 @@ actor GeminiClient {
         let input = try TranslateFormat.input(context: context, lines: lines)
         let system = TranslateFormat.system(source: source, heard: heard)
         var lookedAgain = false
+        var moves = 0
         while true {
-            guard let model = current() else {
+            guard let model = Self.pick(chain, lines: lines.count, usage: usage, resting: resting) else {
                 throw TranslateError(text: "Đã hết lượt gọi Gemini hôm nay", exhausted: true)
             }
-            try await takeTurn(60 / Double(model.perMinute) + 0.3)
+            try await takeTurn(model)
             do {
                 let reply = try await ask(model, key: key, system: system, input: input)
                 return try TranslateFormat.parse(reply, count: lines.count)
             } catch let error as TranslateError where error.exhausted {
                 usage.out.insert(model.id) // hết lượt mô hình này, sang mô hình sau
+            } catch let error as TranslateError where !error.badKey {
+                // Quá tải, gọi dồn hoặc không chịu dịch đoạn này: mô hình khác dịch thay.
+                resting[model.id] = Date().addingTimeInterval(max(60, error.retry))
+                moves += 1
+                if moves > 2 { throw error }
             } catch is ModelGone {
                 usage.out.insert(model.id)
                 if !lookedAgain {
@@ -155,9 +185,9 @@ actor GeminiClient {
 
     private struct ModelGone: Error {}
 
-    private func takeTurn(_ gap: Double) async throws {
-        let start = max(Date(), nextCall)
-        nextCall = start.addingTimeInterval(gap)
+    private func takeTurn(_ model: Model) async throws {
+        let start = max(Date(), nextCall[model.id] ?? .distantPast)
+        nextCall[model.id] = start.addingTimeInterval(60 / Double(model.perMinute) + 0.3)
         let wait = start.timeIntervalSinceNow
         if wait > 0 { try await Task.sleep(for: .seconds(wait)) }
     }
@@ -172,11 +202,14 @@ actor GeminiClient {
         }
     }
 
-    /// Dịch phụ đề không cần "suy nghĩ": tắt ở đời 2.x, mức thấp nhất từ đời 3 trở đi.
-    private static func thinking(_ id: String) -> JSONMap? {
+    /// Dịch phụ đề không cần "suy nghĩ": tắt ở đời 2.x, mức thấp nhất từ đời 3 trở đi. Từ 3.8 không còn mức "minimal".
+    static func thinking(_ id: String) -> JSONMap? {
         let m = id.lowercased()
         if m.contains("gemini-2.") { return ["thinkingBudget": 0] }
-        if m.contains(#/gemini-[3-9]/#) { return ["thinkingLevel": "minimal"] }
+        if let found = m.firstMatch(of: #/gemini-(\d+)(?:\.(\d+))?/#), let major = Int(found.1), major >= 3 {
+            let minor = found.2.flatMap { Int($0) } ?? 0
+            return ["thinkingLevel": major == 3 && minor < 8 ? "minimal" : "low"]
+        }
         return nil
     }
 

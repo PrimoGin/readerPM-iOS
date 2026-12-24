@@ -5,7 +5,7 @@ Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ gh
 
 ## 0. Trạng thái
 - **Bản mới nhất: Bản 9** (23/12 18:29, thẻ `ban-9`, commit `823950d`, CFBundleVersion 9, 55 MB; đã mở gói kiểm, đủ thư viện). Gồm mục 22, 23, 24. **ĐANG CHỜ SƠN THỬ.** Releases giữ Bản 7, 8, 9. Muốn dựng Bản 10 phải chờ Sơn nói "build".
-- **Đang bàn cho Bản 10 (chưa viết mã, chưa được phép dựng):** bộ nghe Cohere Nano (mục 25, 26) và sửa nhịp gọi bộ dịch (mục 26). Chờ Sơn thử Haas-ja trên Bản 9 và trả lời.
+- **Bản 10 (Sơn nói "Build" 24/12 09:18):** bộ nghe Cohere Nano và đổi bộ dịch sang Gemini trước (mục 27). Đang chạy thử giả lập, đạt thì dựng.
 - Bản 8 (23/12, mục 21), Bản 7 (23/12, mục 18–20): xem dưới "Việc kế tiếp".
 - Bản 6 (22/12, thẻ `ban-6`, Sơn 22:03 "ok thêm làm 3.4.5.6.7 và những cái ở trên em vừa nói rồi build bản 6"): mục 17. Đã qua bài thử giả lập, trừ cửa sổ nhỏ (giả lập không có). **ĐANG CHỜ SƠN THỬ.** Releases còn 4, 5, 6.
 - Bản 5 (22/12, thẻ `ban-5`, Sơn 21:11 "Em dựng bản 5 đi"): Mạng và DNS, yt-dlp (mục 15). Đã qua bài thử trên iPhone giả lập. Sơn chưa báo kết quả.
@@ -346,3 +346,13 @@ Bản Android `5e7c47c`, mục 15ap và 15aq.
 - Mã chữ của Nano có mã là nửa ký tự (tiếng Trung, Nhật): chỉ đếm `count`, đừng đổi từng mã thành chữ.
 - File trên kho `asr-models` (`cohere-nano-encoder.int8.onnx.gz`, `cohere-nano-decoder.int8.onnx.gz`, `cohere-nano-tokens.txt`) **chưa có**: CI Android chỉ đưa lên ở lần dựng tới. iPhone cần có trước khi dùng.
 - **Bộ dịch:** trang hạn mức Groq (xem 23/12) ghi gpt-oss-120b 10 lượt/phút, 100 lượt/ngày; app iPhone đang gọi cách nhau 2,5 giây (tính cho 30 lượt/phút), cần hơn 6 giây. `GeminiClient.thinking` gửi "minimal" cho Gemini 4 trong khi bên Android ghi Hydrogen chỉ nhận từ "low": tốn thêm một lượt gọi. Bên Android đề xuất Gemini 3.8 Flash trước bản Lite. Chờ Sơn chọn thứ tự.
+
+## 27. Bản 10: Cohere Nano và bộ dịch (24/12, Sơn: "Hai việc trên cứ theo ý em rồi Build")
+- **Bộ nghe:** bảng Phụ đề đổi mục "Phim Nhật nghe bằng" thành "Nghe phim bằng": SenseVoice, Cohere Nano, Haas-ja, Moonshine. `JapaneseEar` đổi tên thành `PickedEar`, khoá lưu vẫn là `ai.ja`. `PickedEar.best(for:)` trả về bộ đã chọn nếu nghe được tiếng đó và đã tải, không thì SenseVoice.
+- Nano phải được bảo trước tiếng phim (để tự nhận thì bịa chữ), nên SenseVoice vẫn nghe trước, nhận ra Nhật, Hàn, Trung, Anh thì tự đổi. Phim nói tiếng Việt: dòng "Phim nói tiếng Việt" dùng Nano nếu đang chọn Nano, không thì Zipformer. Quảng Đông vẫn SenseVoice.
+- Nói nhanh chạm trần 6 mã/giây thì nghe lại với im lặng nối sau (`SpeechEngine.hear`). Đã thử qua cổng C của 2.0.4 trên Linux.
+- **Thiếu RAM:** trước khi mở mô hình nặng hỏi `os_proc_available_memory()`, thiếu thì báo chứ không mở (Nano cần 1,9 GB trống, Haas-ja 1,4 GB). Chốt chặn cũ (`PickedEar.heavy`) áp dụng cho cả hai.
+- Sửa kèm: mở mô hình hỏng rồi bấm "Thử nghe lại" thì trước đây treo (luồng nghe đã chết).
+- **Bộ dịch:** Gemini trước, Groq dự phòng (`Translators.firstWorking`). Thứ tự Gemini: 3.8 Flash, 4 Hydrogen, 3.6, 3, rồi các bản Lite; đoạn trên 20 câu dùng bản mạnh (20 lượt/ngày mỗi bản), đoạn ngắn dùng Lite. Mô hình quá tải nghỉ ít nhất 1 phút, mô hình khác dịch thay, tối đa đổi 2 lần mỗi đoạn. Mỗi mô hình có nhịp gọi riêng. Groq cách nhau 6,3 giây.
+- **`thinkingLevel`:** trang của Google ghi 3.8 Flash và Gemini 4 chỉ có low, medium, high; gửi "minimal" là lỗi. App gửi "low" từ 3.8 trở lên. **Bản Android `13adf80` vẫn gửi "minimal" cho 3.8 Flash, nên báo bên đó sửa.**
+- Trang hạn mức Groq ghi số này là mức gốc của gói Developer, không ghi riêng gói miễn phí; số đúng xem trong tài khoản.

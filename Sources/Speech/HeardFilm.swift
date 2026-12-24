@@ -13,6 +13,8 @@ final class HeardFilm {
         /// Phim Nhật nghe bằng mô hình riêng. Mỗi loại cất câu riêng, nên đổi qua lại để so là có ngay phần đã nghe.
         case moonshine = "ai-moon"
         case haas = "ai-haas"
+        /// Nghe được nhiều tiếng nhưng phải được bảo trước là tiếng gì; để tự nhận thì hay bịa chữ.
+        case nano = "ai-nano"
 
         var model: SpeechModel {
             switch self {
@@ -20,10 +22,22 @@ final class HeardFilm {
             case .vietnamese: return .vietnamese
             case .moonshine: return .moonshine
             case .haas: return .haas
+            case .nano: return .nano
             }
         }
 
         var isJapanese: Bool { self == .moonshine || self == .haas }
+        var isHeavy: Bool { self == .haas || self == .nano }
+
+        func hears(_ language: String) -> Bool {
+            switch self {
+            case .foreign: return language != "vi"
+            case .vietnamese: return language == "vi"
+            case .moonshine, .haas: return language == "ja"
+            case .nano: return ["ja", "ko", "zh", "en", "vi"].contains(language)
+            }
+        }
+
         /// Tên ngắn của mô hình.
         var ear: String {
             switch self {
@@ -31,6 +45,7 @@ final class HeardFilm {
             case .vietnamese: return "Zipformer"
             case .moonshine: return "Moonshine"
             case .haas: return "Haas-ja"
+            case .nano: return "Cohere Nano"
             }
         }
     }
@@ -105,17 +120,25 @@ final class HeardFilm {
     /// hay cắt kết nối để không.
     private static let most: Int64 = 20 * 60_000, least: Int64 = 12 * 60_000
 
-    init(_ kind: Kind, film: String, track: Int32?, source: @escaping () async throws -> Sound) {
+    /// `language`, `fixed`: tiếng phim đã biết từ bộ nghe trước, `fixed` là do anh chọn.
+    init(_ kind: Kind, film: String, track: Int32?, language known: String = "", fixed: Bool = false, source: @escaping () async throws -> Sound) {
         self.kind = kind
         self.track = track
         self.source = source
         file = Self.file(kind, film, track)
         if kind == .vietnamese { language = "vi" }
         if kind.isJapanese { language = "ja" }
+        if kind == .nano || (kind == .foreign && fixed) {
+            language = known
+            isFixed = fixed
+        }
         load()
     }
 
     // MARK: - Hỏi
+
+    /// Phim nói tiếng Việt thì không cần dịch.
+    var isVietnamese: Bool { kind == .vietnamese || language == "vi" }
 
     var isFinished: Bool { duration > 0 && end(from: 0) >= duration - 4000 }
 
@@ -140,6 +163,7 @@ final class HeardFilm {
         case "ja": return "tiếng Nhật"
         case "ko": return "tiếng Hàn"
         case "yue": return "tiếng Quảng Đông"
+        case "vi": return "tiếng Việt"
         default: return language
         }
     }
@@ -184,7 +208,7 @@ final class HeardFilm {
         opening?.cancel()
         opening = nil
         hearer?.close()
-        if hearer != nil && kind == .haas { JapaneseEar.heavy(false) }
+        if hearer != nil && kind.isHeavy { PickedEar.heavy(false) }
         hearer = nil
         sound?.stop()
         sound = nil
@@ -236,9 +260,9 @@ final class HeardFilm {
                 sound = reader
                 if hearer == nil {
                     let denoises = UserDefaults.standard.object(forKey: "ai.denoise") as? Bool ?? true
-                    if kind == .haas { JapaneseEar.heavy(true) }
+                    if kind.isHeavy { PickedEar.heavy(true) }
                     // Tiếng Anh do máy đoán thì vẫn để nghe tự đoán, lỡ nhầm còn sửa được.
-                    let spoken = language == "en" && !isFixed ? "" : language
+                    let spoken = kind == .foreign && language == "en" && !isFixed ? "" : language
                     ear += 1
                     let own = ear
                     hearer = Hearer(kind.model, language: spoken, denoises: denoises) { [weak self] event in
@@ -295,6 +319,10 @@ final class HeardFilm {
             }
         case let .failed(text):
             halt()
+            // Luồng nghe đã dừng hẳn; "Thử nghe lại" sẽ mở luồng mới.
+            hearer?.close()
+            hearer = nil
+            if kind.isHeavy { PickedEar.heavy(false) }
             problem = "Chưa nghe được: " + text
             onChange?()
         }
@@ -381,9 +409,11 @@ final class HeardFilm {
         onChange?()
     }
 
-    /// Phim không phải tiếng Nhật: bỏ phần các bộ nghe tiếng Nhật đã nghe, để lần sau mở lại không dùng nhầm.
-    static func forgetJapanese(_ film: String, _ track: Int32?) {
-        for kind in Kind.allCases where kind.isJapanese { try? FileManager.default.removeItem(at: file(kind, film, track)) }
+    /// Anh vừa chỉ lại tiếng phim: bỏ phần các bộ kia nghe theo tiếng sai, để lần sau mở lại không dùng nhầm.
+    static func forget(_ film: String, _ track: Int32?, keeping language: String) {
+        for kind in [Kind.moonshine, .haas, .nano] where !(kind.isJapanese && language == "ja") {
+            try? FileManager.default.removeItem(at: file(kind, film, track))
+        }
     }
 
     // MARK: - Bản dịch và cất giữ
@@ -400,17 +430,27 @@ final class HeardFilm {
         return folder.appending(path: SHA256.hash(data: Data(name.utf8)).prefix(16).map { String(format: "%02x", $0) }.joined() + ".json")
     }
 
-    /// Phim này đã nghe từ trước, mở lại thì bật luôn.
-    static func known(_ film: String) -> Kind? {
+    /// Phim này đã nghe từ trước, mở lại thì bật luôn. Theo bộ nghe đang chọn, không theo bộ lần trước: bộ đó có thể
+    /// đã bị bỏ vì thiếu RAM.
+    static func known(_ film: String) -> (kind: Kind, language: String)? {
         let had = Kind.allCases.filter { FileManager.default.fileExists(atPath: file($0, film, nil).path) }
-        // Phim Nhật thì theo bộ nghe đang chọn, không theo bộ lần trước: bộ đó có thể đã bị bỏ vì thiếu RAM.
-        guard had.contains(where: \.isJapanese) else { return had.first }
-        let picked = JapaneseEar.kind
-        return SpeechModels.shared.isReady(picked.model) ? picked : .foreign
+        guard let first = had.first else { return nil }
+        var language = had.contains(where: \.isJapanese) ? "ja" : ""
+        if had.contains(.nano), let data = try? Data(contentsOf: file(.nano, film, nil)),
+           let saved = try? JSONDecoder().decode(Saved.self, from: data) { language = saved.language }
+        if language.isEmpty { return (first, "") }
+        if language == "vi" { return (PickedEar.vietnamese, "vi") }
+        return (PickedEar.best(for: language), language)
     }
 
     private func load() {
         guard let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode(Saved.self, from: data) else { return }
+        if kind == .nano || isFixed {
+            // Lần trước nghe bằng tiếng khác: phần đó là chữ bịa, nghe lại từ đầu.
+            guard language.isEmpty || saved.language == language else { return }
+            language = saved.language
+            isFixed = isFixed || saved.fixed == true
+        }
         lines = saved.lines
         done = saved.done.compactMap { $0.count == 2 && $0[0] < $0[1] ? $0[0]...$0[1] : nil }
         nextId = (lines.map(\.id).max() ?? -1) + 1

@@ -50,9 +50,9 @@ struct RootView: View {
                 downloads.appBecameActive()
             }
             if scenePhase == .background { downloads.appLeft() }
-            if scenePhase != .inactive { JapaneseEar.inBackground(scenePhase == .background) }
+            if scenePhase != .inactive { PickedEar.inBackground(scenePhase == .background) }
         }
-        .task { if let text = JapaneseEar.recover() { message = text } }
+        .task { if let text = PickedEar.recover() { message = text } }
         .overlay { if Privacy.shared.isOn && scenePhase != .active { PrivacyCover() } }
         .onChange(of: downloads.pageToOpen) { if downloads.pageToOpen != nil { tab = 1 } }
         .onChange(of: pikpak.shareToOpen) { if pikpak.shareToOpen != nil { tab = 0 } }
