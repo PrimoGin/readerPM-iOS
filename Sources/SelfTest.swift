@@ -15,6 +15,34 @@ struct SelfTestView: View {
     }
 }
 
+/// Các hàng mới của bảng Phụ đề và bảng tên riêng, để chụp hình.
+struct SubtitleTryout: View {
+    let names: Bool
+    let model: SubtitleModel
+
+    var body: some View {
+        if names {
+            NameListSheet(subtitles: model)
+        } else {
+            VStack(alignment: .leading, spacing: 20) {
+                SubtitleOffsetRow(subtitles: model)
+                SubtitleStyleRows(isInside: true)
+                Spacer()
+            }
+            .frame(width: 258)
+            .padding(.top, 30)
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity)
+            .background(Palette.surface.ignoresSafeArea())
+            .onAppear {
+                model.offset = -1500
+                SubtitleStyle.shared.size = 1.4
+            }
+            .onDisappear { SubtitleStyle.shared.reset() }
+        }
+    }
+}
+
 /// Máy giả ở research/may-gia.
 enum SelfTestData {
     static let ftp: NasServer = {

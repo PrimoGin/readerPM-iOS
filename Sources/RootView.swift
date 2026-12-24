@@ -64,6 +64,13 @@ struct RootView: View {
             try? await Task.sleep(for: .seconds(2))
             playback.current?.hearFilm(.foreign)
         }
+        .task {
+            // Tới lúc hết tập 1 của thư mục "thu" do bài thử để lại.
+            guard CommandLine.arguments.contains("--next"), let list = try? await catalog.list(.local(path: "thu")), let first = list.first(where: \.isVideo) else { return }
+            playback.play(first.playItem, folder: list)
+            try? await Task.sleep(for: .seconds(5))
+            playback.current?.seek(to: 28_000)
+        }
         .sheet(isPresented: .constant(CommandLine.arguments.contains("--screen"))) {
             NavigationStack {
                 switch CommandLine.arguments.last {
@@ -74,6 +81,7 @@ struct RootView: View {
                 case "store": TelegramStore()
                 case "share": FolderScreen(sample: SelfTestData.shared, share: "VOabc123")
                 case "shares": ShareListScreen()
+                case "chu", "ten": SubtitleTryout(names: CommandLine.arguments.last == "ten", model: SubtitleModel(catalog: catalog, translators: Translators()))
                 default: TorrentScreen(server: SelfTestData.ftp)
                 }
             }
