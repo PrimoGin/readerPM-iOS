@@ -49,7 +49,7 @@ final class SubtitleStyle {
         }
     }
 
-    /// Tuỳ chọn tương ứng của VLC; chỉ nhận lúc mở phim. `picture`: chiều cao hình, tính bằng điểm ảnh.
+    /// Tuỳ chọn tương ứng của VLC; chỉ nhận lúc mở phim. `picture`: chiều cao hình trên màn, tính bằng điểm ảnh.
     func options(picture: Double) -> [String] {
         guard !isUsual else { return [] }
         return ["--sub-text-scale=\(Int((size * 100).rounded()))", "--sub-margin=\(Int((height * picture).rounded()))"]

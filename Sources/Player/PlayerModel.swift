@@ -98,9 +98,9 @@ final class PlayerModel: NSObject, Identifiable {
     @ObservationIgnored private var picture: UIView?
     @ObservationIgnored private var links: [PlayLink] = []
     @ObservationIgnored private var pickedAudio: Int32?
-    /// Cỡ và chỗ của chữ đã đưa cho VLC, và chiều cao hình để đổi ra điểm ảnh.
+    /// Cỡ và chỗ của chữ đã đưa cho VLC, và cỡ hình của phim để đổi ra điểm ảnh.
     @ObservationIgnored private var styleInUse: [String] = []
-    @ObservationIgnored private var pictureHeight = 1080.0
+    @ObservationIgnored private var filmSize = CGSize(width: 16, height: 9)
     /// Rãnh phải chọn lại sau khi mở lại phim để đổi cỡ chữ.
     @ObservationIgnored private var wanted: (audio: Int32?, subtitle: Int32)?
     @ObservationIgnored private var linkIndex = 0
@@ -233,7 +233,7 @@ final class PlayerModel: NSObject, Identifiable {
     private func startPlayer() {
         dropPlayer()
         let caching = 3000 // mili giây VLC đọc sẵn trước khi phát, như readerPM
-        styleInUse = SubtitleStyle.shared.options(picture: pictureHeight)
+        styleInUse = SubtitleStyle.shared.options(picture: shownHeight)
         let p = VLCMediaPlayer(options: [
             "--http-reconnect", "--network-caching=\(caching)", "--audio-time-stretch", "--subsdec-encoding=UTF-8",
             "--no-sub-autodetect-file", // app tự lo phụ đề rời
@@ -399,7 +399,7 @@ final class PlayerModel: NSObject, Identifiable {
             pickWanted(p)
             refreshTracks(p)
             checkShape(p)
-            if let size = Self.pictureSize(p) { pictureHeight = size.height }
+            if let size = Self.pictureSize(p) { filmSize = size }
             if now.timeIntervalSince(lastSave) > 10 { save() }
         }
     }
@@ -671,9 +671,17 @@ final class PlayerModel: NSObject, Identifiable {
     /// Đang xem phụ đề nằm trong phim, do VLC vẽ.
     var showsInsideSubtitle: Bool { subtitles.selected == nil && subtitles.heard == nil && subtitleTrack != -1 }
 
+    /// Hình phim cao bao nhiêu điểm ảnh trên màn: VLC đo chỗ của chữ theo đó. Phim ngang mà màn đang dọc thì tính như đã xoay.
+    private var shownHeight: Double {
+        var box = surface.bounds.size
+        if box.width <= 0 || box.height <= 0 { box = UIScreen.main.bounds.size }
+        if filmSize.width > filmSize.height && box.width < box.height { box = CGSize(width: box.height, height: box.width) }
+        return min(box.height, box.width * filmSize.height / filmSize.width) * UIScreen.main.scale
+    }
+
     /// VLC chỉ nhận cỡ và chỗ của chữ lúc mở phim: mở lại đúng chỗ đang xem, giữ rãnh đang chọn.
     func restyleInside() {
-        guard started, !isFloating, showsInsideSubtitle, SubtitleStyle.shared.options(picture: pictureHeight) != styleInUse else { return }
+        guard started, !isFloating, showsInsideSubtitle, SubtitleStyle.shared.options(picture: shownHeight) != styleInUse else { return }
         let wasPlaying = isPlaying
         wanted = (pickedAudio, subtitleTrack)
         isPlaying = true

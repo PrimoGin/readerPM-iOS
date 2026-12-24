@@ -517,10 +517,12 @@ private final class SelfTest {
         let place = model.position
         model.restyleInside() // trong app thì màn trình phát gọi
         try await playing(model)
+        let back = model.position
+        guard abs(back - place) < 5000 else { throw Wrong(text: "mở lại nhảy từ \(place) sang \(back)") }
         while model.insideTrack != track.id { try await Task.sleep(for: .milliseconds(100)) }
         let big = try await textRows(model, "phu-de-to-cao")
-        guard abs(model.position - place) < 12_000 else { throw Wrong(text: "nhảy từ \(place) sang \(model.position)") }
-        guard big.count > usual.count * 3 / 2, big.upperBound < usual.upperBound - 60 else { throw Wrong(text: "thường \(usual), to và cao \(big)") }
+        // Nhấc 40% của 360 hàng là 144 hàng.
+        guard big.count > usual.count * 3 / 2, (115...175).contains(usual.upperBound - big.upperBound) else { throw Wrong(text: "thường \(usual), to và cao \(big)") }
         return "độ lệch vào VLC, chữ từ hàng \(usual) thành \(big), vẫn đúng rãnh và đúng chỗ"
     }
 
