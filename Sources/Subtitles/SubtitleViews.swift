@@ -99,6 +99,11 @@ struct SubtitlePanel: View {
                 }
                 .buttonStyle(.plain)
 
+                if model.showsSubtitle {
+                    header("Chữ sớm hay muộn")
+                    SubtitleOffsetRow(subtitles: subtitles)
+                }
+
                 header("Dịch")
                 if subtitles.canTranslate {
                     Toggle("Dịch sang tiếng Việt", isOn: $subtitles.translates).frame(minHeight: 48)

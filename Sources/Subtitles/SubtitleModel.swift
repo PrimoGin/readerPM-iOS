@@ -60,6 +60,25 @@ final class SubtitleModel {
         didSet { UserDefaults.standard.set(showsOriginal, forKey: "subtitle.original") }
     }
 
+    /// Chữ hiện muộn hơn (dương) hay sớm hơn (âm) bao nhiêu mili giây. Phụ đề có sẵn trong phim thì trình phát áp vào VLC.
+    var offset: Int64 = 0 {
+        didSet {
+            let clean = min(SubtitleOffset.most, max(-SubtitleOffset.most, offset))
+            if clean != offset { offset = clean }
+            guard offset != oldValue, !isRestoring else { return }
+            SubtitleOffset.save(offset, offsetName)
+            render()
+        }
+    }
+    @ObservationIgnored private var isRestoring = false
+    private var offsetName: String { film + "|" + (selected ?? (heard != nil ? "ai" : "trong phim")) }
+
+    private func restoreOffset() {
+        isRestoring = true
+        offset = film.isEmpty ? 0 : SubtitleOffset.load(offsetName)
+        isRestoring = false
+    }
+
     var canTranslate: Bool { (heard.map { !$0.isVietnamese } ?? false) || (selected != nil && !cues.isEmpty && language != "vi") }
 
     /// Trình phát cho biết lấy tiếng phim ở đâu; đặt trước khi mở phim.
@@ -80,6 +99,8 @@ final class SubtitleModel {
     @ObservationIgnored private var ids: [Int] = []
     @ObservationIgnored private var done: [Int: String] = [:]
     @ObservationIgnored private var tries: [Int: Int] = [:]
+    /// Giờ của phim, và giờ tính theo phụ đề (đã trừ phần lệch).
+    @ObservationIgnored private var filmTime: Int64 = 0
     @ObservationIgnored private var position: Int64 = 0
     @ObservationIgnored private var shown: [Int] = []
     @ObservationIgnored private var loading: Task<Void, Never>?
@@ -100,6 +121,7 @@ final class SubtitleModel {
     func open(for item: PlayItem, folder: [LibraryEntry]) {
         close()
         film = item.id
+        restoreOffset()
         track = nil
         let onlyFilm = folder.filter(\.isVideo).count == 1
         let found = folder.filter(\.isSubtitle).map {
@@ -162,6 +184,7 @@ final class SubtitleModel {
         translated = ""
         cacheFile = nil
         isLoading = false
+        restoreOffset()
         guard let source = choices.first(where: { $0.id == id })?.source else { return }
         isLoading = true
         loading = Task {
@@ -182,7 +205,7 @@ final class SubtitleModel {
                 ids = Array(read.indices)
                 language = spoken
                 loadCache()
-                show(at: position)
+                render()
                 startTranslating()
             } catch {
                 guard !Task.isCancelled else { return }
@@ -201,6 +224,7 @@ final class SubtitleModel {
         let new = HeardFilm(kind, film: film, track: track, language: language, fixed: fixed, source: soundSource)
         new.onChange = { [weak self] in self?.heardMore() }
         heard = new
+        restoreOffset()
         for line in new.lines { if let text = line.vi { done[line.id] = text } }
         heardMore()
         startTranslating()
@@ -256,7 +280,7 @@ final class SubtitleModel {
             let next = i + 1 < lines.count ? lines[i + 1].start : Int64.max
             return Cue(start: lines[i].start, end: max(lines[i].end, min(lines[i].end + 800, next)), text: lines[i].text)
         }
-        show(at: position)
+        render()
     }
 
     /// Chữ đã sẵn sàng liền mạch bao lâu (mili giây) kể từ chỗ đang xem.
@@ -274,6 +298,12 @@ final class SubtitleModel {
 
     /// Trình phát gọi khoảng 10 lần mỗi giây.
     func show(at time: Int64) {
+        filmTime = time
+        render()
+    }
+
+    private func render() {
+        let time = filmTime - offset
         position = time
         guard !cues.isEmpty else {
             if !original.isEmpty { original = "" }

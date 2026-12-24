@@ -613,6 +613,9 @@ final class PlayerModel: NSObject, Identifiable {
         // Đang dùng file rời thì tắt phụ đề VLC tự bật trong phim, khỏi chồng chữ.
         if (subtitles.selected != nil || subtitles.heard != nil) && p.currentVideoSubTitleIndex != -1 { p.currentVideoSubTitleIndex = -1 }
         if subtitleTrack != p.currentVideoSubTitleIndex { subtitleTrack = p.currentVideoSubTitleIndex }
+        // VLC tính bằng micro giây.
+        let late = subtitles.selected == nil && subtitles.heard == nil && subtitleTrack != -1 ? Int(subtitles.offset) * 1000 : 0
+        if p.currentVideoSubTitleDelay != late { p.currentVideoSubTitleDelay = late }
     }
 
     private static func tracks(_ names: [Any], _ ids: [Any]) -> [MediaTrack] {
@@ -621,6 +624,9 @@ final class PlayerModel: NSObject, Identifiable {
             return MediaTrack(id: id, name: id == -1 ? "Tắt" : (name as? String ?? "Rãnh \(id)"))
         }
     }
+
+    /// Đang có phụ đề, của app hay của phim.
+    var showsSubtitle: Bool { subtitles.selected != nil || subtitles.heard != nil || subtitleTrack != -1 }
 
     func selectAudio(_ id: Int32) {
         player?.currentAudioTrackIndex = id
