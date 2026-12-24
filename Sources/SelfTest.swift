@@ -427,7 +427,7 @@ private final class SelfTest {
         guard let film = list.first(where: { $0.name == name })?.playItem else { throw Wrong(text: "thiếu " + name) }
         let model = PlayerModel(item: film, folder: list, history: WatchHistory(), catalog: catalog,
                                 subtitles: SubtitleModel(catalog: catalog, translators: Translators()))
-        model.surface.frame = CGRect(x: 0, y: 0, width: 640, height: 360)
+        model.surface.frame = CGRect(x: 0, y: 60, width: 384, height: 216)
         UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.windows.first }.first?.addSubview(model.surface)
         model.begin()
         try await playing(model)
@@ -444,20 +444,28 @@ private final class SelfTest {
     /// Chữ sáng nằm từ hàng nào tới hàng nào trên hình đen 640×360.
     private func textRows(_ model: PlayerModel, _ name: String) async throws -> ClosedRange<Int> {
         let file = URL.temporaryDirectory.appending(path: name + ".png")
-        for _ in 0..<20 {
+        var seen = "không có ảnh"
+        for turn in 0..<16 {
             try? FileManager.default.removeItem(at: file)
             model.snapshot(file)
             try await Task.sleep(for: .milliseconds(700))
-            guard let image = UIImage(contentsOfFile: file.path)?.cgImage else { continue }
+            // VLC không chụp được thì chụp chính khung hình trên màn.
+            let view = model.surface
+            let shot = turn % 2 == 0 ? UIImage(contentsOfFile: file.path)?.cgImage
+                : UIGraphicsImageRenderer(bounds: view.bounds).image { _ in view.drawHierarchy(in: view.bounds, afterScreenUpdates: false) }.cgImage
+            guard let image = shot else { continue }
             var dots = [UInt8](repeating: 0, count: 640 * 360)
             guard let c = CGContext(data: &dots, width: 640, height: 360, bitsPerComponent: 8, bytesPerRow: 640, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0) else { break }
             c.draw(image, in: CGRect(x: 0, y: 0, width: 640, height: 360))
             let rows = (0..<360).filter { y in dots[(y * 640)..<((y + 1) * 640)].contains { $0 > 128 } }
-            guard let top = rows.first, let low = rows.last else { continue }
+            guard let top = rows.first, let low = rows.last else {
+                seen = "ảnh \(image.width)×\(image.height), sáng nhất \(dots.max() ?? 0), rãnh \(model.insideTrack), phim ở \(model.position)"
+                continue
+            }
             if let small = UIImage(cgImage: image).jpegData(compressionQuality: 0.6) { write("ANH \(name) \(small.base64EncodedString())") }
             return top...low
         }
-        throw Wrong(text: "không thấy chữ trên hình (\(name))")
+        throw Wrong(text: "không thấy chữ trên hình (\(name)): \(seen)")
     }
 
     private func insideSubtitle() async throws -> String {
@@ -490,30 +498,32 @@ private final class SelfTest {
 
     private func goesToNext() async throws -> String {
         let (catalog, list) = try await twoFilms()
-        let model = try await watch("Phim 01.mkv", catalog, list)
-        defer { model.close(); model.surface.removeFromSuperview() }
-        var closed = false
-        model.onClose = { closed = true }
-        func toEnd() async throws {
+        /// Tua gần hết rồi chờ hết phim; trả về false khi trình phát tự đóng.
+        func toEnd(_ model: PlayerModel) async throws -> Bool {
+            var closed = false
+            model.onClose = { closed = true }
             while model.duration <= 0 { try await Task.sleep(for: .milliseconds(100)) }
             model.seek(to: 28_000)
             while model.upNext == nil && !closed { try await Task.sleep(for: .milliseconds(100)) }
+            return !closed
         }
-        try await toEnd()
-        guard model.upNext?.item.name == "Phim 02.mkv" else { throw Wrong(text: "không đếm sang tập 2") }
-        model.cancelNext()
+        let first = try await watch("Phim 01.mkv", catalog, list)
+        guard try await toEnd(first), first.upNext?.item.name == "Phim 02.mkv" else { throw Wrong(text: "không đếm sang tập 2") }
+        first.cancelNext()
         try await Task.sleep(for: .seconds(2.5))
-        guard model.upNext != nil, model.upNext?.left == nil, model.item.name == "Phim 01.mkv" else { throw Wrong(text: "bấm Huỷ mà vẫn chạy") }
-        model.retry() // xem lại tập 1, lần này để tự sang
-        try await playing(model)
-        try await toEnd()
+        guard first.upNext != nil, first.upNext?.left == nil, first.item.name == "Phim 01.mkv" else { throw Wrong(text: "bấm Huỷ mà vẫn chạy") }
+        first.close()
+        first.surface.removeFromSuperview()
+
+        let model = try await watch("Phim 01.mkv", catalog, list)
+        defer { model.close(); model.surface.removeFromSuperview() }
+        guard try await toEnd(model) else { throw Wrong(text: "đóng luôn, không đếm") }
         let start = Date()
         while model.item.name == "Phim 01.mkv" { try await Task.sleep(for: .milliseconds(100)) }
         let took = Date().timeIntervalSince(start)
         guard abs(took - 10) < 2 else { throw Wrong(text: "chờ \(took) giây mới sang") }
         try await playing(model)
-        try await toEnd()
-        guard closed else { throw Wrong(text: "tập cuối mà không đóng") }
+        guard try await !toEnd(model) else { throw Wrong(text: "tập cuối mà không đóng") }
         return "Huỷ thì đứng lại, để yên thì sang sau \(String(format: "%.1f", took)) giây, tập cuối thì đóng"
     }
 

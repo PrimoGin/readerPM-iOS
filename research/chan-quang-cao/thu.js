@@ -66,12 +66,13 @@ const gone = (p, id) => {
   ok('bộ lọc dặn đừng ẩn chung thì thôi', !gone(p, 'gif'));
 
   p = page(`<body><div class="o" id="a"><p>Quảng cáo</p></div><div class="o" id="b"><p>Phim hay</p></div><div id="c"><div><i class="x"></i></div></div>
-    <p id="e" class="lock">x</p><section id="f"><b class="z"></b></section></body>`,
-    { finds: false, rules: { css: '#css{display:none}', steps: ['.o:has-text(/quảng cáo/i)', '.x:upward(2)', '.lock:remove-class(lock)', '.z:upward(section):remove()', '.o:not(:has-text(Quảng))> p:style(color: red)', '.o:others()'] } });
+    <div id="h"><div><i class="nested"></i></div></div><p id="e" class="lock">x</p><section id="f"><b class="z"></b></section></body>`,
+    { finds: false, rules: { css: '#css{display:none}', steps: ['.o:has-text(/quảng cáo/i)', '.x:upward(2)', '.lock:remove-class(lock)', '.z:upward(section):remove()', '.o:not(:has-text(Quảng))> p:style(color: red)', '.o:others()', 'div:has(> div:has(> .nested))'] } });
   await wait(400);
   const mark = id => [...p.d.getElementById(id).attributes].some(a => /^data-r\w{6}$/.test(a.name));
   ok('has-text', mark('a') && !mark('b'));
   ok('upward', mark('c'));
+  ok('has lồng has', mark('h'));
   ok('remove-class', p.d.getElementById('e').className === '');
   ok('remove', !p.d.getElementById('f'));
   ok('style chỉ ở khối không có chữ', p.w.getComputedStyle(p.d.querySelector('#b p')).color === 'rgb(255, 0, 0)' && p.w.getComputedStyle(p.d.querySelector('#a p')).color !== 'rgb(255, 0, 0)');

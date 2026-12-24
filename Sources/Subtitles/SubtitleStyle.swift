@@ -31,7 +31,7 @@ final class SubtitleStyle {
 
     @ObservationIgnored private var wait: Task<Void, Never>?
 
-    var isUsual: Bool { size == 1 && height == 0 }
+    var isUsual: Bool { abs(size - 1) < 0.01 && height < 0.01 }
 
     func reset() {
         size = 1
@@ -71,7 +71,7 @@ struct SubtitleStyleRows: View {
                     Image(systemName: "textformat.size.larger")
                 }
             }
-            row("Vị trí", style.height == 0 ? "Sát đáy" : "Cao hơn \(Int((style.height * 100).rounded()))%") {
+            row("Vị trí", style.height < 0.01 ? "Sát đáy" : "Cao hơn \(Int((style.height * 100).rounded()))%") {
                 Slider(value: $style.height, in: SubtitleStyle.heights, step: 0.02) { Text("Vị trí") } minimumValueLabel: {
                     Image(systemName: "arrow.down.to.line")
                 } maximumValueLabel: {

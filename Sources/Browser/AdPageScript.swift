@@ -77,7 +77,7 @@ enum AdPageScript {
             e = close(s, open);
             if (e < 0) return null;
             var arg = s.slice(open + 1, e);
-            if ((name === 'has' || name === 'not') && !PROC.test(arg)) { css += s.slice(i, e + 1); i = e + 1; continue; }
+            if ((name === 'has' || name === 'not') && !PROC.test(arg) && (name === 'not' || arg.indexOf(':has(') < 0)) { css += s.slice(i, e + 1); i = e + 1; continue; }
             if (css) out.push({ css: css });
             css = '';
             out.push({ op: name, arg: arg });

@@ -22,11 +22,24 @@ enum FilterConverter {
     ]
     private static let unsupportedSelectors = [
         ":has-text", ":upward", ":xpath", ":matches-", ":remove", ":style(", ":min-text", ":watch-attr",
-        ":nth-ancestor", ":-abp-", ":others", ":if(", ":if-not(", ":contains(", "{",
+        ":nth-ancestor", ":-abp-", ":others", ":if(", ":if-not(", ":contains(", ":shadow(", "{",
     ]
 
     /// Chỉ gồm CSS trình duyệt hiểu được, không có phần mở rộng của uBlock.
-    static func isPlain(_ selector: String) -> Bool { !unsupportedSelectors.contains { selector.contains($0) } }
+    static func isPlain(_ selector: String) -> Bool { !unsupportedSelectors.contains { selector.contains($0) } && !nestsHas(selector) }
+
+    /// ":has(… :has(…))": WebKit không nhận, mà một mục như vậy làm mất cả nhóm quy tắc gộp chung.
+    private static func nestsHas(_ selector: String) -> Bool {
+        let parts = selector.components(separatedBy: ":has(")
+        guard parts.count > 2 else { return false }
+        var open = 1
+        for part in parts.dropFirst().dropLast() {
+            for c in part { if c == "(" { open += 1 } else if c == ")" { open -= 1 } }
+            if open > 0 { return true }
+            open = 1
+        }
+        return false
+    }
 
     static func convert(_ texts: [String]) async -> Output {
         var out = Output()

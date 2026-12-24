@@ -428,3 +428,10 @@ Sơn đồng ý cả ba câu hỏi ở mục 28.
 
 **Chưa làm, chờ Sơn chọn:** cả Android lẫn iOS đều bỏ qua dòng `!#include` trong danh sách uBlock, nên thiếu khoảng 30.000 dòng luật (`filters-general`, `filters-mobile`, `filters-2020` tới `filters-2026`). Thêm vào thì chặn mạnh hơn, bộ lọc nặng hơn, lần đầu nạp lâu hơn.
 
+## 32. Bốn phần xem phim cho Bản 12 (24/12, Sơn 23:32: "Làm luôn chỉnh phụ đề cỡ chữ tập kế và bảng tên riêng ở bản này luôn")
+Sơn không chọn hai câu hỏi ở mục 30 nên làm theo đề xuất: đếm ngược 10 giây có nút Huỷ, bảng tên lưu theo thư mục phim.
+1. **Chữ sớm hay muộn** (`SubtitleOffset`, bảng Phụ đề): nấc 0,1 và 0,5 giây, giữ tay thì chạy liên tục, tối đa 10 phút. Nhớ theo phim + phụ đề đang bật (`subtitle.offsets`, 200 mục). Phụ đề app vẽ (file rời, AI): `SubtitleModel.offset`, `position` là giờ đã trừ phần lệch. Phụ đề trong phim: `currentVideoSubTitleDelay` của VLC (micro giây).
+2. **Cỡ chữ, vị trí** (`SubtitleStyle`, dùng chung mọi phim): 60–240%, cao tới 80% màn hình; đang chỉnh mà phim không có câu nào thì hiện "Chữ phụ đề mẫu". Phụ đề trong phim: VLC 3 chỉ nhận lúc mở (`--sub-text-scale`, `--sub-margin`), nên chỉnh xong 1,5 giây thì `PlayerModel.restyleInside` mở lại phim đúng chỗ, chọn lại đúng rãnh. Phụ đề dạng ảnh có thể không đổi cỡ.
+3. **Tập kế** (`PlayerModel.finished`, `upNext`): hết phim thì đếm 10 giây, "Huỷ" là đứng lại, "Xem luôn" là sang ngay. Rời app giữa lúc đếm cũng dừng đếm. Tập cuối, phim web, Telegram thì đóng như cũ. Công tắc: Cài đặt → Xem phim (`player.autonext`, bật sẵn).
+4. **Bảng tên riêng** (`NameList`, mở từ bảng Phụ đề khi đang bật dịch): mỗi thư mục phim một bảng (Application Support/`ten-rieng`), phim web dùng chung một bảng, Telegram theo cuộc trò chuyện. Gửi kèm lời dặn (`TranslateFormat.system(fixed:)`) cho cả Gemini và Groq; quá 40 tên thì chỉ gửi tên có mặt trong đoạn đang dịch. Sửa bảng thì chỉ dịch lại những câu có tên vừa đổi.
+
