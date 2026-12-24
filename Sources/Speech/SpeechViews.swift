@@ -13,7 +13,7 @@ struct AISubtitleRows: View {
             row(PickedEar.vietnamese, "Phim nói tiếng Việt", "Hiện lời nói thành chữ")
             Text("Nghe phim bằng").font(.footnote.weight(.semibold)).foregroundStyle(Palette.textMuted).padding(.top, 12)
             ear(.foreign, "Nghe được nhiều thứ tiếng")
-            ear(.nano, "Đúng nhất. Nhật, Hàn, Trung, Anh, Việt; cần khoảng 1,5 GB RAM")
+            ear(.nano, "Ít bịa chữ nhất. Phim Nhật, Hàn, Anh, Việt; cần khoảng 1,5 GB RAM")
             ear(.haas, "Chỉ phim Nhật, cần khoảng 1,2 GB RAM")
             ear(.moonshine, "Chỉ phim Nhật, nhẹ và nhanh nhất")
             Text("SenseVoice nhận ra tiếng phim trước, rồi app đổi sang bộ anh chọn. Đang xem thì bấm qua lại để so: máy nghe lại từ chỗ đang xem.").font(.footnote).foregroundStyle(Palette.textMuted).padding(.vertical, 4)

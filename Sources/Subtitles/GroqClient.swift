@@ -38,7 +38,7 @@ actor GroqClient {
         } catch let error as TranslateError where !error.exhausted && !error.badKey {
             // Có mô hình không nhận hai mục này: gửi lại không kèm, một lần.
             let m = error.text.lowercased()
-            guard m.contains("response_format") || m.contains("json") || m.contains("reasoning") else { throw error }
+            guard !error.refused, m.contains("response_format") || m.contains("json") || m.contains("reasoning") else { throw error }
             body["response_format"] = nil
             body["reasoning_effort"] = nil
             try await takeTurn()
@@ -59,7 +59,7 @@ actor GroqClient {
         request.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
-        let (data, response) = try await TranslateFormat.http.data(for: request)
+        let (data, response) = try await TranslateFormat.data(for: request, within: 60)
         let http = response as? HTTPURLResponse
         let status = http?.statusCode ?? 0
         guard (200..<300).contains(status) else {
@@ -67,7 +67,7 @@ actor GroqClient {
         }
         let json = (try? JSONSerialization.jsonObject(with: data)) as? JSONMap
         let text = json?.list("choices").first?.object("message")?.text("content") ?? ""
-        if text.isEmpty { throw TranslateError(text: "Groq không trả bản dịch") }
+        if text.isEmpty { throw TranslateError(text: "Groq không trả bản dịch", retry: 5, refused: true) }
         return text
     }
 

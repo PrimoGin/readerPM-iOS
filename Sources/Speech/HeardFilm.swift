@@ -34,7 +34,8 @@ final class HeardFilm {
             case .foreign: return language != "vi"
             case .vietnamese: return language == "vi"
             case .moonshine, .haas: return language == "ja"
-            case .nano: return ["ja", "ko", "zh", "en", "vi"].contains(language)
+            // Phim Trung để SenseVoice: lúc nhạc to nó nghe đúng hơn Nano (đo 24/12).
+            case .nano: return ["ja", "ko", "en", "vi"].contains(language)
             }
         }
 

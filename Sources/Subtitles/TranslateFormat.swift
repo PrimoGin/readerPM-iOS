@@ -7,6 +7,12 @@ struct TranslateError: LocalizedError {
     var badKey = false
     /// Nên chờ mấy giây rồi thử lại.
     var retry: Double = 15
+    /// Để mô hình này nghỉ bao nhiêu giây, trong lúc đó mô hình khác dịch.
+    var rest: Double = 60
+    /// Lỗi của máy chủ, không tính vào lượt trong ngày.
+    var isServer = false
+    /// Mô hình có trả lời mà không chịu dịch đoạn này.
+    var refused = false
 
     var errorDescription: String? { text }
 }
@@ -85,7 +91,7 @@ enum TranslateFormat {
                 out[i] = t.trimmingCharacters(in: .whitespacesAndNewlines)
             }
         }
-        if out.allSatisfy({ $0 == nil }) { throw TranslateError(text: "Bản dịch trả về không đọc được") }
+        if out.allSatisfy({ $0 == nil }) { throw TranslateError(text: "Bản dịch trả về không đọc được", retry: 5, rest: 600, refused: true) }
         return out
     }
 
@@ -102,6 +108,29 @@ enum TranslateFormat {
         c.timeoutIntervalForRequest = 90
         return URLSession(configuration: c)
     }()
+
+    /// Chờ trả lời tối đa bấy nhiêu giây. Quá thì báo như một lỗi của bộ dịch để mô hình khác làm thay, chứ không như mất mạng.
+    static func data(for request: URLRequest, within seconds: Double) async throws -> (Data, URLResponse) {
+        let slow = TranslateError(text: "Bộ dịch trả lời quá chậm", retry: 5, rest: 600)
+        return try await withThrowingTaskGroup(of: (Data, URLResponse)?.self) { group in
+            group.addTask {
+                do { return try await http.data(for: request) } catch let error as URLError where error.code == .timedOut { throw slow }
+            }
+            group.addTask {
+                try await Task.sleep(for: .seconds(seconds))
+                return nil
+            }
+            defer { group.cancelAll() }
+            guard let first = try await group.next(), let got = first else { throw slow }
+            return got
+        }
+    }
+
+    /// Ước số token: chữ Hán, kana, hangul mỗi chữ một token, chữ Latin ba chữ một token.
+    static func tokens(_ text: String) -> Int {
+        let dense = text.unicodeScalars.reduce(0) { $0 + ($1.value >= 0x2E80 ? 1 : 0) }
+        return dense + (text.unicodeScalars.count - dense) / 3
+    }
 
     /// Ngày theo giờ của máy chủ, để biết khi nào lượt được tính lại.
     static func day(_ zone: String) -> String {

@@ -316,8 +316,10 @@ final class SubtitleModel {
 
     private func translateLoop() async {
         var failures = 0
+        /// Bộ dịch không chịu cả đoạn thì gửi ít lại, để chỉ mất đúng mấy câu nó không chịu.
+        var most = 50
         while !Task.isCancelled {
-            let batch = nextBatch()
+            let batch = Array(nextBatch().prefix(most))
             if batch.isEmpty {
                 try? await Task.sleep(for: .seconds(1))
                 continue
@@ -346,10 +348,18 @@ final class SubtitleModel {
                 engine = result.engine
                 note = nil
                 failures = 0
+                most = min(50, most * 2)
                 saveCache()
                 refreshText()
             } catch let error as TranslateError {
                 guard !Task.isCancelled else { return }
+                if error.refused {
+                    // Không đứng mãi ở một đoạn: nhóm nhỏ mà vẫn không chịu thì để tiếng gốc, dịch tiếp phần sau.
+                    if keys.count > 10 { most = 10 } else { for i in keys { done[i] = "" } }
+                    refreshText()
+                    try? await Task.sleep(for: .seconds(1))
+                    continue
+                }
                 note = error.text
                 if error.exhausted || error.badKey {
                     engine = nil

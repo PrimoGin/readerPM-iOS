@@ -40,7 +40,7 @@ enum SpeechModel: String, CaseIterable, Identifiable {
         case .vietnamese: return "Nghe phim nói tiếng Việt"
         case .moonshine: return "Chỉ nghe phim Nhật. Nhẹ và nhanh nhất"
         case .haas: return "Chỉ nghe phim Nhật. Nặng, lúc nghe tốn khoảng 1,2 GB RAM"
-        case .nano: return "Nghe tiếng Nhật, Hàn, Trung, Anh, Việt. Đúng nhất và ít bịa chữ nhất, nhưng nặng: lúc nghe tốn khoảng 1,5 GB RAM"
+        case .nano: return "Nghe tiếng Nhật, Hàn, Anh, Việt; phim Trung vẫn dùng SenseVoice. Ít bịa chữ nhất, nhưng nặng: lúc nghe tốn khoảng 1,5 GB RAM"
         case .denoise: return "Lọc nhạc và tiếng ồn khỏi lời nói trước khi nghe"
         }
     }

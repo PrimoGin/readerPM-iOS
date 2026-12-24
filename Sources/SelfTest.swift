@@ -191,6 +191,7 @@ private final class SelfTest {
         await test("file đang tải phát qua máy chủ trong máy") { try await self.streaming() }
         await test("chỉnh chữ nghe được") { try self.speechText() }
         await test("chọn bộ dịch") { try await self.translatorChoice() }
+        await test("bộ dịch gặp mô hình hỏng", seconds: 90) { try await self.geminiTroubles() }
         await test("mô hình nặng bị tắt giữa chừng") {
             PickedEar.kind = .haas
             PickedEar.heavy(true)
@@ -688,33 +689,112 @@ private final class SelfTest {
         typealias Model = GeminiClient.Model
         func model(_ id: String, _ perDay: Int) -> Model { Model(id: id, label: id, perMinute: 5, perDay: perDay) }
         // Thứ tự bản cũ đã lưu trên máy.
-        let chain = GeminiClient.ranked([model("gemini-3.5-flash-lite", 500), model("gemini-3.1-flash-lite", 500), model("gemini-3.8-flash", 20), model("gemini-3-flash-preview", 20)])
-        guard chain.map(\.id) == ["gemini-3.8-flash", "gemini-3-flash-preview", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"] else { throw Wrong(text: "xếp sai: \(chain.map(\.id))") }
-        var usage = GeminiClient.Usage()
-        func pick(_ lines: Int, _ rest: [String: Date] = [:]) -> String { GeminiClient.pick(chain, lines: lines, usage: usage, resting: rest)?.id ?? "" }
-        guard pick(50) == "gemini-3.8-flash", pick(20) == "gemini-3.5-flash-lite", pick(50, ["gemini-3.8-flash": .distantFuture]) == "gemini-3-flash-preview" else { throw Wrong(text: "chọn sai mô hình") }
-        usage.calls["gemini-3.8-flash"] = 20
-        usage.out = ["gemini-3-flash-preview"]
-        guard pick(50) == "gemini-3.5-flash-lite" else { throw Wrong(text: "hết lượt mà không đổi: " + pick(50)) }
-        usage.out = Set(chain.map(\.id))
-        guard pick(50).isEmpty else { throw Wrong(text: "hết sạch lượt mà vẫn gọi") }
+        let chain = GeminiClient.ranked([model("gemini-3.8-flash", 20), model("gemini-3.6-flash", 20), model("gemini-3-flash-preview", 20), model("gemma-4-26b-a4b-it", 14_400),
+                                         model("gemma-4-31b-it", 14_400), model("gemini-3.5-flash-lite", 500), model("gemini-3.1-flash-lite", 500), model("gemini-helium", 20), model("gemini-4-hydrogen", 20)])
+        let order = ["gemini-4-hydrogen", "gemini-3-flash-preview", "gemini-helium", "gemini-3.8-flash", "gemini-3.1-flash-lite", "gemini-3.5-flash-lite", "gemma-4-31b-it", "gemma-4-26b-a4b-it", "gemini-3.6-flash"]
+        guard chain.map(\.id) == order else { throw Wrong(text: "xếp sai: \(chain.map(\.id))") }
+        /// Lần lượt cho từng mô hình hết lượt, ghi lại thứ tự được chọn.
+        func turns(_ lines: Int) -> [String] {
+            var usage = GeminiClient.Usage(), out: [String] = []
+            while let next = GeminiClient.pick(chain, lines: lines, usage: usage, resting: [:]) {
+                out.append(next.id)
+                usage.calls[next.id] = next.perDay
+            }
+            return out
+        }
+        guard turns(50) == order else { throw Wrong(text: "đoạn dài sai thứ tự: \(turns(50))") }
+        guard turns(20) == ["gemini-3.1-flash-lite", "gemini-3.5-flash-lite", "gemini-4-hydrogen", "gemini-3-flash-preview", "gemini-helium", "gemini-3.8-flash", "gemini-3.6-flash", "gemma-4-31b-it", "gemma-4-26b-a4b-it"] else {
+            throw Wrong(text: "đoạn ngắn sai thứ tự: \(turns(20))")
+        }
+        var rest = Dictionary(uniqueKeysWithValues: order.map { ($0, Date.distantFuture) })
+        rest["gemini-helium"] = Date().addingTimeInterval(30)
+        guard GeminiClient.pick(chain, lines: 50, usage: .init(), resting: rest)?.id == "gemini-helium" else { throw Wrong(text: "mọi mô hình nghỉ thì phải lấy cái sắp xong") }
         func level(_ id: String) -> String { GeminiClient.thinking(id)?["thinkingLevel"] as? String ?? "" }
-        guard level("gemini-3.8-flash") == "low", level("gemini-4-hydrogen") == "low", level("gemini-3.5-flash-lite") == "minimal",
-              level("gemini-3-flash-preview") == "minimal", level("gemini-2.5-flash-lite").isEmpty else { throw Wrong(text: "mức suy nghĩ sai") }
+        guard ["gemini-3.8-flash", "gemini-4-hydrogen"].allSatisfy({ level($0) == "low" }),
+              ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3-flash-preview", "gemini-helium", "gemma-4-31b-it"].allSatisfy({ level($0) == "minimal" }) else { throw Wrong(text: "mức suy nghĩ sai") }
 
-        let busy = TranslateError(text: "quá tải"), out = TranslateError(text: "hết lượt", exhausted: true)
-        let got = try await Translators.firstWorking([.gemini, .groq]) { engine in
-            if engine == .gemini { throw busy }
-            return ["chào"]
+        // Chỉ đổi bộ khi hết lượt ngày hoặc hỏng khoá.
+        for (error, moves) in [(TranslateError(text: "hết lượt", exhausted: true), true), (TranslateError(text: "sai khoá", badKey: true), true), (TranslateError(text: "quá tải"), false)] {
+            var asked: [Translators.Engine] = []
+            let got = try? await Translators.firstWorking([.gemini, .groq]) { engine in
+                asked.append(engine)
+                if engine == .gemini { throw error }
+                return ["chào"]
+            }
+            guard (got?.engine == .groq) == moves, asked.count == (moves ? 2 : 1) else { throw Wrong(text: "“\(error.text)” mà gọi \(asked)") }
         }
-        guard got.engine == .groq else { throw Wrong(text: "Gemini lỗi mà không sang Groq") }
-        for order in [[busy, out], [out, busy]] {
-            do {
-                _ = try await Translators.firstWorking([.gemini, .groq]) { engine in throw order[engine == .gemini ? 0 : 1] }
-                throw Wrong(text: "hỏng cả hai mà không báo")
-            } catch let error as TranslateError { guard !error.exhausted else { throw Wrong(text: "một bộ còn chờ được mà báo hết lượt") } }
+        return "chín mô hình đúng thứ tự, chỉ sang bộ kia khi hết lượt hoặc hỏng khoá"
+    }
+
+    /// Máy chủ Google giả: mỗi mô hình hỏng một kiểu như lần gọi thật 24/12.
+    private actor FakeGoogle {
+        private(set) var calls: [String] = []
+        private(set) var lists = 0
+        var isBlocked = false
+
+        func block() { isBlocked = true }
+
+        func answer(_ path: String) async throws -> LocalServer.Answer {
+            func json(_ value: Any, _ status: Int = 200) -> LocalServer.Answer {
+                LocalServer.Answer(status: status, type: "application/json", body: (try? JSONSerialization.data(withJSONObject: value)) ?? Data())
+            }
+            func said(_ ids: Range<Int>) -> LocalServer.Answer {
+                let text = "[" + ids.map { "{\"i\":\($0),\"t\":\"câu \($0)\"}" }.joined(separator: ",") + "]"
+                return json(["candidates": [["content": ["parts": [["text": "nghĩ", "thought": true], ["text": text]]]]]])
+            }
+            guard path.contains(":generateContent") else {
+                lists += 1
+                let names = ["gemini-4-hydrogen", "gemini-3-flash-preview", "gemini-helium", "gemini-3.8-flash", "gemini-3.1-flash-lite", "gemma-4-31b-it", "gemini-3.8-flash-tts"]
+                return json(["models": names.map { ["name": "models/" + $0, "displayName": $0, "supportedGenerationMethods": ["generateContent"]] as [String: Any] }])
+            }
+            let id = String(path.split(separator: "/").last?.split(separator: ":").first ?? "")
+            calls.append(id)
+            if isBlocked { return json(["candidates": [["finishReason": "PROHIBITED_CONTENT"]]]) }
+            switch id {
+            case "gemini-4-hydrogen":
+                try await Task.sleep(for: .seconds(20)) // im lặng
+                return said(0..<30)
+            case "gemini-3-flash-preview": return json(["error": ["code": 503, "message": "overloaded", "status": "UNAVAILABLE"]], 503)
+            case "gemini-helium": return said(0..<5) // thiếu gần hết
+            case "gemini-3.8-flash": return json(["error": ["code": 429, "message": "limit: 0, PerDay", "status": "RESOURCE_EXHAUSTED"]], 429)
+            default: return said(0..<30)
+            }
         }
-        return "đoạn dài bản mạnh, câu lẻ bản Lite, Groq dự phòng"
+    }
+
+    private func geminiTroubles() async throws -> String {
+        let google = FakeGoogle()
+        let server = LocalServer { try await google.answer($0) }
+        defer { withExtendedLifetime(server) {} }
+        let port = try await server.start()
+        let name = "thu-gemini-\(UUID())"
+        guard let store = UserDefaults(suiteName: name) else { return "" }
+        defer { store.removePersistentDomain(forName: name) }
+        // Danh sách do bản cũ lưu, chưa có Helium và Gemma.
+        store.set(try JSONEncoder().encode([GeminiClient.Model(id: "gemini-3.8-flash", label: "Gemini 3.8 Flash", perMinute: 5, perDay: 20)]), forKey: "gemini.chain")
+        let gemini = GeminiClient(api: "http://127.0.0.1:\(port)/v1beta/", store: store, patience: 2, gemmaPatience: 2, key: { "khoa-gia" })
+        let lines = (0..<30).map { "line \($0)" }
+        let start = Date()
+        let out = try await gemini.translate(context: [], lines: lines, source: "en", heard: true)
+        let took = Date().timeIntervalSince(start)
+        guard out.compactMap({ $0 }).count == 30, out[29] == "câu 29" else { throw Wrong(text: "thiếu câu: \(out)") }
+        let first = await google.calls
+        guard first == ["gemini-4-hydrogen", "gemini-3-flash-preview", "gemini-helium", "gemini-3.8-flash", "gemini-3.1-flash-lite"] else { throw Wrong(text: "gọi sai: \(first)") }
+        guard took < 8 else { throw Wrong(text: "chờ mô hình im lặng tới \(took) giây") }
+        // Đoạn sau phải bỏ qua mấy mô hình vừa hỏng, không gọi lại.
+        _ = try await gemini.translate(context: [], lines: lines, source: "en", heard: true)
+        let second = Array(await google.calls.dropFirst(first.count))
+        guard second == ["gemini-3.1-flash-lite"] else { throw Wrong(text: "đoạn sau gọi: \(second)") }
+        guard await google.lists == 1 else { throw Wrong(text: "hỏi danh sách \(await google.lists) lần") }
+        let used = (store.data(forKey: "gemini.usage")).flatMap { try? JSONDecoder().decode(GeminiClient.Usage.self, from: $0) }
+        guard used?.calls["gemini-3-flash-preview", default: 0] == 0, used?.calls["gemini-3.1-flash-lite"] == 2 else { throw Wrong(text: "đếm lượt sai: \(used?.calls ?? [:])") }
+        // Mọi mô hình đều không chịu dịch: phải báo đúng kiểu để vòng dịch bỏ qua câu đó.
+        await google.block()
+        do {
+            _ = try await gemini.translate(context: [], lines: ["x"], source: "en", heard: true)
+            throw Wrong(text: "không ai dịch mà vẫn trả lời")
+        } catch let error as TranslateError { guard error.refused, !error.exhausted else { throw Wrong(text: "báo sai: " + error.text) } }
+        return "đổi 4 lần trong \(String(format: "%.1f", took)) giây, đủ 30 câu, đoạn sau không gọi lại mô hình hỏng"
     }
 
     /// Đi trọn đường anh sẽ đi: chọn Nano, SenseVoice nhận ra tiếng Nhật, phụ đề tự sang Nano; mở lại phim vẫn là Nano.

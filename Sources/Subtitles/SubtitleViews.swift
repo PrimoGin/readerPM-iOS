@@ -171,8 +171,8 @@ struct KeyForm: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     Text(engine == .groq
-                        ? "Bộ dịch dự phòng, dùng khi Gemini hết lượt hoặc trục trặc."
-                        : "Bộ dịch chính. Đoạn dài dùng bản dịch tốt nhất, câu lẻ dùng bản Lite. Hết lượt thì app tự chuyển sang Groq.")
+                        ? "Mỗi ngày khoảng 100 lượt dịch miễn phí."
+                        : "Dùng lần lượt các mô hình miễn phí của Google. Đoạn dài dùng bản dịch hay nhất, câu lẻ dùng bản Lite cho nhanh.")
                         .foregroundStyle(Palette.textMuted)
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Khoá \(engine.rawValue)").font(.footnote.weight(.semibold))

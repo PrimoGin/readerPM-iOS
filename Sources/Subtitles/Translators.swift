@@ -1,7 +1,8 @@
 import Foundation
 import Observation
 
-/// Hai bộ dịch: Gemini trước, hết lượt hoặc trục trặc thì sang Groq (Sơn chốt 24/12; trước đó là Groq trước).
+/// Hai bộ dịch, anh chọn một (Sơn chốt 24/12). Chỉ tự sang bộ kia khi bộ đang chọn hết lượt trong ngày hoặc khoá
+/// không dùng được; trục trặc nhất thời thì chờ, để khỏi phí 100 lượt một ngày của Groq.
 @MainActor
 @Observable
 final class Translators {
@@ -16,6 +17,10 @@ final class Translators {
 
     /// Bốn ký tự cuối của khoá đã nhập, để nhận ra ("…a1b2").
     private(set) var hints: [Engine: String] = [:]
+
+    var preferred = UserDefaults.standard.string(forKey: "translate.engine").flatMap { Engine(rawValue: $0) } ?? .gemini {
+        didSet { UserDefaults.standard.set(preferred.rawValue, forKey: "translate.engine") }
+    }
 
     @ObservationIgnored private let groq = GroqClient()
     @ObservationIgnored private let gemini = GeminiClient()
@@ -50,9 +55,9 @@ final class Translators {
                    heard: Bool) async throws -> (lines: [String?], engine: Engine) {
         guard hasKey else { throw TranslateError(text: "Chưa có khoá Gemini hoặc Groq. Anh nhập trong Cài đặt nhé.", badKey: true) }
         let geminiOut = await gemini.isOut, groqOut = await groq.isOut
-        var ready: [Engine] = []
-        if hints[.gemini] != nil && !geminiOut { ready.append(.gemini) }
-        if hints[.groq] != nil && !groqOut { ready.append(.groq) }
+        let ready = [preferred, preferred == .gemini ? .groq : .gemini].filter { engine in
+            hints[engine] != nil && !(engine == .gemini ? geminiOut : groqOut)
+        }
         return try await Self.firstWorking(ready) { [groq, gemini] engine in
             switch engine {
             case .gemini: return try await gemini.translate(context: context, lines: lines, source: source, heard: heard)
@@ -61,12 +66,13 @@ final class Translators {
         }
     }
 
-    /// Bộ trước trục trặc thì bộ sau dịch thay. Báo lỗi nào còn chờ được, để phụ đề không dừng hẳn vì một bộ hết lượt.
+    /// Bộ trước hết lượt hoặc hỏng khoá thì bộ sau dịch thay; lỗi nào còn chờ được thì báo ra để thử lại sau.
     static func firstWorking(_ engines: [Engine], _ work: (Engine) async throws -> [String?]) async throws -> (lines: [String?], engine: Engine) {
         var kept: TranslateError?
         for engine in engines {
             do { return (try await work(engine), engine) } catch let error as TranslateError {
-                if kept == nil || kept?.exhausted == true || kept?.badKey == true { kept = error }
+                guard error.exhausted || error.badKey else { throw error }
+                kept = error
             }
         }
         throw kept ?? TranslateError(text: "Đã hết lượt dịch hôm nay", exhausted: true)

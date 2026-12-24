@@ -5,7 +5,7 @@ Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ gh
 
 ## 0. Trạng thái
 - **Bản mới nhất: Bản 10** (24/12 11:20, thẻ `ban-10`, commit `e64d8f0`, CFBundleVersion 10, 55 MB; đã mở gói kiểm). Gồm mục 27. Bài thử nghe và bộ dịch đạt trên cả hai loại máy giả lập (lượt 51499403340, 51499407038). **ĐANG CHỜ SƠN THỬ:** Cohere Nano trên iPhone thật (RAM, nóng máy, độ đúng trên phim thật), Gemini dịch trước với khoá thật. Releases giữ Bản 8, 9, 10. Muốn dựng Bản 11 phải chờ Sơn nói "build".
-- **Đang bàn cho Bản 11 (CHƯA sửa mã, CHƯA được phép dựng):** sửa bộ dịch Gemini theo kết quả thử thật của bên Android (mục 28). Chờ Sơn trả lời 3 câu hỏi ở cuối mục 28.
+- **Bản 11 (Sơn 24/12 11:30: "Em viết rồi build luôn đi, a test 1 thể"):** sửa bộ dịch và chọn Gemini hay Groq (mục 28, 29). Đang chạy thử giả lập, đạt thì dựng.
 - **Bản 9** (23/12 18:29, thẻ `ban-9`, commit `823950d`, CFBundleVersion 9, 55 MB; đã mở gói kiểm, đủ thư viện). Gồm mục 22, 23, 24. **ĐANG CHỜ SƠN THỬ.**
 - Bản 8 (23/12, mục 21), Bản 7 (23/12, mục 18–20): xem dưới "Việc kế tiếp".
 - Bản 6 (22/12, thẻ `ban-6`, Sơn 22:03 "ok thêm làm 3.4.5.6.7 và những cái ở trên em vừa nói rồi build bản 6"): mục 17. Đã qua bài thử giả lập, trừ cửa sổ nhỏ (giả lập không có). **ĐANG CHỜ SƠN THỬ.** Releases còn 4, 5, 6.
@@ -358,7 +358,7 @@ Bản Android `5e7c47c`, mục 15ap và 15aq.
 - **`thinkingLevel`:** trang của Google ghi 3.8 Flash và Gemini 4 chỉ có low, medium, high; gửi "minimal" là lỗi. App gửi "low" từ 3.8 trở lên. (Bản Android đã sửa ở `cb782c3`.)
 - Trang hạn mức Groq ghi số này là mức gốc của gói Developer, không ghi riêng gói miễn phí; số đúng xem trong tài khoản.
 
-## 28. So mã với handoff dịch và nghe của bên Android (24/12 11:26; MỚI SO, CHƯA SỬA MÃ)
+## 28. So mã với handoff dịch và nghe của bên Android (24/12 11:26; đã sửa hết trong Bản 11, xem mục 29)
 Nguồn: file Sơn gửi, cùng nội dung với mục 15as của repo `readerPM`. Bên đó gọi API thật một lần (24/12, 10:20–10:40), chất lượng do Claude chấm: tin vừa phải.
 
 **Kết quả thử thật** (lượt/phút, lượt/ngày; ngày tính theo giờ Los Angeles)
@@ -389,3 +389,11 @@ Nguồn: file Sơn gửi, cùng nội dung với mục 15as của repo `readerPM
 **Khác có chủ ý:** app dùng bản mạnh khi đoạn TRÊN 20 câu (file ghi từ 20), vì đoạn đang cần gấp của app dài đúng 20 câu và nên đi Lite cho nhanh. Không cần đoán tiếng theo chữ viết cho Nano vì SenseVoice nhận tiếng trước.
 
 **Câu hỏi chờ Sơn:** (a) sửa mục 1–7; (b) Groq thành lựa chọn như mục 8; (c) khi chọn Nano, phim Trung vẫn để SenseVoice (đo 24/12 lúc có nhạc to: SenseVoice sai 1,7%, Nano 4,3%). File khuyên Nhật dùng Haas-ja, nhưng em đo thì Nano không bịa chữ trên nhạc (0/40) còn Haas-ja 22/40: để Sơn thử trên phim thật rồi chốt.
+
+## 29. Bản 11: bộ dịch theo kết quả gọi thật (24/12)
+Sơn đồng ý cả ba câu hỏi ở mục 28.
+- **`GeminiClient`:** chín mô hình đúng thứ tự mục 28 (`plan`, `planVersion` = 2: khoá đã lưu tự hỏi lại danh sách một lần, thêm mô hình thì tăng số này). Chờ tối đa 40 giây, Gemma 90 giây (`TranslateFormat.data(for:within:)`), quá thì nghỉ 10 phút và đổi mô hình. Lỗi 5xx nghỉ 5 phút, không trừ lượt. Thiếu quá nửa số câu hoặc không chịu dịch thì nghỉ 10 phút, đổi; đổi tối đa 4 lần, hết thì trả bản thiếu nếu có. Lỗi nhắc `thinking` hoặc `schema` thì bỏ đúng phần đó. Gemma giữ 14.000 token/phút.
+- **Đoạn bị mô hình từ chối** (`TranslateError.refused`): trước đây vòng dịch hỏi lại mãi một chỗ. Nay gửi nhóm 10 câu, vẫn không chịu thì để tiếng gốc cho nhóm đó rồi dịch tiếp phần sau. Phần này app iPhone tự thêm, bên Android chưa có.
+- **Cài đặt › Dịch phụ đề › Dịch bằng:** Gemini (mặc định) hoặc Groq (`Translators.preferred`, khoá `translate.engine`). Chỉ sang bộ kia khi hết lượt ngày hoặc hỏng khoá.
+- **Phim Trung:** chọn Nano thì vẫn nghe bằng SenseVoice (`Kind.hears`).
+- Bài thử "bộ dịch gặp mô hình hỏng" dùng máy chủ Google giả: một mô hình im lặng, một lỗi 503, một trả thiếu câu, một hết lượt ngày. **Chưa gọi API thật từ app iPhone.**

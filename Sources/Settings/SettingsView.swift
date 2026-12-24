@@ -20,9 +20,19 @@ struct SettingsView: View {
                     section("NAS") { NasList(opens: false) }
                     section("Telegram") { link("Tài khoản, proxy, dung lượng") { TelegramSettings() } }
                     section("Dịch phụ đề") {
-                        key(.groq)
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Dịch bằng")
+                            Picker("Dịch bằng", selection: Binding(get: { translators.preferred }, set: { translators.preferred = $0 })) {
+                                ForEach(Translators.Engine.allCases) { Text($0.rawValue).tag($0) }
+                            }
+                            .pickerStyle(.segmented)
+                            Text("Bộ đang chọn hết lượt trong ngày hoặc hỏng khoá thì app tự dùng bộ kia.").font(.footnote).foregroundStyle(Palette.textMuted)
+                        }
+                        .padding(.vertical, 12)
                         line
                         key(.gemini)
+                        line
+                        key(.groq)
                     }
                     section("Phụ đề AI") {
                         link("Mô hình nghe") { SpeechScreen() }

@@ -79,6 +79,7 @@ jobs:
           }
           if [[ "$BAI" == *chia*sẻ* ]]; then chup chia-se 6 --screen share; chup link-chia-se 5 --screen shares; fi
           if [[ "$BAI" == *trình\ phát* ]]; then chup bang-phu-de 12 --panel --player noi.mp4; chup nghe 5 --screen speech; fi
+          if [[ "$BAI" == *bộ\ dịch* ]]; then chup cai-dat 5 -tab 3; fi
           [ -z "$BAI" ] || exit 0
           xcrun simctl launch "$sim" $id >/dev/null; sleep 5; xcrun simctl terminate "$sim" $id
           chup thu-vien 6 -tab 0
