@@ -1,7 +1,7 @@
 import Foundation
 
 /// Đổi bộ lọc kiểu EasyList/uBlock sang định dạng chặn nội dung của WebKit. Bản nháp Python đã thử trên danh sách thật.
-/// Bỏ qua những gì WebKit không có: scriptlet, `:has-text`, `$redirect-rule`, `$csp`, quy tắc regex...
+/// Những gì WebKit không có thì bỏ qua: scriptlet và `:has-text`… do `PageRules` lo; `$redirect-rule`, `$csp`, quy tắc regex thì chưa làm.
 enum FilterConverter {
     struct Output: Sendable {
         /// Mỗi phần tử là một quy tắc dạng JSON.
@@ -24,6 +24,9 @@ enum FilterConverter {
         ":has-text", ":upward", ":xpath", ":matches-", ":remove", ":style(", ":min-text", ":watch-attr",
         ":nth-ancestor", ":-abp-", ":others", ":if(", ":if-not(", ":contains(", "{",
     ]
+
+    /// Chỉ gồm CSS trình duyệt hiểu được, không có phần mở rộng của uBlock.
+    static func isPlain(_ selector: String) -> Bool { !unsupportedSelectors.contains { selector.contains($0) } }
 
     static func convert(_ texts: [String]) async -> Output {
         var out = Output()
@@ -64,7 +67,7 @@ enum FilterConverter {
                              _ generic: inout [String], _ out: inout Output) {
         guard !selector.isEmpty, !selector.hasPrefix("+js"), !selector.hasPrefix("^"), !selector.hasPrefix("script:"),
               selector.utf8.allSatisfy({ $0 < 127 }),
-              !unsupportedSelectors.contains(where: { selector.contains($0) }) else { return }
+              isPlain(selector) else { return }
         let found = domains(sites.split(separator: ","))
         if !found.include.isEmpty {
             append(["url-filter": ".*", "if-domain": found.include], "css-display-none", selector: selector, to: &out.hide)

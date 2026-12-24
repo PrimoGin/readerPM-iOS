@@ -27,6 +27,18 @@ final class AdBlocker {
             "https://ublockorigin.github.io/uAssets/filters/filters.txt",
             mirror + "uBlockOrigin/uAssets/master/filters/filters.txt",
         ]),
+        Source(id: "ubo-unbreak", name: "uBlock: sửa trang lỗi", note: "Gỡ những chỗ chặn nhầm", isDefault: true, addresses: [
+            "https://ublockorigin.github.io/uAssets/filters/unbreak.txt",
+            mirror + "uBlockOrigin/uAssets/master/filters/unbreak.txt",
+        ]),
+        Source(id: "ubo-quick", name: "uBlock: sửa nhanh", note: "Quảng cáo mới, trang chống chặn quảng cáo", isDefault: true, addresses: [
+            "https://ublockorigin.github.io/uAssets/filters/quick-fixes.txt",
+            mirror + "uBlockOrigin/uAssets/master/filters/quick-fixes.txt",
+        ]),
+        Source(id: "ubo-badware", name: "uBlock: trang độc hại", note: "Lừa đảo, tải về giả", isDefault: true, addresses: [
+            "https://ublockorigin.github.io/uAssets/filters/badware.txt",
+            mirror + "uBlockOrigin/uAssets/master/filters/badware.txt",
+        ]),
         Source(id: "pgl", name: "Peter Lowe", note: "Máy chủ quảng cáo", isDefault: true, addresses: [
             mirror + "uBlockOrigin/uAssets/master/thirdparties/pgl.yoyo.org/as/serverlist",
         ]),
@@ -48,16 +60,66 @@ final class AdBlocker {
     private(set) var error: String?
     private(set) var updated = UserDefaults.standard.object(forKey: "adblock.updated") as? Date
     private(set) var count = UserDefaults.standard.integer(forKey: "adblock.count")
+    /// Số quy tắc WebKit không nhận ở lần cập nhật gần nhất.
+    private(set) var refused = UserDefaults.standard.integer(forKey: "adblock.refused")
+
+    /// Luật chạy bằng script trong trang: của bộ lọc, và của anh.
+    private(set) var page = PageRules()
+    private var ownPage = PageRules()
+    /// Đổi mỗi khi các script chặn quảng cáo cần gắn lại.
+    private(set) var stamp = 0
 
     var isOn = UserDefaults.standard.object(forKey: "adblock.on") as? Bool ?? true {
         didSet { UserDefaults.standard.set(isOn, forKey: "adblock.on") }
     }
     /// Trang anh cho phép hiện quảng cáo, tính theo tên miền gốc.
     private(set) var allowedSites = Set(UserDefaults.standard.stringArray(forKey: "adblock.sites") ?? [])
-    private(set) var picked = Set(
-        UserDefaults.standard.stringArray(forKey: "adblock.picked")
-            ?? AdBlocker.sources.filter(\.isDefault).map(\.id))
+    private(set) var picked = AdBlocker.startingPicks()
 
+    /// Danh sách bật sẵn mới thêm ở bản này thì bật cho cả máy đã từng chọn danh sách.
+    private static func startingPicks() -> Set<String> {
+        let ready = sources.filter(\.isDefault).map(\.id)
+        guard let saved = UserDefaults.standard.stringArray(forKey: "adblock.picked") else { return Set(ready) }
+        let known = UserDefaults.standard.stringArray(forKey: "adblock.known") ?? ["easylist", "abpvn", "ubo", "pgl", "privacy"]
+        return Set(saved + ready.filter { !known.contains($0) })
+    }
+
+    // MARK: - Tự nhận biết banner
+
+    /// Ẩn banner không danh sách nào ghi, nhận theo hình dáng và nơi nó dẫn tới.
+    var findsBanners = UserDefaults.standard.object(forKey: "adblock.banners") as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(findsBanners, forKey: "adblock.banners")
+            stamp += 1
+        }
+    }
+    /// Trang bị ẩn nhầm, anh đã tắt tự nhận biết banner ở đó.
+    private(set) var bannerSites = Set(UserDefaults.standard.stringArray(forKey: "adblock.banners.off") ?? [])
+
+    func findsBanners(on site: String) -> Bool { findsBanners && !bannerSites.contains(site) }
+
+    func setFindsBanners(_ on: Bool, site: String) {
+        if on { bannerSites.remove(site) } else { bannerSites.insert(site) }
+        UserDefaults.standard.set(Array(bannerSites), forKey: "adblock.banners.off")
+        stamp += 1
+    }
+
+    /// Luật chạy bằng script cho một máy chủ.
+    func pageRules(_ host: String, isFrame: Bool) -> PageRules.Found {
+        var out = page.found(host, isFrame: isFrame)
+        let mine = ownPage.found(host, isFrame: isFrame)
+        out.css += mine.css
+        out.steps += mine.steps
+        out.calls += mine.calls
+        out.isQuiet = out.isQuiet || mine.isQuiet
+        return out
+    }
+
+    private static var pageFile: URL {
+        URL.applicationSupportDirectory.appending(path: "adblock-page.txt")
+    }
+
+    @ObservationIgnored private var restoring: Task<Void, Never>?
     @ObservationIgnored private var prepared = false
 
     func isActive(on site: String) -> Bool { isOn && !allowedSites.contains(site) }
@@ -70,22 +132,37 @@ final class AdBlocker {
     func setPicked(_ on: Bool, _ id: String) {
         if on { picked.insert(id) } else { picked.remove(id) }
         UserDefaults.standard.set(Array(picked), forKey: "adblock.picked")
+        UserDefaults.standard.set(Self.sources.map(\.id), forKey: "adblock.known")
     }
 
-    /// Lần đầu mở trình duyệt: lấy quy tắc đã giữ; chưa có hoặc đã quá một tuần thì tải mới.
-    func prepare() async {
-        guard !prepared else { return }
-        prepared = true
+    /// Lấy quy tắc đã giữ trên máy, không cần mạng.
+    func restore() async {
+        let work = restoring ?? Task { await readSaved() }
+        restoring = work
+        await work.value
+    }
+
+    private func readSaved() async {
         guard let store = WKContentRuleListStore.default() else { return }
         for id in UserDefaults.standard.stringArray(forKey: "adblock.ids") ?? [] {
             if let list = await Self.saved(id, store) { lists.append(list) }
         }
+        if let text = try? String(contentsOf: Self.pageFile, encoding: .utf8) { page = await PageRules.read([text]) }
         if !ownText.isEmpty {
             own = await Self.saved("own", store)
-            if own == nil { await setOwn(ownText) }
+            if own == nil { await setOwn(ownText) } else { ownPage = await PageRules.read([ownText]) }
         }
+        stamp += 1
+    }
+
+    /// Lần đầu mở trình duyệt: lấy quy tắc đã giữ; chưa có hoặc đã quá một tuần thì tải mới.
+    func prepare() async {
+        await restore()
+        guard !prepared else { return }
+        prepared = true
         let old = updated.map { Date().timeIntervalSince($0) > 7 * 86_400 } ?? true
-        if isOn && (lists.isEmpty || old) { await update() }
+        // Máy lên từ bản cũ chưa có luật chạy trong trang: tải lại một lần.
+        if isOn && (lists.isEmpty || old || page.isEmpty) { await update() }
     }
 
     var ownCount: Int { ownText.split(whereSeparator: \.isNewline).filter { !$0.hasPrefix("!") }.count }
@@ -96,16 +173,18 @@ final class AdBlocker {
         ownText = clean.joined(separator: "\n")
         ownError = nil
         UserDefaults.standard.set(ownText, forKey: "adblock.own")
+        ownPage = await PageRules.read([ownText])
+        stamp += 1
         guard let store = WKContentRuleListStore.default() else { return }
         let made = await FilterConverter.convert([ownText])
         let all = made.block + made.hide + made.allow
         guard !all.isEmpty else {
             own = nil
             store.removeContentRuleList(forIdentifier: "own") { _ in }
-            if !clean.isEmpty { ownError = "Các quy tắc này iPhone không dùng được." }
+            if ownCount > 0 && ownPage.steps + ownPage.calls == 0 { ownError = "Các quy tắc này iPhone không dùng được." }
             return
         }
-        let new = await Self.compile(all, allow: [], name: "own", store: store).first
+        let new = await Self.compile(all, allow: [], name: "own", store: store).lists.first
         if let new { own = new } else { ownError = "Có quy tắc viết sai nên iPhone không nhận." }
     }
 
@@ -158,14 +237,17 @@ final class AdBlocker {
 
         busy = "Đang chuẩn bị bộ lọc…"
         let made = await FilterConverter.convert(texts)
-        let stamp = Int(Date().timeIntervalSince1970)
+        let time = Int(Date().timeIntervalSince1970)
         var fresh: [WKContentRuleList] = []
+        var lost = 0
         let all = made.block + made.hide
         let size = 25_000
         for start in stride(from: 0, to: all.count, by: size) {
             busy = "Đang nạp bộ lọc \(start / size + 1)/\((all.count + size - 1) / size)…"
             let part = Array(all[start..<min(start + size, all.count)])
-            fresh += await Self.compile(part, allow: made.allow, name: "ads-\(stamp)-\(start)", store: store)
+            let done = await Self.compile(part, allow: made.allow, name: "ads-\(time)-\(start)", store: store)
+            fresh += done.lists
+            lost += done.lost
         }
         guard !fresh.isEmpty else {
             error = "WebKit không nhận bộ lọc."
@@ -176,7 +258,13 @@ final class AdBlocker {
             store.removeContentRuleList(forIdentifier: old) { _ in }
         }
         lists = fresh
-        count = all.count
+        page = await PageRules.read(texts)
+        try? FileManager.default.createDirectory(at: .applicationSupportDirectory, withIntermediateDirectories: true)
+        try? page.text.write(to: Self.pageFile, atomically: true, encoding: .utf8)
+        stamp += 1
+        count = all.count + page.steps + page.calls
+        refused = lost
+        UserDefaults.standard.set(refused, forKey: "adblock.refused")
         updated = Date()
         UserDefaults.standard.set(ids, forKey: "adblock.ids")
         UserDefaults.standard.set(count, forKey: "adblock.count")
@@ -191,19 +279,19 @@ final class AdBlocker {
 
     /// Một quy tắc hỏng làm WebKit từ chối cả danh sách: chia đôi để bỏ đúng phần hỏng.
     private static func compile(_ part: [String], allow: [String], name: String,
-                                store: WKContentRuleListStore) async -> [WKContentRuleList] {
+                                store: WKContentRuleListStore) async -> (lists: [WKContentRuleList], lost: Int) {
         let json = "[" + (part + allow).joined(separator: ",") + "]"
         let made: WKContentRuleList? = await withCheckedContinuation { done in
             store.compileContentRuleList(forIdentifier: name, encodedContentRuleList: json) { list, _ in
                 done.resume(returning: list)
             }
         }
-        if let made { return [made] }
-        guard part.count > 800 else { return [] }
+        if let made { return ([made], 0) }
+        guard part.count > 50 else { return ([], part.count) }
         let half = part.count / 2
         let left = await compile(Array(part[..<half]), allow: allow, name: name + "a", store: store)
         let right = await compile(Array(part[half...]), allow: allow, name: name + "b", store: store)
-        return left + right
+        return (left.lists + right.lists, left.lost + right.lost)
     }
 
     private static func download(_ addresses: [String], atLeast size: Int = 1000) async -> String? {

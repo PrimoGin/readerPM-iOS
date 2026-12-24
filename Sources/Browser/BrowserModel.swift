@@ -121,6 +121,8 @@ final class BrowserModel {
     /// Tab Trình duyệt vừa hiện ra.
     func appeared() async {
         await WebTunnel.shared.apply()
+        // Có luật trước rồi mới mở trang, không thì trang đầu tiên lọt quảng cáo.
+        await blocker.restore()
         #if DEBUG
         if let page = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)["open"] as? String { go(page) }
         #endif
@@ -130,7 +132,7 @@ final class BrowserModel {
     }
 
     /// Bộ lọc hoặc công tắc vừa đổi: gắn lại cho các thẻ đang mở. Trang đang xem cần tải lại mới thấy.
-    func refreshRules() { tabs.forEach { $0.applyRules(for: $0.url) } }
+    func refreshRules() { tabs.forEach { $0.refreshRules() } }
 
     // MARK: - Lời nhắc
 

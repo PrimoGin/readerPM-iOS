@@ -62,6 +62,7 @@ struct BrowserView: View {
         .onChange(of: scenePhase) { if scenePhase == .background { browser.remember() } }
         .onChange(of: typing) { if typing { text = tab.showsStart ? "" : tab.url } }
         .onChange(of: browser.blocker.rules) { browser.refreshRules() }
+        .onChange(of: browser.blocker.stamp) { browser.refreshRules() }
         .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)) { note in
             // Bấm vào thanh địa chỉ là chọn hết, gõ đè luôn.
             guard typing, let field = note.object as? UITextField else { return }
@@ -738,10 +739,23 @@ private struct BlockerSheet: View {
                             get: { !blocker.allowedSites.contains(tab.site) },
                             set: { blocker.setAllowed(!$0, site: tab.site); reload(tab) }))
                     }
+                    if blocker.isOn {
+                        Toggle("Tự nhận biết banner quảng cáo", isOn: $blocker.findsBanners)
+                        if !tab.showsStart && blocker.findsBanners && blocker.isActive(on: tab.site) {
+                            Toggle("Tự ẩn banner trên \(tab.site)", isOn: Binding(
+                                get: { blocker.findsBanners(on: tab.site) },
+                                set: { blocker.setFindsBanners($0, site: tab.site); reload(tab) }))
+                        }
+                    }
                     Toggle("Chặn cửa sổ bật lên và chuyển trang lạ", isOn: $model.guardsJumps)
                 } footer: {
-                    if !tab.showsStart && tab.blockedPopups + tab.blockedJumps > 0 {
-                        Text("Trang này: đã giữ \(tab.blockedPopups) cửa sổ và \(tab.blockedJumps) lần chuyển trang.")
+                    VStack(alignment: .leading, spacing: 6) {
+                        if !tab.showsStart && tab.blockedPopups + tab.blockedJumps > 0 {
+                            Text("Trang này: đã giữ \(tab.blockedPopups) cửa sổ và \(tab.blockedJumps) lần chuyển trang.")
+                        }
+                        if !tab.showsStart && tab.hiddenBanners > 0 {
+                            Text("Trang này: đã tự ẩn \(tab.hiddenBanners) banner. Ẩn nhầm phần không phải quảng cáo thì tắt “Tự ẩn banner trên \(tab.site)”.")
+                        }
                     }
                 }
                 Section {
@@ -781,6 +795,7 @@ private struct BlockerSheet: View {
                         if let error = blocker.error { Text(error).foregroundStyle(Palette.tabActive) }
                         if let date = blocker.updated, !blocker.rules.isEmpty {
                             Text("\(blocker.count) quy tắc, cập nhật \(date.formatted(date: .numeric, time: .shortened)). App tự làm mới mỗi tuần.")
+                            if blocker.refused > 0 { Text("iPhone không nhận \(blocker.refused) quy tắc.") }
                         }
                         Text("Đổi danh sách xong thì bấm Cập nhật bộ lọc. Vuốt sang trái để bỏ một link.")
                     }
@@ -808,6 +823,7 @@ private struct BlockerSheet: View {
         }
         .tint(Palette.tabActive)
         .onChange(of: blocker.isOn) { reload(tab) }
+        .onChange(of: blocker.findsBanners) { reload(tab) }
     }
 
     private func reload(_ tab: BrowserTab) {

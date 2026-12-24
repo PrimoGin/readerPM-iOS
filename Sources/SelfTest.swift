@@ -87,6 +87,7 @@ enum SelfTestData {
 private final class SelfTest {
     private let show: (String) -> Void
     private var text = ""
+    private var servers: [LocalServer] = []
 
     init(_ show: @escaping (String) -> Void) { self.show = show }
 
@@ -97,7 +98,7 @@ private final class SelfTest {
 
     private func write(_ line: String) {
         text += line + "\n"
-        show(line)
+        if !line.hasPrefix("ANH ") { show(line) }
         try? text.write(to: URL.documentsDirectory.appending(path: "selftest.txt"), atomically: true, encoding: .utf8)
     }
 
@@ -178,8 +179,17 @@ private final class SelfTest {
             let blocker = AdBlocker()
             await blocker.prepare()
             guard !blocker.rules.isEmpty else { throw Wrong(text: "không có bộ lọc nào") }
-            return "\(blocker.rules.count) bộ"
+            guard blocker.page.steps > 200, blocker.page.calls > 1500 else { throw Wrong(text: "thiếu luật trong trang: \(blocker.page.steps), \(blocker.page.calls)") }
+            let start = Date()
+            let again = await PageRules.read([blocker.page.text])
+            let read = Date().timeIntervalSince(start)
+            let found = again.found("www.google.co.uk", isFrame: true)
+            return "\(blocker.rules.count) bộ, \(blocker.count) quy tắc, WebKit từ chối \(blocker.refused), nâng cao \(blocker.page.steps), scriptlet \(blocker.page.calls) (thiếu \(blocker.page.missing)), đọc lại \(String(format: "%.2f", read)) giây, google có \(found.steps.count) + \(found.css.count) chữ; \(blocker.error ?? "tải đủ")"
         }
+        await test("chặn quảng cáo: WebKit hiểu mọi quy tắc ẩn", seconds: 200) { try await self.hideRules() }
+        await test("chặn quảng cáo: trang mẫu", seconds: 90) { try await self.adPage() }
+        await test("chặn quảng cáo: trang cấm style", seconds: 60) { try await self.strictPage() }
+        await test("chặn quảng cáo: chọn phần tử để ẩn", seconds: 90) { try await self.picking() }
         await test("tải file nhiều khúc") { try await self.bigFile() }
         await test("HLS ra MP4", seconds: 120) { try await self.hls(disguised: false) }
         await test("HLS giấu trong ảnh ra MP4", seconds: 120) { try await self.hls(disguised: true) }
@@ -359,6 +369,212 @@ private final class SelfTest {
         while web.title?.isEmpty != false { try await Task.sleep(for: .milliseconds(200)) }
         guard WebTunnel.shared.served > before else { throw Wrong(text: "trang mở được nhưng không đi qua proxy") }
         return web.title ?? ""
+    }
+
+    // MARK: - Chặn quảng cáo
+
+    /// Trang mẫu: thứ phải giữ và thứ phải ẩn nằm cạnh nhau. Khung nhúng ở 127.0.0.1 là "máy chủ khác" so với localhost.
+    private func adServer() async throws -> Int {
+        let port = Held(0)
+        let server = LocalServer { path in
+            func html(_ s: String) -> LocalServer.Answer { LocalServer.Answer(type: "text/html; charset=utf-8", body: Data(s.utf8)) }
+            let other = "http://127.0.0.1:\(port.value)"
+            if path.hasPrefix("/anh/") {
+                return LocalServer.Answer(type: "image/svg+xml", body: Data(#"<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300"><rect width="300" height="300" fill="#38a"/></svg>"#.utf8))
+            }
+            switch path.split(separator: "?").first.map(String.init) ?? path {
+            case "/xem": return html(#"""
+            <!doctype html><meta name=viewport content="width=device-width,initial-scale=1"><title>Thử</title>
+            <style>body{margin:0;font:16px sans-serif}img{display:block}</style>
+            <script>window.maxAds=5;window.thu=1</script>
+            <script>window.moKhung=1;document.addEventListener('click',function(){var popunder=1});window.moKhung=2</script>
+            <script>window.lanh=1;document.addEventListener('click',function(){});window.lanh=2</script>
+            <script>window.xoaToi=1</script>
+            <script>window.dungLai=1;try{popUpThu;window.dungLai=2}catch(e){}</script>
+            <script src="/quangcao-thu.js"></script>
+            <header id=dau style="position:sticky;top:0;background:#fff"><a href="/"><img class=banner src="/anh/logo-banner.png" width=200 height=50></a><button aria-label=close>☰</button></header>
+            <nav id=menu class=ads-top><a href="/a">Phim lẻ</a></nav>
+            <div id=tai class=downloads-top>Tải nhiều</div>
+            <div id=trang class="page has-banner-ads"><h1>Phim hoạt hình</h1>
+            <a href="/phim/a"><img id=bia src="/anh/a.jpg" width=180 height=260></a>
+            <a href="/phim/b"><img id=ngang src="/anh/b.jpg" width=380 height=120></a>
+            <iframe id=phim src="KHAC/embed/phim" width=360 height=202 allowfullscreen></iframe>
+            <a href="https://nhacai.example/?aff=1"><img id=nhacai src="/anh/9bet.gif" width=380 height=90></a>
+            <iframe id=khung src="KHAC/slot" width=300 height=250></iframe>
+            <iframe id=trong width=300 height=100></iframe>
+            <div id=chu class=luat>Quảng cáo</div><div id=chu2 class=luat>Diễn viên</div>
+            <div id=popup class=popup-ads>Nổ hũ</div></div>
+            <div id=day style="position:fixed;left:0;right:0;bottom:0"><a href="https://khac.example/x"><img src="/anh/c.jpg" width=390 height=60></a></div>
+            <div style="height:900px"></div>
+            <script>
+            window.mo=window.open('https://qc.example/');
+            var t=document.getElementById('trong').contentDocument;t.open();t.write('<a href="https://khac.example/y"><img src="/anh/d.jpg" width=300 height=100></a>');t.close();
+            addEventListener('message',function(e){if(e.data&&e.data.khung)window.tuKhung=e.data});
+            function thay(id){var e=document.getElementById(id);return !!e&&e.getClientRects().length>0}
+            function ketQua(){var o={maxAds:window.maxAds,moKhung:window.moKhung,lanh:window.lanh,xoaToi:window.xoaToi===undefined,dungLai:window.dungLai,mo:window.mo===null,taiQC:!!window.quangCaoDaTai,tuKhung:window.tuKhung||null,thay:[]};
+            ['dau','menu','tai','trang','bia','ngang','phim','nhacai','khung','trong','chu','chu2','popup','day'].forEach(function(i){if(thay(i))o.thay.push(i)});return JSON.stringify(o)}
+            </script>
+            """#.replacingOccurrences(of: "KHAC", with: other))
+            case "/quangcao-thu.js": return LocalServer.Answer(type: "text/javascript", body: Data("window.quangCaoDaTai=1".utf8))
+            case "/embed/phim": return html(#"""
+            <body style="margin:0"><div class=trong-khung id=q>Quảng cáo trong khung</div><p id=p>Phim</p>
+            <script>window.maxAds=5;setInterval(function(){parent.postMessage({khung:1,qc:document.getElementById('q').getClientRects().length,phim:document.getElementById('p').getClientRects().length,maxAds:window.maxAds},'*')},300)</script>
+            """#)
+            case "/slot": return html("<p>quảng cáo</p>")
+            case "/kin": return html(#"""
+            <!doctype html><meta http-equiv="Content-Security-Policy" content="style-src 'none'"><meta name=viewport content="width=device-width,initial-scale=1"><title>Kín</title>
+            <h1>Trang cấm style</h1><div id=popup class=popup-ads>Nổ hũ</div><a href="https://nhacai.example/"><img id=nhacai src="/anh/9bet.gif" width=380 height=90></a><p id=chu>Nội dung</p>
+            """#)
+            default: return LocalServer.Answer(status: 404)
+            }
+        }
+        servers.append(server)
+        port.value = Int(try await server.start())
+        return port.value
+    }
+
+    /// Giữ máy chủ giả sống tới hết bài.
+    private final class Held: @unchecked Sendable {
+        var value: Int
+        init(_ value: Int) { self.value = value }
+    }
+
+    /// Mở một trang trong thẻ thật, cỡ bằng iPhone.
+    private func openAds(_ path: String, _ rules: String, finds: Bool = true) async throws -> (BrowserModel, BrowserTab, WKWebView) {
+        let port = try await adServer()
+        let model = BrowserModel()
+        await model.blocker.setOwn(rules)
+        model.blocker.setFindsBanners(finds, site: "localhost")
+        let tab = BrowserTab(browser: model)
+        guard let page = URL(string: "http://localhost:\(port)\(path)") else { throw Wrong(text: "link hỏng") }
+        tab.open(page)
+        guard let web = tab.web else { throw Wrong(text: "không mở được thẻ") }
+        web.frame = CGRect(x: 0, y: 0, width: 390, height: 700)
+        UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.windows.first }.first?.addSubview(web)
+        while web.isLoading || web.title?.isEmpty != false { try await Task.sleep(for: .milliseconds(200)) }
+        try await Task.sleep(for: .seconds(2.5))
+        return (model, tab, web)
+    }
+
+    private func ask(_ web: WKWebView, _ script: String, in world: WKContentWorld = .page) async -> Any? {
+        await withCheckedContinuation { done in
+            web.evaluateJavaScript(script, in: nil, in: world) { done.resume(returning: try? $0.get()) }
+        }
+    }
+
+    private func picture(_ web: WKWebView, _ name: String) async {
+        let setting = WKSnapshotConfiguration()
+        setting.snapshotWidth = 390
+        guard let image = try? await web.takeSnapshot(configuration: setting), let data = image.jpegData(compressionQuality: 0.6) else { return }
+        write("ANH \(name) \(data.base64EncodedString())")
+    }
+
+    private func adPage() async throws -> String {
+        let rules = """
+        localhost##.luat:has-text(Quảng cáo)
+        localhost##+js(set, maxAds, 0)
+        localhost##+js(acs, document.addEventListener, popunder)
+        localhost##+js(rmnt, script, xoaToi=1)
+        localhost##+js(aopr, popUpThu)
+        localhost##+js(nowoif)
+        127.0.0.1##.trong-khung
+        127.0.0.1##+js(set, maxAds, 7)
+        /quangcao-thu.js
+        """
+        let (model, tab, web) = try await openAds("/xem", rules)
+        defer { tab.sleep(); web.removeFromSuperview() }
+        await picture(web, "qc-trang-mau")
+        let text = await ask(web, "ketQua()") as? String ?? "không trả lời"
+        await model.blocker.setOwn("")
+        guard let o = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? JSONMap, let seen = o["thay"] as? [String] else { throw Wrong(text: text) }
+        let keep = ["dau", "menu", "tai", "trang", "bia", "ngang", "phim", "chu2"]
+        guard seen == keep else { throw Wrong(text: "còn hiện: \(seen.joined(separator: " ")); \(text)") }
+        let frame = o.object("tuKhung") ?? [:]
+        guard o["maxAds"] as? Int == 0, o["moKhung"] as? Int == 1, o["lanh"] as? Int == 2, o.flag("xoaToi"), o["dungLai"] as? Int == 1, o.flag("mo"), !o.flag("taiQC"),
+              frame["qc"] as? Int == 0, frame["phim"] as? Int == 1, frame["maxAds"] as? Int == 7 else { throw Wrong(text: text) }
+        guard tab.hiddenBanners > 0 else { throw Wrong(text: "không đếm được banner") }
+        return "giữ đủ \(keep.count) phần của trang, ẩn hết quảng cáo, đếm \(tab.hiddenBanners); luật trong khung nhúng chạy"
+    }
+
+    private func strictPage() async throws -> String {
+        let (_, tab, web) = try await openAds("/kin", "")
+        defer { tab.sleep(); web.removeFromSuperview() }
+        let look = "['popup','nhacai','chu'].map(function(i){return document.getElementById(i).getClientRects().length}).join()"
+        guard let seen = await ask(web, look) as? String, seen == "0,0,1" else { throw Wrong(text: "\(await ask(web, look) ?? "")") }
+        tab.startPicking()
+        try await Task.sleep(for: .seconds(1))
+        await picture(web, "qc-khung-trang-kin")
+        guard tab.isPicking, let high = await ask(web, "document.documentElement.lastElementChild.offsetHeight", in: AdPageScript.world) as? Int, high > 90 else { throw Wrong(text: "khung nút không hiện đúng") }
+        return "vẫn ẩn được, khung nút cao \(high)"
+    }
+
+    private func picking() async throws -> String {
+        let (model, tab, web) = try await openAds("/xem", "", finds: false)
+        defer { tab.sleep(); web.removeFromSuperview() }
+        let look = "JSON.parse(ketQua()).thay.join(' ')"
+        guard let before = await ask(web, look) as? String, before.contains("nhacai"), before.contains("day") else { throw Wrong(text: "tắt riêng trang mà vẫn ẩn") }
+        tab.startPicking()
+        try await Task.sleep(for: .seconds(1))
+        let spot = "(function(){var r=document.documentElement.lastElementChild.getBoundingClientRect();return r.top<innerHeight/2?'trên':'dưới'})()"
+        guard tab.isPicking, await ask(web, spot, in: AdPageScript.world) as? String == "trên" else { throw Wrong(text: "khung nút vẫn nằm dưới, đè quảng cáo") }
+        // Bấm nút đổi chỗ, rồi đổi lại.
+        _ = await ask(web, "window.__rpmPick.press('move')", in: AdPageScript.world)
+        guard await ask(web, spot, in: AdPageScript.world) as? String == "dưới" else { throw Wrong(text: "nút đổi chỗ không chạy") }
+        _ = await ask(web, "window.__rpmPick.press('move')", in: AdPageScript.world)
+        func tap(_ x: String, _ y: String) -> String {
+            "(function(){var x=\(x),y=\(y);document.elementFromPoint(x,y).dispatchEvent(new MouseEvent('click',{clientX:x,clientY:y,bubbles:true,cancelable:true,composed:true}))})()"
+        }
+        _ = await ask(web, tap("150", "innerHeight-20"), in: AdPageScript.world)
+        _ = await ask(web, "window.__rpmPick.press('up');window.__rpmPick.press('up')", in: AdPageScript.world)
+        await picture(web, "qc-chon-day")
+        _ = await ask(web, "window.__rpmPick.press('hide')", in: AdPageScript.world)
+        try await Task.sleep(for: .seconds(2))
+        guard model.blocker.ownText == "localhost###day", !tab.isPicking else { throw Wrong(text: "quy tắc ra: \(model.blocker.ownText)") }
+        guard let after = await ask(web, look) as? String, !after.contains("day") else { throw Wrong(text: "chưa ẩn") }
+        tab.reload()
+        try await Task.sleep(for: .seconds(4))
+        guard let again = await ask(web, look) as? String, !again.contains("day"), again.contains("nhacai") else { throw Wrong(text: "tải lại thì hiện lại") }
+        // Khung nhúng của máy chủ khác cũng chạm được.
+        tab.startPicking()
+        try await Task.sleep(for: .seconds(1))
+        _ = await ask(web, "document.getElementById('khung').scrollIntoView({block:'center'})", in: AdPageScript.world)
+        try await Task.sleep(for: .milliseconds(500))
+        let middle = "document.getElementById('khung').getBoundingClientRect()"
+        _ = await ask(web, tap("\(middle).left+150", "\(middle).top+120"), in: AdPageScript.world)
+        _ = await ask(web, "window.__rpmPick.press('hide')", in: AdPageScript.world)
+        try await Task.sleep(for: .seconds(2))
+        guard model.blocker.ownText.contains("localhost###khung") else { throw Wrong(text: "không chọn được khung nhúng: \(model.blocker.ownText)") }
+        // Lời nhắc hoàn tác.
+        guard let undo = model.notice?.action else { throw Wrong(text: "không có lời nhắc hoàn tác") }
+        undo()
+        try await Task.sleep(for: .seconds(4))
+        let end = await ask(web, look) as? String ?? ""
+        let rules = model.blocker.ownText
+        await model.blocker.setOwn("")
+        model.blocker.setFindsBanners(true, site: "localhost")
+        guard rules == "localhost###day", end.contains("khung") else { throw Wrong(text: "hoàn tác không chạy: \(rules) / \(end)") }
+        return "khung nút tự lên trên, đổi chỗ được, ẩn thanh đáy và khung nhúng, tải lại vẫn ẩn, hoàn tác được"
+    }
+
+    /// Một quy tắc WebKit không hiểu làm mất cả nhóm 40 quy tắc đi cùng, mà không báo gì.
+    private func hideRules() async throws -> String {
+        var texts: [String] = []
+        for source in AdBlocker.sources where source.isDefault {
+            for address in source.addresses {
+                if let (data, status) = try? await get(address), status == 200 { texts.append(String(decoding: data, as: UTF8.self)); break }
+            }
+        }
+        let made = await FilterConverter.convert(texts)
+        let selectors = made.hide.compactMap { rule in
+            ((try? JSONSerialization.jsonObject(with: Data(rule.utf8))) as? JSONMap)?.object("action")?.text("selector")
+        }
+        let web = WKWebView(frame: .zero)
+        web.loadHTMLString("<p>x</p>", baseURL: nil)
+        try await Task.sleep(for: .seconds(1))
+        let test = "(function(a){var f=document.createDocumentFragment(),bad=[],n=0;function ok(s){try{f.querySelector(s);return true}catch(e){return false}}a.forEach(function(s){if(ok(s))return;n++;s.split(', ').forEach(function(p){if(!ok(p))bad.push(p)})});return JSON.stringify([n,bad.length,bad.slice(0,25)])})"
+        let answer = await ask(web, test + "(\(PageRules.json(selectors)))") as? String ?? "không trả lời"
+        guard answer.hasPrefix("[0,") else { throw Wrong(text: "\(texts.count) danh sách, \(selectors.count) nhóm, hỏng: \(answer)") }
+        return "\(texts.count) danh sách, \(selectors.count) nhóm, không nhóm nào hỏng"
     }
 
     private func bigFile() async throws -> String {

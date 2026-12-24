@@ -57,6 +57,8 @@ final class BrowserTab: NSObject, Identifiable {
     private(set) var isDesktop = false
     private(set) var blockedPopups = 0
     private(set) var blockedJumps = 0
+    /// Số banner trang này tự nhận biết và ẩn.
+    private(set) var hiddenBanners = 0
     var picture: UIImage?
 
     @ObservationIgnored weak var browser: BrowserModel?
@@ -72,6 +74,11 @@ final class BrowserTab: NSObject, Identifiable {
     @ObservationIgnored private var known: [URL: String] = [:]
     @ObservationIgnored private var filmFrame: WKFrameInfo?
     @ObservationIgnored private var rulesInUse: [ObjectIdentifier] = []
+    /// Script chặn quảng cáo đang gắn: cho trang nào, bộ luật nào, và những khung nào đã có luật.
+    @ObservationIgnored private var scriptsInUse = ""
+    @ObservationIgnored private var scriptHosts = Set<String>()
+    /// Địa chỉ đang mở dở, chưa hiện lên thanh địa chỉ.
+    @ObservationIgnored private var aim = ""
 
     /// Không có `browser` là thẻ ẩn của `LinkFinder`: câm, không hỏi, không mở gì ra ngoài.
     init(browser: BrowserModel?, url: String = "", title: String = "") {
@@ -95,18 +102,11 @@ final class BrowserTab: NSObject, Identifiable {
         config.preferences.javaScriptCanOpenWindowsAutomatically = false
         // Không có phần này nhiều trang nhận ra đây không phải Safari và từ chối phát.
         config.applicationNameForUserAgent = "Version/18.0 Mobile/15E148 Safari/604.1"
-        config.userContentController.addUserScript(
-            WKUserScript(source: CaptureScript.source, injectionTime: .atDocumentStart, forMainFrameOnly: false))
+        addBasicScripts(config.userContentController)
         config.userContentController.add(ScriptRelay(self), name: "media")
-        config.userContentController.addUserScript(
-            WKUserScript(source: PagePlayerScript.source, injectionTime: .atDocumentStart, forMainFrameOnly: false,
-                         in: PagePlayerScript.world))
         config.userContentController.add(ScriptRelay(self), contentWorld: PagePlayerScript.world, name: "film")
-        config.userContentController.add(ScriptRelay(self), name: "picker")
-        if browser == nil {
-            config.userContentController.addUserScript(
-                WKUserScript(source: PagePlayerScript.starter, injectionTime: .atDocumentEnd, forMainFrameOnly: false))
-        }
+        config.userContentController.add(ScriptRelay(self), contentWorld: AdPageScript.world, name: "picker")
+        config.userContentController.add(ScriptRelay(self), contentWorld: AdPageScript.world, name: "ads")
 
         let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 700), configuration: config)
         web.navigationDelegate = self
@@ -115,6 +115,7 @@ final class BrowserTab: NSObject, Identifiable {
         web.isFindInteractionEnabled = true
         self.web = web
         rulesInUse = []
+        scriptsInUse = ""
         let sync: @Sendable () -> Void = { [weak self] in Task { @MainActor in self?.sync() } }
         watchers = [
             web.observe(\.title) { _, _ in sync() },
@@ -131,6 +132,19 @@ final class BrowserTab: NSObject, Identifiable {
             self.state = nil
         } else if !showsStart, let address = URL(string: url) {
             load(address)
+        }
+    }
+
+    /// Các script lúc nào cũng có, không dính tới chặn quảng cáo.
+    private func addBasicScripts(_ controller: WKUserContentController) {
+        controller.addUserScript(
+            WKUserScript(source: CaptureScript.source, injectionTime: .atDocumentStart, forMainFrameOnly: false))
+        controller.addUserScript(
+            WKUserScript(source: PagePlayerScript.source, injectionTime: .atDocumentStart, forMainFrameOnly: false,
+                         in: PagePlayerScript.world))
+        if browser == nil {
+            controller.addUserScript(
+                WKUserScript(source: PagePlayerScript.starter, injectionTime: .atDocumentEnd, forMainFrameOnly: false))
         }
     }
 
@@ -228,6 +242,7 @@ final class BrowserTab: NSObject, Identifiable {
     /// Quy tắc gắn theo từng trang: trang được cho phép thì gỡ hết.
     func applyRules(for address: String) {
         guard let web, let blocker = browser?.blocker else { return }
+        applyScripts(for: address)
         let wanted = blocker.isActive(on: WebAddress.site(address)) ? blocker.rules : []
         let ids = wanted.map { ObjectIdentifier($0) }
         guard ids != rulesInUse else { return }
@@ -237,16 +252,51 @@ final class BrowserTab: NSObject, Identifiable {
         wanted.forEach { controller.add($0) }
     }
 
+    /// Bộ luật hay công tắc vừa đổi. Đang mở dở trang khác thì gắn cho trang đó, không phải trang cũ.
+    func refreshRules() { applyRules(for: isLoading && !aim.isEmpty ? aim : url) }
+
+    /// Luật chạy bằng script thì gắn theo máy chủ của trang sắp mở, vì script đầu trang không kịp hỏi lại app.
+    private func applyScripts(for address: String) {
+        guard let web, let blocker = browser?.blocker else { return }
+        let site = WebAddress.site(address), host = URL(string: address)?.host?.lowercased() ?? ""
+        let on = blocker.isActive(on: site) && !host.isEmpty
+        let key = on ? "\(host) \(blocker.stamp)" : ""
+        guard key != scriptsInUse else { return }
+        scriptsInUse = key
+        scriptHosts = []
+        let controller = web.configuration.userContentController
+        controller.removeAllUserScripts()
+        addBasicScripts(controller)
+        guard on else { return }
+        controller.addUserScript(WKUserScript(source: AdPageScript.engine(finds: blocker.findsBanners(on: site)),
+                                              injectionTime: .atDocumentStart, forMainFrameOnly: false, in: AdPageScript.world))
+        addScripts(for: host, isFrame: false)
+    }
+
+    /// Khung nhúng của máy chủ khác (trình phát, quảng cáo) có luật riêng thì gắn thêm trước khi nó tải.
+    private func addScripts(for host: String, isFrame: Bool) {
+        guard let web, let blocker = browser?.blocker, !scriptsInUse.isEmpty, !host.isEmpty, scriptHosts.count < 60,
+              scriptHosts.insert(host).inserted else { return }
+        let found = blocker.pageRules(host, isFrame: isFrame)
+        let controller = web.configuration.userContentController
+        if !found.calls.isEmpty {
+            controller.addUserScript(WKUserScript(source: Scriptlets.script(found.calls, host: host),
+                                                  injectionTime: .atDocumentStart, forMainFrameOnly: false))
+        }
+        if !found.isEmpty {
+            controller.addUserScript(WKUserScript(source: AdPageScript.rules(found, host: host),
+                                                  injectionTime: .atDocumentStart, forMainFrameOnly: false, in: AdPageScript.world))
+        }
+    }
+
     /// Thanh chọn phần tử đang hiện trên trang: nút nổi của app phải nhường chỗ.
     private(set) var isPicking = false
 
     func startPicking() {
         guard let web, !showsStart else { return }
         isPicking = true
-        web.evaluateJavaScript(PickerScript.source) { [weak self] _, error in
-            // Script không trả giá trị nên WebKit có thể báo lỗi kiểu; chỉ tắt khi thật sự không hiện được thanh chọn.
-            guard error != nil else { return }
-            web.evaluateJavaScript("!!window.__rpmPick") { on, _ in if on as? Bool != true { self?.isPicking = false } }
+        web.evaluateJavaScript(PickerScript.source, in: nil, in: AdPageScript.world) { [weak self] result in
+            if (try? result.get()) as? Bool != true { self?.isPicking = false }
         }
     }
 
@@ -270,6 +320,11 @@ final class BrowserTab: NSObject, Identifiable {
                 }
             }
         }
+    }
+
+    fileprivate func hid(_ body: Any) {
+        guard let info = body as? JSONMap, let n = info["n"] as? Int, n > 0 else { return }
+        hiddenBanners += min(n, 100)
     }
 
     // MARK: - Bắt video
@@ -467,6 +522,7 @@ final class BrowserTab: NSObject, Identifiable {
         known = [:]
         blockedPopups = 0
         blockedJumps = 0
+        hiddenBanners = 0
     }
 }
 
@@ -479,6 +535,7 @@ private final class ScriptRelay: NSObject, WKScriptMessageHandler {
         switch message.name {
         case "picker": tab?.picked(message.body)
         case "film": tab?.filmMoved(message)
+        case "ads": tab?.hid(message.body)
         default: tab?.received(message.body)
         }
     }
@@ -494,7 +551,10 @@ extension BrowserTab: WKNavigationDelegate {
         let address = target.absoluteString
         let inBrowser = ["http", "https", "about", "data", "blob", "javascript"].contains(scheme)
         guard let frame = action.targetFrame else { return (.allow, preferences) } // cửa sổ mới: createWebViewWith lo
-        guard frame.isMainFrame else { return (inBrowser ? .allow : .cancel, preferences) }
+        guard frame.isMainFrame else {
+            if inBrowser { addScripts(for: target.host?.lowercased() ?? "", isFrame: true) }
+            return (inBrowser ? .allow : .cancel, preferences)
+        }
 
         if BrowserModel.isPikPakLink(address) {
             browser?.sendToPikPak(address)
@@ -512,6 +572,7 @@ extension BrowserTab: WKNavigationDelegate {
             return (.cancel, preferences)
         }
         expected = true
+        aim = address
         applyRules(for: address)
         return (.allow, preferences)
     }
