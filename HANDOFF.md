@@ -4,8 +4,9 @@ Bàn giao cho phiên làm app iPhone. Viết 22/12/2026 11:30. **Đọc mục 0 
 Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ ghi tên secret.
 
 ## 0. Trạng thái
-- **Bản mới nhất: Bản 11** (24/12 12:19, thẻ `ban-11`, commit `200e5a2`, CFBundleVersion 11, 55 MB; đã mở gói kiểm; Sơn 11:30: "Em viết rồi build luôn đi, a test 1 thể"). Gồm mục 28, 29. Đã đạt bài thử giả lập (lượt 51510087356, 51513002186). **ĐANG CHỜ SƠN THỬ:** Cohere Nano trên iPhone thật (mục 27), dịch bằng khoá thật, chọn Gemini hoặc Groq. Releases giữ Bản 9, 10, 11. Muốn dựng Bản 12 phải chờ Sơn nói "build".
-- **Đang bàn cho Bản 12 (chưa viết mã, chưa được phép dựng):** lấy vài tính năng từ PlayerM sang (mục 30), gom cùng lỗi Sơn báo khi thử Bản 11. Chờ Sơn chọn.
+- **Bản mới nhất: Bản 12** (25/12 01:10, thẻ `ban-12`, commit `d985d2e`, CFBundleVersion 12, 55 MB; đã mở gói kiểm, đủ thư viện; Sơn 24/12 23:31: "Xong rồi build luôn nhé, rồi sáng mai a test"). Gồm chặn quảng cáo ngang Android (mục 31) và bốn phần xem phim: chữ sớm muộn, cỡ và vị trí chữ, tự sang tập kế, bảng tên riêng (mục 32). **ĐANG CHỜ SƠN THỬ.** Releases giữ Bản 10, 11, 12. Muốn dựng Bản 13 phải chờ Sơn nói "build".
+- **Mã Bản 12 làm trên nhánh `claude/ios-adblock-yjd8lw`** (dựng từ nhánh đó, đi thẳng từ `main` ở `4b7405c`). Chưa gộp vào `main` thì phiên sau làm tiếp từ nhánh này; đẩy lên `main` phải là commit có `[skip ci]`, không thì máy tự dựng thêm bản.
+- **Bản 11** (24/12 12:19, thẻ `ban-11`, commit `200e5a2`, CFBundleVersion 11, 55 MB; đã mở gói kiểm; Sơn 11:30: "Em viết rồi build luôn đi, a test 1 thể"). Gồm mục 28, 29. Đã đạt bài thử giả lập (lượt 51510087356, 51513002186). **ĐANG CHỜ SƠN THỬ:** Cohere Nano trên iPhone thật (mục 27), dịch bằng khoá thật, chọn Gemini hoặc Groq.
 - **Bản 10** (24/12 11:20, thẻ `ban-10`, commit `e64d8f0`, CFBundleVersion 10, 55 MB; đã mở gói kiểm). Gồm mục 27. Bài thử nghe và bộ dịch đạt trên cả hai loại máy giả lập (lượt 51499403340, 51499407038). **ĐANG CHỜ SƠN THỬ:** Cohere Nano trên iPhone thật (RAM, nóng máy, độ đúng trên phim thật), Gemini dịch trước với khoá thật.
 - **Bản 9** (23/12 18:29, thẻ `ban-9`, commit `823950d`, CFBundleVersion 9, 55 MB; đã mở gói kiểm, đủ thư viện). Gồm mục 22, 23, 24. **ĐANG CHỜ SƠN THỬ.**
 - Bản 8 (23/12, mục 21), Bản 7 (23/12, mục 18–20): xem dưới "Việc kế tiếp".
@@ -196,8 +197,8 @@ Việc cụ thể khi mở giai đoạn 1:
 **Sơn chốt 22/12 15:37:** làm trình duyệt trước; làm như bên readerPM. **Tải nền thì Sơn không muốn bỏ hẳn:** phần Tải về phải giữ màn hình sáng khi đang tải, mở lại app thì tải tiếp. Trang Sơn hay xem là trang phim hoạt hình 3D; vẫn theo ranh giới mục 1: bắt link chung cho mọi trang, không viết riêng cho trang nào, không ghim sẵn.
 
 - **Có:** nhiều thẻ (giữ 5 trang trong bộ nhớ, mở lại app còn thẻ), trang đầu với ô ghim và trang vừa xem, lịch sử, thanh địa chỉ có gợi ý, tìm trong trang, trang cho máy tính, giữ link để mở thẻ mới, chia sẻ, mở bằng Safari, chặn quảng cáo, giữ cửa sổ bật lên và chuyển trang lạ (bấm lời nhắc để mở), link chia sẻ PikPak/magnet/ed2k mở tấm "Thêm vào PikPak".
-- **Khác readerPM, iPhone không làm được hoặc chưa làm:** không có scriptlet và luật `:has-text` của uBlock, không đếm được số mục đã chặn, chưa có chọn phần tử để ẩn, chưa nhận diện banner tự chế của trang, DNS riêng và tách gói: có từ Bản 5 (mục 15).
-- **Chặn quảng cáo:** tải EasyList, ABPVN, uBlock, Peter Lowe (EasyPrivacy tắt sẵn vì nặng), đổi sang `WKContentRuleList`, 25.000 quy tắc một danh sách, danh sách hỏng thì chia đôi. Bản nháp Python thử trên danh sách thật ra khoảng 60.000 quy tắc chặn, 12.500 ẩn; **bản Swift và việc WebKit có nhận hay không thì chưa thử**. Mỗi tuần tự làm mới.
+- **Khác readerPM, iPhone không làm được hoặc chưa làm:** không đếm được số mục đã chặn. (Scriptlet, `:has-text`, nhận biết banner, chọn phần tử để ẩn: đã có, xem mục 17 và 31.) DNS riêng và tách gói: có từ Bản 5 (mục 15).
+- **Chặn quảng cáo:** tải EasyList, ABPVN, uBlock, Peter Lowe (EasyPrivacy tắt sẵn vì nặng), đổi sang `WKContentRuleList`, 25.000 quy tắc một danh sách, danh sách hỏng thì chia đôi. Bản nháp Python thử trên danh sách thật ra khoảng 60.000 quy tắc chặn, 12.500 ẩn; đã thử bản Swift ngày 24/12: WebKit nhận hết (mục 31). Mỗi tuần tự làm mới.
 - **Bắt video:** `capture.js` (chuỗi trong `CaptureScript.swift` phải giống `research/capture/capture.js`, thêm `ua`). Chạy lại bài thử Chromium 7/7. App đọc trước HLS để hiện chất lượng, độ dài; luồng có khoá bản quyền thì không cho phát.
 - **Phát:** VLC, gửi kèm Referer và User-Agent. VLC 3 không nhận cookie nên trang đòi cookie có thể không phát được. Đoạn HLS có "đầu giả" chưa làm sạch (làm chung với phần Tải về). Phim web không lưu vào Tiếp tục xem.
 - Tab Trình duyệt được xoay ngang (`ScreenOrientation.base`), các tab khác đứng dọc.
@@ -408,12 +409,13 @@ Sơn đồng ý cả ba câu hỏi ở mục 28.
 3. Hết phim tự sang tập kế: `PlayerModel` lúc `.ended` thì đóng, `playNext()` đã có sẵn. Chờ Sơn chọn: tự sang luôn, hay đếm ngược và có nút huỷ.
 4. Bảng tên riêng khi dịch: gửi kèm trong lời dặn của `TranslateFormat`. Chờ Sơn chọn lưu theo thư mục phim hay dùng chung.
 5. Phụ đề có sẵn của trang web: `CaptureScript` chưa bắt file .vtt/.srt hay `textTracks`. Việc lớn hơn, để sau.
+- Mục 1 tới 4 đã làm trong Bản 12, xem mục 32.
 - Chưa cần: chọn Qwen cho Groq (đã có 9 mô hình Gemini), vạch chương, lặp A–B, bỏ qua mở đầu, danh sách câu.
 
 ## 31. Chặn quảng cáo ngang bản Android (24/12, Sơn 23:01: "Gắn repo và viết đi")
 **Vì sao:** Sơn thử Bản 11, một trang vẫn hiện khung quảng cáo; quảng cáo dính đáy thì bị khung nút "Chọn phần tử để ẩn" nằm đè lên, không chạm được. Đọc mã Android (`assets/rpm/adblock.js`, `WebAdBlock.java`) thì iOS thiếu: tự nhận biết banner, luật ẩn nâng cao, scriptlet, ba danh sách uBlock.
 
-**Đã viết (chưa dựng bản cài):**
+**Đã viết:**
 1. **Khung chọn phần tử** (`PickerScript`): thấy có thứ dính đáy thì khung nút tự lên đầu trang; đang đè lên khối vừa chọn cũng tránh; nút "↑ Lên / ↓ Xuống" đổi chỗ bằng tay (đã bấm thì thôi tự nhảy). Có tấm trong suốt hứng chạm nên chọn được cả khung nhúng của máy chủ khác (bản cũ và Android chạm vào đó là rơi vào khung). Chạy trong thế giới riêng `rpm-ads`, trang không giả tin được.
 2. **Tự nhận biết banner** (`AdPageScript`, từ phần 7 của `adblock.js`): theo tên khối, khung nổi, dáng banner, nơi link dẫn tới, chữ nhà cái. Công tắc chung "Tự nhận biết banner quảng cáo" (bật sẵn, `adblock.banners`) và "Tự ẩn banner trên <trang>" (`adblock.banners.off`) trong bảng Chặn quảng cáo; bảng ghi số banner đã ẩn. Trang mà bộ lọc ghi `$generichide` thì không chạy.
    - Chặt hơn Android để khỏi ẩn nhầm: tên như `downloads-top`, `popup-add` không tính; khối mang tên quảng cáo mà bọc trình phát, menu, tiêu đề, nhiều chữ hay nhiều link thì giữ; đầu trang, menu, ô tìm không bao giờ ẩn cả khối.
@@ -426,6 +428,8 @@ Sơn đồng ý cả ba câu hỏi ở mục 28.
 
 **iPhone không làm được như Android:** xem từng yêu cầu mạng (nên không đếm được số mục chặn, không thay bằng file giả `$redirect`), quy tắc mạng viết bằng regex, `$csp`, `$removeparam`.
 
+**Đã thử:** trên WebKit thật của iPhone giả lập (lượt 51628739542): bộ lọc 77.743 quy tắc, từ chối 0; 12.406 nhóm quy tắc ẩn đều hợp lệ (trước đó luật `:has` lồng nhau làm mất cả nhóm 40 quy tắc mà không báo); trang mẫu giữ đủ menu, bìa phim, trình phát, ẩn hết quảng cáo; luật và scriptlet chạy cả trong khung nhúng; trang cấm `<style>` vẫn ẩn được; khung chọn phần tử: tự tránh đáy, đổi chỗ, ẩn khung nhúng, tải lại vẫn ẩn, hoàn tác. Thử nhanh không cần Mac: `research/chan-quang-cao/thu.js`. **Chưa thử:** trang thật Sơn gặp lỗi, iPhone thật, trang nào bị ẩn nhầm.
+
 **Chưa làm, chờ Sơn chọn:** cả Android lẫn iOS đều bỏ qua dòng `!#include` trong danh sách uBlock, nên thiếu khoảng 30.000 dòng luật (`filters-general`, `filters-mobile`, `filters-2020` tới `filters-2026`). Thêm vào thì chặn mạnh hơn, bộ lọc nặng hơn, lần đầu nạp lâu hơn.
 
 ## 32. Bốn phần xem phim cho Bản 12 (24/12, Sơn 23:32: "Làm luôn chỉnh phụ đề cỡ chữ tập kế và bảng tên riêng ở bản này luôn")
@@ -435,3 +439,5 @@ Sơn không chọn hai câu hỏi ở mục 30 nên làm theo đề xuất: đ�
 3. **Tập kế** (`PlayerModel.finished`, `upNext`): hết phim thì đếm 10 giây, "Huỷ" là đứng lại, "Xem luôn" là sang ngay. Rời app giữa lúc đếm cũng dừng đếm. Tập cuối, phim web, Telegram thì đóng như cũ. Công tắc: Cài đặt → Xem phim (`player.autonext`, bật sẵn).
 4. **Bảng tên riêng** (`NameList`, mở từ bảng Phụ đề khi đang bật dịch): mỗi thư mục phim một bảng (Application Support/`ten-rieng`), phim web dùng chung một bảng, Telegram theo cuộc trò chuyện. Gửi kèm lời dặn (`TranslateFormat.system(fixed:)`) cho cả Gemini và Groq; quá 40 tên thì chỉ gửi tên có mặt trong đoạn đang dịch. Sửa bảng thì chỉ dịch lại những câu có tên vừa đổi.
 
+**Đã thử trên giả lập (lượt 51636098142, 51628739542):** sớm muộn đúng với file rời, nhớ riêng từng phim; độ lệch vào tới VLC; phụ đề trong phim to gấp đôi và nhấc 40% đúng chỗ, mở lại đúng rãnh; đếm ngược 10,4 giây rồi sang tập 2, Huỷ thì đứng, tập cuối thì đóng; bảng tên dùng chung cho cả thư mục và nằm trong lời dặn. **Chưa thử:** bảng tên với khoá Gemini, Groq thật; phụ đề dạng ảnh; NAS và PikPak khi mở lại phim để đổi cỡ chữ.
+- Bài thử mới cần `research/tieng/phu-de.mkv`: mỗi giây một câu, vì VLC không hiện câu đã bắt đầu trước lúc chọn rãnh.
