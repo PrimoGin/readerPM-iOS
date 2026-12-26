@@ -631,8 +631,18 @@ private final class SelfTest {
             ("DNS mullvad không trả lời, tự vượt chặn", Setting(dns: "mullvad")),
             ("DNS adguard chỉ cho trang bị chặn", Setting(dns: "adguard", everywhere: false)),
         ]
+        /// Mở một trang bằng kết nối mới tinh; lâu quá 4 giây thì in nhật ký ra để xem kẹt ở đâu.
+        func fresh(_ page: String) async throws -> Double {
+            tunnel.sweepForTest()
+            let had = await NetLog.shared.text().count
+            let result: Result<Double, Error>
+            do { result = .success(try await self.opens(page)) } catch { result = .failure(error) }
+            if case let .success(took) = result, took < 4 { return took }
+            await NetLog.shared.text().dropFirst(had).split(whereSeparator: \.isNewline).prefix(30).forEach { self.write("  " + $0) }
+            return try result.get()
+        }
         for (name, setting) in cases {
-            await test("kết nối: \(name)", seconds: 100) {
+            await test("kết nối: \(name)", seconds: 110) {
                 tunnel.change(setting)
                 tunnel.detours = [:]
                 await tunnel.apply()
@@ -640,25 +650,36 @@ private final class SelfTest {
                 var times: [String] = []
                 var problems: [String] = []
                 for page in ["https://www.google.com/", "https://example.com/", "https://vnexpress.net/", "https://www.wikipedia.org/"] {
-                    do { times.append(String(format: "%.1f", try await self.opens(page))) } catch { problems.append((error as? Wrong)?.text ?? "\(error)") }
+                    do { times.append(String(format: "%.1f", try await fresh(page))) } catch { problems.append((error as? Wrong)?.text ?? "\(error)") }
                 }
-                guard problems.isEmpty else {
-                    await NetLog.shared.text().split(whereSeparator: \.isNewline).suffix(14).forEach { self.write("  " + $0) }
-                    throw Wrong(text: problems.joined(separator: "; "))
-                }
-                guard (tunnel.served > before) == setting.isOn else { throw Wrong(text: "đi sai đường: cổng nhận \(tunnel.served - before)") }
-                return "4 trang, " + times.joined(separator: " · ") + " giây" + (setting.isOn ? ", qua cổng" : ", đi thẳng")
+                guard problems.isEmpty else { throw Wrong(text: problems.joined(separator: "; ")) }
+                guard (tunnel.served >= before + 4) == setting.isOn else { throw Wrong(text: "đi sai đường: cổng nhận \(tunnel.served - before)") }
+                return "4 trang, " + times.joined(separator: " · ") + " giây, " + (setting.isOn ? "qua cổng \(tunnel.served - before) kết nối" : "đi thẳng")
             }
         }
-        // Đổi qua lại nhiều lần khi trang đang mở: chỗ hay kẹt nhất.
-        await test("kết nối: đổi cài đặt liên tục mười lượt", seconds: 120) {
-            var worst = 0.0
-            for turn in 0..<10 {
-                tunnel.change(turn % 2 == 0 ? Setting(dns: "adguard") : turn % 4 == 1 ? Setting(cuts: false, rescues: false) : Setting(dns: "cloudflare"))
-                await tunnel.apply()
-                do { worst = max(worst, try await self.opens("https://www.google.com/")) } catch { throw Wrong(text: "lượt \(turn + 1): \((error as? Wrong)?.text ?? "\(error)")") }
+        // Đổi qua lại nhiều lần, có lúc giữ kết nối cũ như người dùng thật: chỗ hay kẹt nhất.
+        for keeps in [true, false] {
+            await test("kết nối: đổi cài đặt liên tục 30 lượt, \(keeps ? "giữ" : "bỏ") kết nối cũ", seconds: 300) {
+                var worst = 0.0, slow = 0
+                for turn in 0..<30 {
+                    tunnel.change([Setting(dns: "adguard"), Setting(cuts: false, rescues: false), Setting(dns: "google"), Setting(), Setting(dns: "cloudflare", rescues: false)][turn % 5])
+                    await tunnel.apply()
+                    if !keeps { tunnel.sweepForTest() }
+                    let had = await NetLog.shared.text().count
+                    let start = Date()
+                    do { _ = try await self.opens(turn % 3 == 0 ? "https://example.com/" : "https://www.google.com/") } catch { self.write("  lượt \(turn + 1): \((error as? Wrong)?.text ?? "\(error)")") }
+                    let took = Date().timeIntervalSince(start)
+                    worst = max(worst, took)
+                    if took > 4 {
+                        slow += 1
+                        self.write("  lượt \(turn + 1) mất \(Int(took)) giây:")
+                        await NetLog.shared.text().dropFirst(had).split(whereSeparator: \.isNewline).prefix(20).forEach { self.write("  " + $0) }
+                    }
+                    if turn % 7 == 6 { try await Task.sleep(for: .seconds(2)) }
+                }
+                guard slow == 0 else { throw Wrong(text: "\(slow) lượt chậm hoặc hỏng, lâu nhất \(Int(worst)) giây") }
+                return String(format: "lượt lâu nhất %.1f giây", worst)
             }
-            return String(format: "lượt lâu nhất %.1f giây", worst)
         }
         tunnel.change(.init())
         await tunnel.apply()

@@ -23,7 +23,7 @@ final class SettingsTests: XCTestCase {
     private func row(_ words: String, _ note: String) {
         let row = button("Mạng và DNS")
         XCTAssertTrue(row.waitForExistence(timeout: 15), note)
-        XCTAssertTrue(row.label.contains(words), "\(note): đang ghi \(row.label)")
+        XCTAssertTrue(words.isEmpty || row.label.contains(words), "\(note): đang ghi \(row.label)")
     }
 
     private func pick(_ name: String) {
@@ -48,7 +48,7 @@ final class SettingsTests: XCTestCase {
             row(name, "quay ra sau khi chọn \(name)")
             button("Mạng và DNS").tap()
             let now = button("DNS cho trình duyệt")
-            XCTAssertTrue(now.waitForExistence(timeout: 6) && now.label.contains(name), "mở lại sau khi chọn \(name): \(now.label)")
+            XCTAssertTrue(now.waitForExistence(timeout: 6) && (now.label + " \(now.value ?? "")").contains(name), "mở lại sau khi chọn \(name): \(now.label) \(now.value ?? "")")
             back()
             sleep(1)
         }
