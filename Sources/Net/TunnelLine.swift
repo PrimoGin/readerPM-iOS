@@ -22,9 +22,10 @@ final class TunnelLine: @unchecked Sendable {
     /// Cách hỏi tên miền không nối được tới đâu cả: tách kiểu khác cũng vô ích.
     private var dead = Set<String>()
     private var tried = Set<String>()
-    /// Đã có DNS nào trả lời chưa.
-    private var isKnown = false
     private var usedLast = false
+    private var hasMore: Bool { !plan.isEmpty || !usedLast }
+    /// Quá chừng này mà chưa vào được thì bỏ các cách còn lại, thử thẳng như Safari.
+    private static let detourTime: TimeInterval = 25
     private var place = ""
     private var connectedIn = 0
     /// Đã có lần nào hỏng khi mạng vẫn còn.
@@ -140,9 +141,9 @@ final class TunnelLine: @unchecked Sendable {
     private func next() {
         guard !isClosed else { return }
         while let first = plan.first, dead.contains(first.way.id) { plan.removeFirst() }
-        if plan.isEmpty && !isKnown && !usedLast && !tunnel.isOffline {
+        if (plan.isEmpty || Date().timeIntervalSince(began) > Self.detourTime) && !usedLast && !tunnel.isOffline {
             usedLast = true
-            plan = tunnel.lastResort(for: host)
+            plan = tunnel.lastResort(for: host).filter { !dead.contains($0.way.id) }
         }
         guard !plan.isEmpty, Date().timeIntervalSince(began) < Self.patience else { return giveUp() }
         let step = plan.removeFirst()
@@ -153,7 +154,6 @@ final class TunnelLine: @unchecked Sendable {
                 guard !self.isClosed else { return }
                 switch found {
                 case let .places(places):
-                    self.isKnown = true
                     self.connect(Array(places.prefix(3)), step)
                 case .nothing:
                     self.notes.append("\(step.way.name): không có trang này hoặc DNS chặn")
@@ -312,7 +312,7 @@ final class TunnelLine: @unchecked Sendable {
             guard from === self.far, !self.isClosed else { return }
             guard let data, let first = data.first else { return self.broke(from, Self.reason(error)) }
             // 0x15: máy chủ (hoặc bộ lọc) chê gói chào, có thể vì cách tách.
-            if first == 0x15 && !self.plan.isEmpty { return self.broke(from, "chê gói đầu") }
+            if first == 0x15 && self.hasMore { return self.broke(from, "chê gói đầu") }
             self.isAnswered = true
             self.report(answer: Self.ms(start))
             self.toNear(data, complete, from)
@@ -323,7 +323,7 @@ final class TunnelLine: @unchecked Sendable {
                 self.toFar(early, false)
             }
         }
-        guard !plan.isEmpty else { return }
+        guard hasMore else { return }
         queue.asyncAfter(deadline: .now() + 10) {
             if from === self.far && !self.isAnswered { self.broke(from, "10 giây không trả lời") }
         }

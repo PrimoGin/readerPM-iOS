@@ -393,11 +393,11 @@ final class WebTunnel: @unchecked Sendable {
         return out
     }
 
-    /// Không DNS nào ngoài kia trả lời (nhà mạng chặn cả DNS): hỏi DNS của máy còn hơn là không vào được trang nào.
+    /// Mọi đường vòng đều hỏng: thử đúng như Safari, hỏi DNS của máy và gửi nguyên gói. Trang nào Safari vào được thì app cũng phải vào được.
     func lastResort(for host: String) -> [Attempt] {
         let s = setting
-        guard s.rescues, !s.startsAtMachine, !Self.isLocal(host), SecureDNS.fixed[host] == nil else { return [] }
-        return (s.cuts ? [Attempt(way: .machine, cut: s.cut)] : []) + [Attempt(way: .machine, cut: nil)]
+        guard s.rescues, !Self.isLocal(host), SecureDNS.fixed[host] == nil else { return [] }
+        return (s.cuts && !s.startsAtMachine ? [Attempt(way: .machine, cut: s.cut)] : []) + [Attempt(way: .machine, cut: nil)]
     }
 
     /// Trang trả chứng chỉ của nơi khác: DNS của máy có thể đã đưa địa chỉ giả. `true` là lần sau sẽ hỏi DNS khác.
