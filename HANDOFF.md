@@ -5,7 +5,7 @@ Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ gh
 
 ## 0. Trạng thái
 - **Bản mới nhất: Bản 12** (25/12 01:10, thẻ `ban-12`, commit `d985d2e`, CFBundleVersion 12, 55 MB; đã mở gói kiểm, đủ thư viện; Sơn 24/12 23:31: "Xong rồi build luôn nhé, rồi sáng mai a test"). Gồm chặn quảng cáo ngang Android (mục 31) và bốn phần xem phim: chữ sớm muộn, cỡ và vị trí chữ, tự sang tập kế, bảng tên riêng (mục 32). **ĐANG CHỜ SƠN THỬ.** Releases giữ Bản 10, 11, 12. Muốn dựng Bản 13 phải chờ Sơn nói "build".
-- **ĐÃ VIẾT, CHƯA DỰNG (26/12, nằm trên `main`), chờ Sơn nói "build" cho Bản 13:** mạng của trình duyệt và nhật ký mạng (mục 34, 37); mục Cài đặt nhóm 1 và 2 (mục 36, Sơn 13:19: "Làm nhóm 1 và 2"). Nhóm 3 ở mục 35 chưa được chọn.
+- **ĐÃ VIẾT, CHƯA DỰNG (26/12, nằm trên `main`), chờ Sơn nói "build" cho Bản 13:** mạng của trình duyệt và nhật ký mạng (mục 34, 37, 38); mục Cài đặt nhóm 1 và 2 (mục 36, Sơn 13:19: "Làm nhóm 1 và 2"). Nhóm 3 ở mục 35 chưa được chọn.
 - **Sơn gửi video lỗi mạng 26/12 13:33** (Bản 12): google.com không mở được trên cả Wi-Fi và 5G; màn DNS hiện lại lựa chọn cũ. Phân tích và phần sửa: mục 37.
 - **Sơn báo 26/12 12:00: trình duyệt Bản 12 "vào mạng rất thất thường"** (nguyên nhân nghi: mục 33). Sơn 12:06: "Sửa đi". **Đã viết xong mã sửa và nhật ký mạng (mục 34), nằm trên `main`, CHƯA DỰNG.** Bản 13 phải chờ Sơn nói "build". Khi có bản mới: nhờ Sơn dùng bình thường, lúc trang không vào thì vào Cài đặt → Duyệt web → Mạng và DNS → Xem và sao chép nhật ký, gửi lại.
 - **Mã Bản 12 đã nằm trên `main`** (25/12, đi thẳng từ `4b7405c`). Từ giờ làm thẳng trên `main`, không tách nhánh riêng. Commit chưa dựng phải có `[skip ci]` ở commit cuối cùng của lần đẩy, không thì máy tự dựng thêm bản. Nhánh `claude/ios-adblock-yjd8lw` chỉ dùng để đẩy bản nháp cho máy Mac dịch thử, xong thì đưa lên `main` bằng commit gọn.
@@ -554,3 +554,15 @@ So `SettingsActivity.java` (nhánh `claude/project-thread-4u05yu`, `35e4c31`) v�
 `WebTunnel`, `LocalPort`, `NetworkSettings` giống hệt nhau từng byte từ `670c981` (22/12 21:36) tới Bản 12. Safari vào được còn app thì không, khớp với việc lỗi nằm ở đường riêng.
 
 **Cách dùng tạm với Bản 12:** vào Mạng và DNS, trong một lần mở: tắt Tách gói, chọn DNS của máy, tắt Tự vượt chặn; tắt hẳn app rồi mở lại. Tắt cả ba thì proxy bị gỡ (`isOn` = false), trình duyệt đi thẳng như Safari.
+
+## 38. Kiểm mọi đường nối của trình duyệt (26/12, Sơn 14:23: "kiểm tra cái kết nối của trình duyệt luôn nhé")
+**Bài thử mới:** nhóm "kết nối:" trong `SelfTest` mở bốn trang thật (google.com, example.com, vnexpress.net, wikipedia.org) bằng WebKit, mỗi trang một kho riêng để chắc chắn là kết nối mới, rồi soi nhật ký xem có đi đúng DNS đã chọn. `UITests/SettingsTests` bấm như người dùng: chọn DNS, quay ra, mở lại, tắt tách gói, tắt app mở lại; chạy bằng `bai=bam-cai-dat`.
+
+**Ba lỗi tìm thêm được và đã sửa:**
+1. Kết nối giữ sẵn tới máy chủ DNS chết giữa chừng thì câu hỏi hỏng ngay và trang báo lỗi ngay (hỏi bằng POST nên iOS không tự gửi lại). Nay hỏng trong 3 giây thì mở kết nối mới hỏi lại. Đây là một khả năng nữa cho kiểu "hỏng sau 0,2 giây" trong video của Sơn.
+2. **App văng** khi đổi DNS, tách gói lúc đang có việc mạng: `finishTasksAndInvalidate` huỷ `URLSession` mà nơi khác còn cầm. Bản 12 cũng có lỗi này ở `change()`. Nay chỉ bỏ tham chiếu, không huỷ. **Đừng thêm lại lệnh huỷ vào `WebTunnel`.**
+3. WebKit giữ kết nối cũ sau khi đổi proxy, nên đổi cài đặt xong trang có thể vẫn đi đường cũ. App không ép được; đã thêm lời nhắc ở màn Mạng và DNS.
+
+**Kết quả (lượt 51922390164, chip Apple, sau khi sửa):** đạt đi thẳng; 4 kiểu tách gói; 7 DNS (AdGuard, AdGuard không lọc, Cloudflare 1.1.1.1 và 1.1.1.2, Google, Quad9, NextDNS); tự vượt chặn; DNS chỉ cho trang bị chặn; đi thẳng như Safari khi mọi đường vòng bị cắt; đổi cài đặt 60 lượt liên tục, lâu nhất 0,8 giây; đổi cài đặt giữa lúc tải, 120/120 lần xong. Mỗi trang 0,4 đến 1,7 giây.
+
+**Không phải lỗi của app:** Mullvad (máy GitHub không nối tới được); trên máy giả lập đang nặng, WebKit có lúc mất 20 đến 60 giây mới bắt đầu mở trang, chưa có kết nối nào tới cổng.
