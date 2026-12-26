@@ -49,7 +49,11 @@ final class WebTunnel: @unchecked Sendable {
     private let lock = NSLock()
     private var current = Setting.load()
     private var openPort: UInt16?
-    private var webSession: (port: UInt16?, session: URLSession)?
+    private var webSession: (guide: Guide?, session: URLSession)?
+    /// Trình duyệt đang theo chỉ dẫn này; trống là mọi trang đi thẳng.
+    private var guide: Guide?
+    /// Máy chủ vừa được đo thử, khỏi đo lại liên tục.
+    private var measured: [String: Date] = [:]
     /// Hỏi DNS cũng đi qua proxy này, vì ở đây biết sẵn địa chỉ số của máy chủ DNS.
     private var dnsSession: (port: UInt16, session: URLSession)?
     private var known: [String: (addresses: [String], until: Date)] = [:]
@@ -97,6 +101,7 @@ final class WebTunnel: @unchecked Sendable {
         era += 1
         // Kết nối cũ đi theo cài đặt cũ: việc mới thì mở phiên mới, việc đang tải vẫn chạy nốt.
         webSession = nil
+        measured = [:]
         lock.unlock()
         routes.clear()
         NetLog.shared.add("đổi cài đặt mạng")
@@ -212,23 +217,133 @@ final class WebTunnel: @unchecked Sendable {
     /// Cổng vừa được mở lại ngoài lượt `apply`, có thể là số khác.
     @MainActor
     private func moved(to port: UInt16) {
-        guard setting.isOn, self.port != port else { return }
+        guard setting.isOn, lock.withLock({ openPort }) != port else { return }
         point(to: port)
     }
 
     @MainActor
     private func point(to found: UInt16?, again: Bool = false) {
+        let new = found.flatMap { browserGuide($0) }
         lock.lock()
-        let changed = openPort != found
+        let changed = guide != new
         openPort = found
+        guide = new
         lock.unlock()
         let store = WKWebsiteDataStore.default()
-        if let proxy = proxy(found) {
-            if changed || again || store.proxyConfigurations.isEmpty { store.proxyConfigurations = [proxy] }
+        if let new {
+            if changed || again || store.proxyConfigurations.isEmpty { store.proxyConfigurations = new.proxies }
         } else if !store.proxyConfigurations.isEmpty {
             store.proxyConfigurations = []
         }
-        if changed { NetLog.shared.add(found.map { "trình duyệt đi qua cổng \($0)" } ?? "trình duyệt đi thẳng") }
+        if changed { NetLog.shared.add(new?.text ?? "trình duyệt đi thẳng") }
+    }
+
+    // MARK: - Trang nào đi đường nào
+
+    /// Trang nào qua cổng trong máy, trang nào đi thẳng. Qua cổng thì chỉ có TCP; đi thẳng thì WebKit dùng được HTTP/3,
+    /// thứ mà bộ lọc của vài mạng không đọc được (HANDOFF 40).
+    private struct Guide: Equatable {
+        var port: UInt16
+        /// Trống là mọi trang.
+        var only: [String] = []
+        var except: [String] = []
+
+        func leads(_ host: String) -> Bool {
+            func length(_ list: [String]) -> Int { list.filter { host == $0 || host.hasSuffix("." + $0) }.map(\.count).max() ?? -1 }
+            let out = length(except)
+            return only.isEmpty ? out < 0 : length(only) > out
+        }
+
+        var proxies: [ProxyConfiguration] {
+            guard let number = NWEndpoint.Port(rawValue: port) else { return [] }
+            var proxy = ProxyConfiguration(httpCONNECTProxy: .hostPort(host: "127.0.0.1", port: number))
+            // Cho đi vòng thì trang DNS đã chặn vẫn mở theo đường thường, và lộ tên trang cho nhà mạng.
+            proxy.allowFailover = false
+            proxy.matchDomains = only
+            proxy.excludedDomains = except
+            return [proxy]
+        }
+
+        var text: String {
+            only.isEmpty ? "trình duyệt đi qua cổng \(port)" + (except.isEmpty ? "" : ", trừ \(except.count) trang đi thẳng")
+                : "trình duyệt đi thẳng, trừ \(only.count) trang qua cổng \(port)"
+        }
+    }
+
+    /// Tự vượt chặn bật: trang nào cũng đi thẳng, chỉ trang đi thẳng không được mới qua cổng. Tắt mà có DNS riêng hay
+    /// tách gói: trang nào cũng qua cổng, trừ trang cổng không vào được.
+    private func browserGuide(_ port: UInt16) -> Guide? {
+        let out = routes.domains(.direct)
+        guard setting.rescues else { return Guide(port: port, except: out) }
+        let only = routes.domains(.bypass)
+        return only.isEmpty ? nil : Guide(port: port, only: only, except: out)
+    }
+
+    /// Trình duyệt đang tới máy chủ này qua cổng trong máy.
+    func leads(_ host: String) -> Bool {
+        let guide = lock.withLock { self.guide }
+        return guide?.leads(host.lowercased()) ?? false
+    }
+
+    /// Danh sách trang vừa đổi: báo cho trình duyệt.
+    @MainActor
+    func refresh() {
+        guard setting.isOn, let port = lock.withLock({ openPort }) else { return }
+        point(to: port)
+    }
+
+    private static let bare: URLSession = {
+        let c = URLSessionConfiguration.ephemeral
+        c.httpShouldSetCookies = false
+        c.urlCache = nil
+        return URLSession(configuration: c)
+    }()
+
+    /// Máy chủ có trả lời không, trả lời gì cũng được.
+    private static func answers(_ host: String, _ session: URLSession, quic: Bool, within seconds: Double) async -> Bool {
+        guard let url = URL(string: "https://\(host)/") else { return false }
+        var request = URLRequest(url: url, timeoutInterval: seconds)
+        request.httpMethod = "HEAD"
+        request.assumesHTTP3Capable = quic
+        return (try? await session.data(for: request)) != nil
+    }
+
+    private func mayMeasure(_ host: String, _ seconds: TimeInterval) -> Bool {
+        guard !Self.isLocal(host), SecureDNS.fixed[host] == nil, !isOffline else { return false }
+        let key = host + "|" + routes.network
+        return lock.withLock {
+            if let last = measured[key], Date().timeIntervalSince(last) < seconds { return false }
+            if measured.count > 500 { measured = [:] }
+            measured[key] = Date()
+            return true
+        }
+    }
+
+    /// Cổng trong máy thử hết cách mà không vào được: đi thẳng được thì từ nay để máy chủ này đi thẳng.
+    func lost(_ host: String, _ port: NWEndpoint.Port) {
+        routes.markLost(host)
+        guard port == .https, routes.path(host) != .direct, mayMeasure(host, 30) else { return }
+        let home = routes.network
+        Task {
+            guard await Self.answers(host, Self.bare, quic: true, within: 8), home == routes.network else { return }
+            routes.mark(host, .direct)
+            NetLog.shared.add("\(host): đi thẳng thì được, từ nay để đi thẳng trên \(home)")
+            await refresh()
+        }
+    }
+
+    /// Máy chủ phụ của trang (khung phim, link phim) mà trình duyệt đi thẳng không tới được thì cho qua cổng.
+    /// WebKit không báo lỗi của khung con nên phải tự đo. `true` là vừa đổi đường.
+    func rescue(_ host: String) async -> Bool {
+        let host = host.lowercased()
+        guard setting.rescues, !leads(host), port != nil, mayMeasure(host, 600) else { return false }
+        let home = routes.network
+        if await Self.answers(host, Self.bare, quic: true, within: 8) { return false }
+        guard !isOffline, let through = askingSession(), await Self.answers(host, through, quic: false, within: 25), home == routes.network else { return false }
+        routes.mark(host, .bypass)
+        NetLog.shared.add("\(host): đi thẳng không tới được, qua cổng thì được, từ nay cho qua cổng trên \(home)")
+        await refresh()
+        return true
     }
 
     // MARK: - Mạng đổi, kết nối cũ
@@ -257,6 +372,8 @@ final class WebTunnel: @unchecked Sendable {
         resting = [:]
         lock.unlock()
         NetLog.shared.add((isFirst ? "mạng: " : "ĐỔI MẠNG: ") + name)
+        // Mỗi loại mạng có danh sách trang riêng.
+        Task { @MainActor in self.refresh() }
         guard !isFirst else { return }
         dropDNSSession()
         sweep(3, "đổi mạng")
@@ -304,21 +421,21 @@ final class WebTunnel: @unchecked Sendable {
     private func proxy(_ port: UInt16?) -> ProxyConfiguration? {
         guard let port, let number = NWEndpoint.Port(rawValue: port) else { return nil }
         var proxy = ProxyConfiguration(httpCONNECTProxy: .hostPort(host: "127.0.0.1", port: number))
-        // Cho đi vòng thì trang DNS đã chặn vẫn mở theo đường thường, và lộ tên trang cho nhà mạng.
         proxy.allowFailover = false
         return proxy
     }
 
     /// Phiên tải cho phim và danh sách phim trên web.
     func session() -> URLSession {
-        let port = port
+        // Phim thì qua cổng trước: ở đó thấy rõ từng máy chủ hỏng ra sao, và thử được nhiều cách.
+        let guide = port.map { Guide(port: $0, except: routes.domains(.direct)) }
         lock.lock()
         defer { lock.unlock() }
-        if let webSession, webSession.port == port { return webSession.session }
+        if let webSession, webSession.guide == guide { return webSession.session }
         let config = DownloadNet.configuration()
-        if let proxy = proxy(port) { config.proxyConfigurations = [proxy] }
+        if let guide { config.proxyConfigurations = guide.proxies }
         let made = URLSession(configuration: config)
-        webSession = (port, made)
+        webSession = (guide, made)
         return made
     }
 
@@ -497,7 +614,11 @@ final class WebTunnel: @unchecked Sendable {
     /// Bài thử giả như nhà mạng chặn mọi DNS ngoài.
     var silencesDNS = false
     /// Bài thử trỏ trình duyệt vào chỗ không ai nghe.
-    @MainActor func mislead(to port: UInt16) { if let proxy = proxy(port) { WKWebsiteDataStore.default().proxyConfigurations = [proxy] } }
+    @MainActor func mislead(to port: UInt16) {
+        let wrong = Guide(port: port)
+        lock.withLock { guide = wrong }
+        WKWebsiteDataStore.default().proxyConfigurations = wrong.proxies
+    }
     func loseForTest() async { await entry.loseForTest() }
     var liveForTest: Int { entry.queue.sync { live.count } }
     func sweepForTest() { entry.queue.sync { sweep(0, "bài thử") } }

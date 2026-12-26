@@ -46,6 +46,7 @@ enum DownloadNet {
         }
         // Bản nén thì số byte không khớp với khúc đã hỏi.
         if range != nil { r.setValue("identity", forHTTPHeaderField: "Accept-Encoding") }
+        if let host = url.host, WebTunnel.shared.routes.path(host) == .direct { r.assumesHTTP3Capable = true }
         if let range { r.setValue("bytes=\(range.lowerBound)-\(range.upperBound)", forHTTPHeaderField: "Range") }
         return r
     }

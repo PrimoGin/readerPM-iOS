@@ -85,6 +85,19 @@ final class BrowserTab: NSObject, Identifiable {
     /// Trang vừa được tự tải lại vì hỏng mạng; hỏng lần nữa thì báo.
     @ObservationIgnored private var repeated = ""
     @ObservationIgnored private var repeats = 0
+    /// Những đường đã thử cho trang này.
+    @ObservationIgnored private var tried = Set<RouteMemory.Path>()
+    /// Đi thẳng chậm chứ chưa hẳn hỏng: qua cổng cũng không được thì được đi thẳng lần nữa.
+    @ObservationIgnored private var wasSlow = false
+    /// Lượt mở này có xin HTTP/3 không; bấm link trong trang thì app không xin hộ được.
+    @ObservationIgnored private var asksQuic = false
+    @ObservationIgnored private var willAskQuic = false
+    /// h3, h2…: cách trang gần nhất đã vào.
+    @ObservationIgnored private(set) var protocolUsed = ""
+    /// Trang chính chưa hiện gì.
+    @ObservationIgnored private var isWaiting = false
+    /// Máy chủ của khung con → còn đang chờ.
+    @ObservationIgnored private var frames: [String: Bool] = [:]
     /// Số kết nối cổng trong máy đã nhận lúc bắt đầu mở trang.
     @ObservationIgnored private var servedBefore = 0
 
@@ -199,7 +212,8 @@ final class BrowserTab: NSObject, Identifiable {
         failure = nil
         expected = true
         repeated = ""
-        web?.load(URLRequest(url: address))
+        wasSlow = false
+        web?.load(request(address))
     }
 
     func back() {
@@ -362,6 +376,7 @@ final class BrowserTab: NSObject, Identifiable {
         // YouTube tải phim từng mẩu nhỏ, không phải một file.
         guard address.host?.hasSuffix("googlevideo.com") != true else { return }
         seen.insert(address)
+        if address.scheme == "https", let host = address.host?.lowercased(), WebAddress.site(address.absoluteString) != site { Task { await rescue(host) } }
         let path = address.path.lowercased()
         let type = info.text("type").lowercased()
         let kind: FoundVideo.Kind
@@ -565,6 +580,7 @@ extension BrowserTab: WKNavigationDelegate {
         guard let frame = action.targetFrame else { return (.allow, preferences) } // cửa sổ mới: createWebViewWith lo
         guard frame.isMainFrame else {
             if inBrowser { addScripts(for: target.host?.lowercased() ?? "", isFrame: true) }
+            if scheme == "https" { watchFrame(target.host?.lowercased() ?? "") }
             return (inBrowser ? .allow : .cancel, preferences)
         }
 
@@ -588,11 +604,17 @@ extension BrowserTab: WKNavigationDelegate {
         aimedAt = Date()
         servedBefore = WebTunnel.shared.served
         canRepeat = action.request.httpMethod == "GET" && ![.backForward, .formResubmitted].contains(action.navigationType)
+        asksQuic = willAskQuic
+        willAskQuic = false
+        isWaiting = true
+        frames = [:]
+        watchDirect(target.host?.lowercased() ?? "")
         applyRules(for: address)
         return (.allow, preferences)
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse) async -> WKNavigationResponsePolicy {
+        if !response.isForMainFrame, let host = response.response.url?.host?.lowercased() { frames[host] = false }
         if response.canShowMIMEType { return .allow }
         if response.isForMainFrame { expected = false }
         if response.isForMainFrame, let file = response.response.url, file.scheme?.hasPrefix("http") == true {
@@ -613,6 +635,7 @@ extension BrowserTab: WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         expected = false
+        isWaiting = false
         failure = nil
         repeated = ""
         logPage("bắt đầu hiện")
@@ -623,10 +646,18 @@ extension BrowserTab: WKNavigationDelegate {
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         sync()
         browser?.visited(self)
+        Task {
+            // Trang vào bằng gì: chỗ duy nhất biết được là hỏi chính trang đó.
+            guard let used = try? await webView.evaluateJavaScript("(performance.getEntriesByType('navigation')[0]||{}).nextHopProtocol||''",
+                                                                   contentWorld: AdPageScript.world) as? String, !used.isEmpty else { return }
+            protocolUsed = used
+            logPage("tải xong bằng \(["h3": "HTTP/3", "h2": "HTTP/2", "http/1.1": "HTTP/1.1"][used] ?? used)\(WebTunnel.shared.leads(webView.url?.host ?? "") ? ", qua cổng" : ", đi thẳng")")
+        }
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         expected = false
+        isWaiting = false
         let e = error as NSError
         // Huỷ giữa chừng, hoặc trang bị giữ lại để hỏi.
         if e.code == NSURLErrorCancelled || (e.domain == "WebKitErrorDomain" && e.code == 102) { return }
@@ -654,32 +685,117 @@ extension BrowserTab: WKNavigationDelegate {
         NetLog.shared.add("TRANG \(host) \(text), sau \(Int(Date().timeIntervalSince(aimedAt) * 1000)) ms")
     }
 
-    /// Hỏng vì đường nối thì kiểm lại cổng trong máy rồi tự tải lại; trình duyệt không tới được cổng thì đổi cổng, cuối cùng đi thẳng.
+    /// Hỏng vì đường nối thì tự tải lại bằng đường khác. Đi thẳng hỏng: xin HTTP/3, rồi qua cổng trong máy. Qua cổng hỏng:
+    /// kiểm lại cổng, thử các kiểu tách, cuối cùng đi thẳng. Mỗi đường một lần cho mỗi lượt mở trang.
     private func recover(_ e: NSError) -> Bool {
-        guard canRepeat, !WebTunnel.shared.isOffline, let address = URL(string: aim), let host = address.host else { return false }
-        if repeated != aim { repeats = 0 }
-        // Cổng trong máy không thấy kết nối nào của trang này: lỗi nằm giữa trình duyệt và cổng, nên được thử thêm.
-        let isUnseen = WebTunnel.shared.setting.isOn && WebTunnel.shared.served == servedBefore
+        let tunnel = WebTunnel.shared
+        guard canRepeat, !tunnel.isOffline, let address = URL(string: aim), let host = address.host else { return false }
+        if repeated != aim {
+            repeated = aim
+            repeats = 0
+            tried = []
+        }
         // Cổng vừa thấy một kiểu tách bị cắt giữa lúc bắt tay: mỗi lượt tải lại là một kiểu khác, cho đi hết các kiểu.
-        let isCut = WebTunnel.shared.routes.wasCut(host, since: aimedAt)
-        guard repeats < (isCut ? 8 : isUnseen ? 3 : 1) else { return false }
-        let broken = [NSURLErrorCannotConnectToHost, NSURLErrorNetworkConnectionLost, NSURLErrorCannotFindHost, NSURLErrorDNSLookupFailed]
+        let isCut = tunnel.routes.wasCut(host, since: aimedAt)
+        let missing = [NSURLErrorCannotFindHost, NSURLErrorDNSLookupFailed]
+        let broken = [NSURLErrorCannotConnectToHost, NSURLErrorNetworkConnectionLost, NSURLErrorTimedOut]
         let forged = [NSURLErrorServerCertificateUntrusted, NSURLErrorServerCertificateHasUnknownRoot, NSURLErrorServerCertificateHasBadDate,
                       NSURLErrorServerCertificateNotYetValid, NSURLErrorSecureConnectionFailed]
         // 310: WebKit không nối được tới cổng trong máy.
-        guard isCut || broken.contains(e.code) || e.code == 310 || (forged.contains(e.code) && WebTunnel.shared.distrust(host)) else { return false }
+        guard isCut || (missing + broken + forged).contains(e.code) || e.code == 310 else { return false }
+
+        if tunnel.leads(host) {
+            // Cổng trong máy không thấy kết nối nào của trang này: lỗi nằm giữa trình duyệt và cổng, nên được thử thêm.
+            let isUnseen = tunnel.served == servedBefore
+            let isOver = tunnel.routes.wasLost(host, since: aimedAt)
+            if !isOver, repeats < (isCut ? 8 : isUnseen ? 3 : 1), isCut || !forged.contains(e.code) || tunnel.distrust(host) {
+                repeats += 1
+                let turn = repeats
+                again(address) {
+                    if isCut { await tunnel.apply() } else if turn > 1 { await tunnel.rescueBrowser(goesDirect: turn > 2) } else { await tunnel.apply(again: true) }
+                }
+                return true
+            }
+            guard !tried.contains(.direct) || wasSlow else { return false }
+            wasSlow = false
+            tried.insert(.direct)
+            tunnel.routes.mark(WebAddress.site(aim), .direct)
+            NetLog.shared.add("\(host): qua cổng không vào được, thử đi thẳng")
+            again(address) { await tunnel.apply() }
+            return true
+        }
+
+        tried.insert(.direct)
+        if !asksQuic && e.code != NSURLErrorTimedOut && address.scheme == "https" {
+            again(address) {}
+            return true
+        }
+        if tunnel.setting.rescues && tried.insert(.bypass).inserted {
+            tunnel.routes.mark(WebAddress.site(aim), .bypass)
+            // DNS của máy không biết trang này hoặc đưa địa chỉ giả thì hỏi DNS khác luôn.
+            if (missing + forged).contains(e.code) { _ = tunnel.distrust(host) }
+            NetLog.shared.add("\(host): đi thẳng không vào được, thử qua cổng trong máy")
+            repeats = 0
+            again(address) { await tunnel.apply() }
+            return true
+        }
+        // Đường nào cũng hỏng: lần mở sau bắt đầu lại từ đầu.
+        tunnel.routes.mark(WebAddress.site(aim), nil)
+        tunnel.refresh()
+        return false
+    }
+
+    private func again(_ address: URL, _ prepare: @escaping @MainActor () async -> Void) {
         let page = aim
-        repeated = page
-        repeats += 1
-        let turn = repeats
         Task { [weak self] in
-            if isCut { await WebTunnel.shared.apply() } else if turn > 1 { await WebTunnel.shared.rescueBrowser(goesDirect: turn > 2) } else { await WebTunnel.shared.apply(again: true) }
+            await prepare()
             try? await Task.sleep(for: .milliseconds(300))
             guard let self, let web = self.web, self.aim == page, !web.isLoading else { return }
             self.expected = true
-            web.load(URLRequest(url: address))
+            web.load(self.request(address))
         }
-        return true
+    }
+
+    /// Đi thẳng thì xin HTTP/3 ngay từ đầu: bình thường WebKit phải nối TCP một lần mới biết trang có HTTP/3, mà có mạng
+    /// cắt đúng lần TCP đó.
+    private func request(_ address: URL) -> URLRequest {
+        var request = URLRequest(url: address)
+        willAskQuic = address.scheme == "https" && !WebTunnel.shared.leads(address.host ?? "")
+        request.assumesHTTP3Capable = willAskQuic
+        return request
+    }
+
+    /// Đi thẳng mà mạng nuốt gói thì WebKit chờ cả phút mới báo; quá 8 giây chưa hiện gì thì coi như hỏng.
+    private func watchDirect(_ host: String) {
+        guard canRepeat, WebTunnel.shared.setting.rescues, !WebTunnel.isLocal(host), !WebTunnel.shared.leads(host),
+              repeated != aim || !tried.contains(.bypass) else { return }
+        let start = aimedAt
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(8))
+            guard let self, self.isWaiting, self.aimedAt == start, let web = self.web, web.isLoading, !WebTunnel.shared.isOffline else { return }
+            self.logPage("đi thẳng, 8 giây chưa hiện")
+            self.wasSlow = true
+            web.stopLoading()
+            _ = self.recover(NSError(domain: NSURLErrorDomain, code: NSURLErrorTimedOut))
+        }
+    }
+
+    /// Khung con không hiện sau 8 giây: có thể máy chủ của nó bị chặn, vì WebKit không báo lỗi của khung con.
+    private func watchFrame(_ host: String) {
+        guard !host.isEmpty, WebTunnel.shared.setting.rescues, frames.count < 12, frames[host] == nil, WebAddress.site("https://" + host) != site else { return }
+        frames[host] = true
+        let page = url
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(8))
+            guard let self, self.url == page, self.frames[host] == true else { return }
+            await self.rescue(host)
+        }
+    }
+
+    private func rescue(_ host: String) async {
+        let page = url
+        guard await WebTunnel.shared.rescue(host), url == page else { return }
+        browser?.notice = BrowserModel.Notice(text: "Mạng này chặn \(host), app đã đổi sang đường vượt chặn. Bấm để tải lại trang.") { [weak self] in self?.reload() }
     }
 }
 

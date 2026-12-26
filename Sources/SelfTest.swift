@@ -205,6 +205,7 @@ private final class SelfTest {
         WebTunnel.shared.change(.init())
         await test("trình duyệt đi qua proxy") { try await self.browser() }
         await networkTests()
+        await directTests()
         await connectionTests()
         await settingsTests()
         await test("bộ lọc quảng cáo", seconds: 240) {
@@ -575,6 +576,8 @@ private final class SelfTest {
         }
         await test("mạng: trang hỏng thì tự tải lại") {
             await fresh()
+            tunnel.change(.init(rescues: false)) // để trình duyệt đi qua cổng
+            await tunnel.apply()
             await tunnel.loseForTest()
             let tab = BrowserTab(browser: nil)
             defer { tab.sleep() }
@@ -671,6 +674,8 @@ private final class SelfTest {
             let filter = Filter(isQuiet: isQuiet)
             try await filtered(filter)
             tunnel.routes.network = "Wi-Fi"
+            tunnel.routes.mark("example.com", .bypass)
+            await tunnel.apply()
             let tab = BrowserTab(browser: nil)
             defer { tab.sleep() }
             guard let url = URL(string: page + "?loc=\(isQuiet)") else { return "" }
@@ -722,6 +727,8 @@ private final class SelfTest {
         }
         await test("mạng: trình duyệt trỏ vào cổng chết, như video của Sơn", seconds: 60) {
             await fresh()
+            tunnel.change(.init(rescues: false))
+            await tunnel.apply()
             // Cổng của app vẫn tốt nhưng trình duyệt trỏ vào chỗ không ai nghe. Kho riêng để không còn kết nối cũ nào đỡ hộ.
             tunnel.mislead(to: 9)
             defer { Task { await tunnel.apply(again: true) } }
@@ -793,6 +800,144 @@ private final class SelfTest {
         return Date().timeIntervalSince(start)
     }
 
+    /// Tự vượt chặn bật: đi thẳng trước, hỏng mới qua cổng, qua cổng hỏng thì lại đi thẳng. `thu.yml` dựng mạng giả:
+    /// cloudflare-quic.com bị cắt TCP còn HTTP/3 vẫn qua (như Wi-Fi nhà Sơn), www.debian.org bị DNS trả về 127.0.0.1,
+    /// www.kernel.org bị trả về chỗ không ai trả lời.
+    private func directTests() async {
+        typealias Setting = WebTunnel.Setting
+        let tunnel = WebTunnel.shared
+        func begin(_ setting: Setting = .init()) async {
+            tunnel.change(setting)
+            tunnel.detours = [:]
+            await tunnel.apply()
+            tunnel.sweepForTest()
+        }
+        func open(_ page: String, within limit: Double) async throws -> (took: Double, used: String, tab: BrowserTab) {
+            guard let url = URL(string: page) else { throw Wrong(text: page) }
+            let tab = BrowserTab(browser: nil), start = Date(), had = await NetLog.shared.text().count
+            func tell() async { await NetLog.shared.text().dropFirst(had).split(whereSeparator: \.isNewline).prefix(40).forEach { self.write("  " + String($0.prefix(300))) } }
+            tab.open(url)
+            while tab.protocolUsed.isEmpty {
+                let took = Date().timeIntervalSince(start)
+                if let failure = tab.failure { await tell(); tab.sleep(); throw Wrong(text: String(format: "\(failure), sau %.1f giây", took)) }
+                if took > limit { await tell(); tab.sleep(); throw Wrong(text: "\(Int(limit)) giây chưa vào được") }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            await tell()
+            return (Date().timeIntervalSince(start), tab.protocolUsed, tab)
+        }
+        await test("đi thẳng: cài đặt có sẵn thì trang không qua cổng", seconds: 60) {
+            await begin()
+            let before = tunnel.served
+            let (took, used, tab) = try await open("https://www.wikipedia.org/", within: 50)
+            defer { tab.sleep() }
+            guard tunnel.served == before, tunnel.routes.path("www.wikipedia.org") == nil else { throw Wrong(text: "vẫn qua cổng") }
+            return String(format: "%.1f giây, \(used)", took)
+        }
+        await test("đi thẳng: mạng cắt TCP thì vào bằng HTTP/3", seconds: 80) {
+            await begin()
+            let (took, used, tab) = try await open("https://cloudflare-quic.com/", within: 70)
+            defer { tab.sleep() }
+            guard used == "h3" else { throw Wrong(text: "vào bằng \(used)") }
+            return String(format: "%.1f giây", took)
+        }
+        await test("đi thẳng: chỉ bật DNS riêng và tách gói, qua cổng hỏng thì quay về đi thẳng", seconds: 100) {
+            await begin(Setting(dns: "cloudflare", rescues: false))
+            let (took, used, tab) = try await open("https://cloudflare-quic.com/", within: 90)
+            tab.sleep()
+            guard used == "h3", tunnel.routes.path("cloudflare-quic.com") == .direct, tunnel.leads("example.com") else { throw Wrong(text: "\(used), \(tunnel.routes.domains(.direct))") }
+            let (again, _, second) = try await open("https://cloudflare-quic.com/?lan=2", within: 30)
+            second.sleep()
+            return String(format: "lần đầu %.1f giây, lần hai %.1f giây", took, again)
+        }
+        await test("đi thẳng: nhớ nhầm là phải qua cổng thì tự sửa", seconds: 100) {
+            await begin()
+            tunnel.routes.mark("cloudflare-quic.com", .bypass)
+            await tunnel.apply()
+            guard tunnel.leads("cloudflare-quic.com"), !tunnel.leads("example.com") else { throw Wrong(text: "không cho qua cổng") }
+            let (took, used, tab) = try await open("https://cloudflare-quic.com/?lan=3", within: 90)
+            tab.sleep()
+            guard used == "h3" else { throw Wrong(text: used) }
+            return String(format: "%.1f giây", took)
+        }
+        await test("đi thẳng: DNS của máy trả địa chỉ sai thì qua cổng", seconds: 80) {
+            await begin()
+            let (took, used, tab) = try await open("https://www.debian.org/", within: 70)
+            tab.sleep()
+            guard tunnel.routes.path("www.debian.org") == .bypass, tunnel.leads("www.debian.org"), !tunnel.leads("example.com") else { throw Wrong(text: "không nhớ") }
+            let (again, _, second) = try await open("https://www.debian.org/intro/about", within: 30)
+            second.sleep()
+            return String(format: "lần đầu %.1f giây, lần hai %.1f giây, \(used)", took, again)
+        }
+        await test("đi thẳng: máy chủ im lặng thì 8 giây sau qua cổng", seconds: 80) {
+            await begin()
+            let (took, used, tab) = try await open("https://www.kernel.org/", within: 70)
+            tab.sleep()
+            guard tunnel.routes.path("www.kernel.org") == .bypass else { throw Wrong(text: "không nhớ") }
+            return String(format: "%.1f giây, \(used)", took)
+        }
+        await test("đi thẳng: khung con bị chặn thì cho máy chủ của nó qua cổng", seconds: 80) {
+            await begin()
+            let (_, _, tab) = try await open("https://example.com/", within: 40)
+            defer { tab.sleep() }
+            _ = try? await tab.web?.evaluateJavaScript("var f=document.createElement('iframe');f.src='https://www.debian.org/';document.body.appendChild(f);1")
+            let start = Date()
+            while tunnel.routes.path("www.debian.org") != .bypass {
+                guard Date().timeIntervalSince(start) < 35 else { throw Wrong(text: "35 giây chưa đổi đường") }
+                try await Task.sleep(for: .milliseconds(200))
+            }
+            guard tunnel.leads("www.debian.org"), !tunnel.leads("example.com") else { throw Wrong(text: "đổi nhầm trang") }
+            return String(format: "sau %.1f giây", Date().timeIntervalSince(start))
+        }
+        await test("đi thẳng: tải phim qua cổng hỏng thì đi thẳng bằng HTTP/3", seconds: 80) {
+            await begin()
+            guard let url = URL(string: "https://cloudflare-quic.com/") else { return "" }
+            func ask() async -> Bool {
+                let request = await DownloadNet.request(url, [:])
+                return (try? await DownloadNet.session(for: url, [:]).data(for: request)) != nil
+            }
+            let start = Date()
+            var times = 1
+            while await !ask() {
+                times += 1
+                guard Date().timeIntervalSince(start) < 60 else { throw Wrong(text: "\(times) lần vẫn hỏng, \(tunnel.routes.domains(.direct))") }
+                try await Task.sleep(for: .seconds(1))
+            }
+            return String(format: "được ở lần \(times), %.1f giây", Date().timeIntervalSince(start))
+        }
+        await test("đi thẳng: trang không có thật thì báo lỗi, không thử mãi", seconds: 80) {
+            await begin()
+            let start = Date()
+            do {
+                let (_, _, tab) = try await open("https://khong-co-trang-nay-dau.org/", within: 60)
+                tab.sleep()
+            } catch let error as Wrong where error.text.contains("mã") {
+                guard tunnel.routes.path("khong-co-trang-nay-dau.org") == nil else { throw Wrong(text: "vẫn nhớ trang không có") }
+                return String(format: "báo lỗi sau %.1f giây", Date().timeIntervalSince(start))
+            }
+            throw Wrong(text: "vào được trang không có")
+        }
+        await test("đi thẳng: mỗi loại mạng nhớ riêng") {
+            await begin()
+            let had = tunnel.routes.network
+            defer { tunnel.routes.network = had }
+            tunnel.routes.network = "Wi-Fi"
+            tunnel.routes.mark("a.vn", .bypass)
+            tunnel.routes.mark("phim.a.vn", .direct)
+            tunnel.refresh()
+            guard tunnel.leads("www.a.vn"), !tunnel.leads("phim.a.vn"), !tunnel.leads("ba.vn") else { throw Wrong(text: "chia đường sai") }
+            tunnel.routes.network = "4G/5G"
+            tunnel.refresh()
+            guard !tunnel.leads("www.a.vn") else { throw Wrong(text: "4G dùng cách của Wi-Fi") }
+            tunnel.routes.network = "Wi-Fi"
+            tunnel.refresh()
+            guard tunnel.leads("www.a.vn") else { throw Wrong(text: "về Wi-Fi thì quên") }
+            return "đúng"
+        }
+        tunnel.change(.init())
+        await tunnel.apply()
+    }
+
     private func connectionTests() async {
         typealias Setting = WebTunnel.Setting
         let tunnel = WebTunnel.shared
@@ -823,6 +968,8 @@ private final class SelfTest {
             await test("kết nối: \(name)", seconds: 110) {
                 tunnel.change(setting)
                 tunnel.detours = [:]
+                // Tự vượt chặn thì trang nào cũng đi thẳng; ở đây muốn thử chính đường qua cổng.
+                if setting.rescues { ["google.com", "example.com", "vnexpress.net", "wikipedia.org"].forEach { tunnel.routes.mark($0, .bypass) } }
                 await tunnel.apply()
                 let before = tunnel.served
                 let had = await NetLog.shared.text().count

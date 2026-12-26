@@ -71,6 +71,7 @@ struct NetworkSettings: View {
                         Spacer()
                         Button("Quên hết") {
                             WebTunnel.shared.routes.clear()
+                            WebTunnel.shared.refresh()
                             detours = 0
                         }
                         .foregroundStyle(Palette.tabActive)
@@ -81,7 +82,7 @@ struct NetworkSettings: View {
                 if !setting.dns.isEmpty && !setting.everywhere {
                     Text("Tắt “cho mọi trang”: app hỏi DNS của máy trước, trang nào nối không được mới hỏi DNS đã chọn.")
                 }
-                Text("Tự vượt chặn: trang nào nối không được hoặc bị cắt thì app tự hỏi DNS khác, tách gói kiểu khác, rồi nhớ cách vào được cho lần sau, riêng cho Wi-Fi và 4G. Các mục này chỉ dùng cho trình duyệt và phim tải từ web; PikPak và NAS vẫn nối thẳng.")
+                Text("Tự vượt chặn: trang nào cũng đi thẳng trước như Safari, không vào được mới dùng DNS riêng và tách gói. App nhớ cách vào được cho lần sau, riêng cho Wi-Fi và 4G. Muốn mọi trang đều qua DNS riêng và tách gói thì tắt mục này; trang nào hỏng thì app vẫn cho đi thẳng. Các mục này chỉ dùng cho trình duyệt và phim tải từ web; PikPak và NAS vẫn nối thẳng.")
                 }
             }
             Section {
