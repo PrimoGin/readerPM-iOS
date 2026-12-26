@@ -197,8 +197,8 @@ final class Catalog {
         case .local, .linked:
             return HeardFilm.Sound(link: playing, isLocal: true)
         case .web:
-            if item.isHLS == true { await HLSProxy.shared.readsAhead() }
-            return HeardFilm.Sound(link: playing, isHLS: item.isHLS == true)
+            if item.isHLS == true && Options.hearsWebAhead { await HLSProxy.shared.readsAhead() }
+            return HeardFilm.Sound(link: playing, isHLS: item.isHLS == true, isWeb: true)
         case .telegram:
             // Đã tải xong thì đọc thẳng file; đang tải thì đọc theo hình, không giành chỗ.
             let link = try await TelegramModel.shared.playLink(item.fileId, quiet: true)

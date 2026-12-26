@@ -69,6 +69,7 @@ struct FolderContent: View {
     @State private var removeError: String?
     @State private var converting: LibraryEntry?
     @State private var movie: MovieSheet.Subject?
+    @AppStorage(Options.looksUp) private var looksUp = true
     @State private var pass = ""
     @AppStorage("pikpak.sort") private var sort = FolderSort.name
 
@@ -210,9 +211,9 @@ struct FolderContent: View {
                     } else if !file.isFolder && (file.playItem.source == .pikPak || file.playItem.source == .nas) {
                         Button("Tải về máy", systemImage: "arrow.down.to.line") { downloads.add(file) }
                     }
-                    if file.isVideo, let code = MovieCode.find(file.name) {
+                    if file.isVideo, looksUp, let code = MovieCode.find(file.name) {
                         Button("Thông tin phim", systemImage: "info.circle") {
-                            movie = MovieSheet.Subject(code: code) { playback.play(file.playItem, folder: files) }
+                            movie = MovieSheet.Subject(code: code, film: file.name) { playback.play(file.playItem, folder: files) }
                         }
                     }
                     if file.playItem.source == .local && !file.isFolder && file.name.lowercased().hasSuffix(".ts") {
@@ -333,14 +334,15 @@ struct FileRow: View {
         .padding(.vertical, 8)
         .frame(minHeight: 64)
         .contentShape(Rectangle())
-        .task(id: movies.showsInLists) {
-            guard movies.showsInLists, let code else { return }
-            _ = try? await movies.load(code)
+        .task(id: movies.showsInLists && looksUp) {
+            guard let code else { return }
+            _ = try? await movies.load(code, film: file.name)
         }
     }
 
+    @AppStorage(Options.looksUp) private var looksUp = true
     private var movies: MovieLibrary { .shared }
-    private var code: String? { movies.showsInLists && file.isVideo ? MovieCode.find(file.name) : nil }
+    private var code: String? { movies.showsInLists && looksUp && file.isVideo ? MovieCode.find(file.name) : nil }
     private var info: MovieInfo? { code.flatMap { movies.known[$0] } }
     private var cover: UIImage? { code.flatMap { movies.covers[$0] } }
 

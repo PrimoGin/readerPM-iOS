@@ -8,7 +8,7 @@ struct BrowserView: View {
     @Environment(Playback.self) private var playback
     @Environment(DownloadManager.self) private var downloads
     @Environment(\.scenePhase) private var scenePhase
-    @State private var browser = BrowserModel()
+    @Environment(BrowserModel.self) private var browser
     @State private var text = ""
     @State private var sheet: Sheet?
     @State private var showsTabs = false
@@ -295,6 +295,18 @@ struct BrowserView: View {
                 .frame(minHeight: 48)
                 .background(Palette.accentButton, in: Capsule())
                 .buttonStyle(.plain)
+            if NetLog.isOn {
+                Button("Sao chép nhật ký mạng") {
+                    Task {
+                        UIPasteboard.general.string = NetLog.heading + (await NetLog.shared.text(NetLogScreen.size))
+                        browser.notice = BrowserModel.Notice(text: "Đã chép nhật ký mạng.")
+                    }
+                }
+                .font(.subheadline)
+                .foregroundStyle(Palette.tabActive)
+                .frame(minHeight: 44)
+                .buttonStyle(.plain)
+            }
         }
         .foregroundStyle(Palette.text)
         .padding(30)
@@ -435,7 +447,7 @@ private struct PageRow: View {
     }
 }
 
-/// Gợi ý khi đang gõ: thẻ đang mở, trang ghim, lịch sử, tìm trên Google.
+/// Gợi ý khi đang gõ: thẻ đang mở, trang ghim, lịch sử, trang tìm kiếm.
 private struct AddressSuggestions: View {
     let browser: BrowserModel
     let text: String
@@ -453,7 +465,7 @@ private struct AddressSuggestions: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 if !q.isEmpty {
-                    line("Tìm “\(q)” trên Google", "magnifyingglass") { search(q) }
+                    line("Tìm “\(q)” trên \(Options.searchesDuck ? "DuckDuckGo" : "Google")", "magnifyingglass") { search(q) }
                     ForEach(ideas, id: \.self) { idea in line(idea, "magnifyingglass") { search(idea) } }
                 }
                 ForEach(browser.tabs.filter { !$0.showsStart && $0.id != browser.activeId && fits(q, $0.title, $0.url) }.prefix(3)) { tab in
@@ -723,112 +735,129 @@ private struct HistorySheet: View {
 
 private struct BlockerSheet: View {
     let browser: BrowserModel
-    @State private var newLink = ""
     @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            BlockerScreen(browser: browser, tab: browser.active)
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Xong") { dismiss() } } }
+        }
+        .tint(Palette.tabActive)
+    }
+}
+
+/// Bảng chặn quảng cáo. Mở từ Cài đặt thì không có `tab`, chỉ hiện phần dùng chung cho mọi trang.
+struct BlockerScreen: View {
+    let browser: BrowserModel
+    let tab: BrowserTab?
+    @State private var newLink = ""
 
     var body: some View {
         @Bindable var blocker = browser.blocker
         @Bindable var model = browser
-        let tab = browser.active
-        NavigationStack {
-            List {
-                Section {
-                    Toggle("Chặn quảng cáo", isOn: $blocker.isOn)
-                    if !tab.showsStart && blocker.isOn {
-                        Toggle("Chặn trên \(tab.site)", isOn: Binding(
-                            get: { !blocker.allowedSites.contains(tab.site) },
-                            set: { blocker.setAllowed(!$0, site: tab.site); reload(tab) }))
-                    }
-                    if blocker.isOn {
-                        Toggle("Tự nhận biết banner quảng cáo", isOn: $blocker.findsBanners)
-                        if !tab.showsStart && blocker.findsBanners && blocker.isActive(on: tab.site) {
-                            Toggle("Tự ẩn banner trên \(tab.site)", isOn: Binding(
-                                get: { blocker.findsBanners(on: tab.site) },
-                                set: { blocker.setFindsBanners($0, site: tab.site); reload(tab) }))
-                        }
-                    }
-                    Toggle("Chặn cửa sổ bật lên và chuyển trang lạ", isOn: $model.guardsJumps)
-                } footer: {
-                    VStack(alignment: .leading, spacing: 6) {
-                        if !tab.showsStart && tab.blockedPopups + tab.blockedJumps > 0 {
-                            Text("Trang này: đã giữ \(tab.blockedPopups) cửa sổ và \(tab.blockedJumps) lần chuyển trang.")
-                        }
-                        if !tab.showsStart && tab.hiddenBanners > 0 {
-                            Text("Trang này: đã tự ẩn \(tab.hiddenBanners) banner. Ẩn nhầm phần không phải quảng cáo thì tắt “Tự ẩn banner trên \(tab.site)”.")
-                        }
+        let page = tab.flatMap { $0.showsStart ? nil : $0 }
+        List {
+            Group {
+            Section {
+                Toggle("Chặn quảng cáo", isOn: $blocker.isOn)
+                if let page, blocker.isOn {
+                    Toggle("Chặn trên \(page.site)", isOn: Binding(
+                        get: { !blocker.allowedSites.contains(page.site) },
+                        set: { blocker.setAllowed(!$0, site: page.site); reload() }))
+                }
+                if blocker.isOn {
+                    Toggle("Tự nhận biết banner quảng cáo", isOn: $blocker.findsBanners)
+                    if let page, blocker.findsBanners, blocker.isActive(on: page.site) {
+                        Toggle("Tự ẩn banner trên \(page.site)", isOn: Binding(
+                            get: { blocker.findsBanners(on: page.site) },
+                            set: { blocker.setFindsBanners($0, site: page.site); reload() }))
                     }
                 }
-                Section {
-                    ForEach(AdBlocker.sources) { source in
-                        Toggle(isOn: Binding(get: { blocker.picked.contains(source.id) },
-                                             set: { blocker.setPicked($0, source.id) })) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(source.name)
-                                Text(source.note).font(.footnote).foregroundStyle(Palette.textMuted)
-                            }
-                        }
+                Toggle("Chặn cửa sổ bật lên và chuyển trang lạ", isOn: $model.guardsJumps)
+            } footer: {
+                VStack(alignment: .leading, spacing: 6) {
+                    if tab == nil { Text("Muốn tắt riêng một trang: mở trang đó trong trình duyệt, bấm ⋯ rồi chọn Chặn quảng cáo.") }
+                    if let page, page.blockedPopups + page.blockedJumps > 0 {
+                        Text("Trang này: đã giữ \(page.blockedPopups) cửa sổ và \(page.blockedJumps) lần chuyển trang.")
                     }
-                    ForEach(blocker.links, id: \.self) { link in
-                        Text(link).font(.subheadline).lineLimit(2).truncationMode(.middle)
+                    if let page, page.hiddenBanners > 0 {
+                        Text("Trang này: đã tự ẩn \(page.hiddenBanners) banner. Ẩn nhầm phần không phải quảng cáo thì tắt “Tự ẩn banner trên \(page.site)”.")
                     }
-                    .onDelete { places in places.map { blocker.links[$0] }.forEach(blocker.removeLink) }
-                    HStack {
-                        TextField("Thêm danh sách bằng link", text: $newLink)
-                            .keyboardType(.URL)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                        Button("Thêm") { if blocker.addLink(newLink) { newLink = "" } }
-                            .disabled(!newLink.hasPrefix("http"))
-                    }
-                    Button { Task { await blocker.update() } } label: {
-                        HStack {
-                            Text(blocker.busy ?? "Cập nhật bộ lọc")
-                            Spacer()
-                            if blocker.busy != nil { ProgressView() }
-                        }
-                    }
-                    .disabled(blocker.busy != nil)
-                } header: {
-                    Text("Bộ lọc")
-                } footer: {
-                    VStack(alignment: .leading, spacing: 6) {
-                        if let error = blocker.error { Text(error).foregroundStyle(Palette.tabActive) }
-                        if let date = blocker.updated, !blocker.rules.isEmpty {
-                            Text("\(blocker.count) quy tắc, cập nhật \(date.formatted(date: .numeric, time: .shortened)). App tự làm mới mỗi tuần.")
-                            if blocker.refused > 0 { Text("iPhone không nhận \(blocker.refused) quy tắc.") }
-                        }
-                        Text("Đổi danh sách xong thì bấm Cập nhật bộ lọc. Vuốt sang trái để bỏ một link.")
-                    }
-                }
-                Section {
-                    NavigationLink("Quy tắc riêng (\(blocker.ownCount))") { OwnRules(browser: browser) }
-                    if !tab.showsStart && blocker.ownCount(on: WebAddress.host(tab.url)) > 0 {
-                        Button("Hiện lại \(blocker.ownCount(on: WebAddress.host(tab.url))) phần tử đã ẩn trên trang này") {
-                            Task {
-                                await blocker.removeOwn(on: WebAddress.host(tab.url))
-                                reload(tab)
-                            }
-                        }
-                    }
-                } footer: {
-                    Text("Muốn ẩn quảng cáo còn sót: đóng bảng này, mở menu ⋯ của trang, chọn “Chọn phần tử để ẩn”.")
                 }
             }
-            .tint(Palette.accentButton)
-            .scrollContentBackground(.hidden)
-            .background(Palette.background.ignoresSafeArea())
-            .navigationTitle("Chặn quảng cáo")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Xong") { dismiss() } } }
+            Section {
+                ForEach(AdBlocker.sources) { source in
+                    Toggle(isOn: Binding(get: { blocker.picked.contains(source.id) },
+                                         set: { blocker.setPicked($0, source.id) })) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(source.name)
+                            Text(source.note).font(.footnote).foregroundStyle(Palette.textMuted)
+                        }
+                    }
+                }
+                ForEach(blocker.links, id: \.self) { link in
+                    Text(link).font(.subheadline).lineLimit(2).truncationMode(.middle)
+                }
+                .onDelete { places in places.map { blocker.links[$0] }.forEach(blocker.removeLink) }
+                HStack {
+                    TextField("Thêm danh sách bằng link", text: $newLink)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    Button("Thêm") { if blocker.addLink(newLink) { newLink = "" } }
+                        .disabled(!newLink.hasPrefix("http"))
+                }
+                Button { Task { await blocker.update() } } label: {
+                    HStack {
+                        Text(blocker.busy ?? "Cập nhật bộ lọc")
+                        Spacer()
+                        if blocker.busy != nil { ProgressView() }
+                    }
+                }
+                .disabled(blocker.busy != nil)
+            } header: {
+                Text("Bộ lọc")
+            } footer: {
+                VStack(alignment: .leading, spacing: 6) {
+                    if let error = blocker.error { Text(error).foregroundStyle(Palette.tabActive) }
+                    if let date = blocker.updated, !blocker.rules.isEmpty {
+                        Text("\(blocker.count) quy tắc, cập nhật \(date.formatted(date: .numeric, time: .shortened)). App tự làm mới mỗi tuần.")
+                        if blocker.refused > 0 { Text("iPhone không nhận \(blocker.refused) quy tắc.") }
+                    }
+                    Text("Đổi danh sách xong thì bấm Cập nhật bộ lọc. Vuốt sang trái để bỏ một link.")
+                }
+            }
+            Section {
+                NavigationLink("Quy tắc riêng (\(blocker.ownCount))") { OwnRules(browser: browser) }
+                if let page, blocker.ownCount(on: WebAddress.host(page.url)) > 0 {
+                    Button("Hiện lại \(blocker.ownCount(on: WebAddress.host(page.url))) phần tử đã ẩn trên trang này") {
+                        Task {
+                            await blocker.removeOwn(on: WebAddress.host(page.url))
+                            reload()
+                        }
+                    }
+                }
+            } footer: {
+                Text("Muốn ẩn quảng cáo còn sót: mở menu ⋯ của trang, chọn “Chọn phần tử để ẩn”.")
+            }
+            }
+            .listRowBackground(Palette.surface)
+            .listRowSeparatorTint(Palette.border)
         }
-        .tint(Palette.tabActive)
-        .onChange(of: blocker.isOn) { reload(tab) }
-        .onChange(of: blocker.findsBanners) { reload(tab) }
+        .tint(Palette.accentButton)
+        .scrollContentBackground(.hidden)
+        .background(Palette.background.ignoresSafeArea())
+        .navigationTitle("Chặn quảng cáo")
+        .navigationBarTitleDisplayMode(.inline)
+        .task { await blocker.restore() }
+        .onChange(of: blocker.isOn) { reload() }
+        .onChange(of: blocker.findsBanners) { reload() }
     }
 
-    private func reload(_ tab: BrowserTab) {
+    /// Đang ở Cài đặt thì chỉ gắn luật mới; trang nào đang mở, lần tải sau mới thấy.
+    private func reload() {
         browser.refreshRules()
-        if !tab.showsStart { tab.reload() }
+        if let tab, !tab.showsStart { tab.reload() }
     }
 }
 

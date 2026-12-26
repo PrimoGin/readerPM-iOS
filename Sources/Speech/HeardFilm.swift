@@ -60,6 +60,8 @@ final class HeardFilm {
         var isLocal = false
         /// Tiếng phải đợi phim tải tới (Telegram): im lâu là bình thường.
         var isSlow = false
+        /// Phim trên trang web: anh có thể tắt việc nghe trước để đỡ tốn mạng.
+        var isWeb = false
     }
 
     struct Line: Codable {
@@ -119,7 +121,10 @@ final class HeardFilm {
 
     /// Phim trên mạng: nghe trước tối đa 20 phút, còn dưới 12 phút mới đọc tiếp. Dừng hẳn giữa hai lượt vì máy chủ
     /// hay cắt kết nối để không.
-    private static let most: Int64 = 20 * 60_000, least: Int64 = 12 * 60_000
+    private var most: Int64 { staysNear ? 2 * 60_000 : 20 * 60_000 }
+    private var least: Int64 { staysNear ? 75_000 : 12 * 60_000 }
+    /// Phim web mà anh tắt nghe trước: chỉ nghe sát chỗ đang xem, vẫn đủ một phút cho phần chờ phụ đề.
+    @ObservationIgnored private var staysNear = false
 
     /// `language`, `fixed`: tiếng phim đã biết từ bộ nghe trước, `fixed` là do anh chọn.
     init(_ kind: Kind, film: String, track: Int32?, language known: String = "", fixed: Bool = false, source: @escaping () async throws -> Sound) {
@@ -187,7 +192,7 @@ final class HeardFilm {
             let inside = place >= runFrom - 1000 && place <= readTo + 8000
             if covered <= place && !inside {
                 read(from: place) // vừa tua tới chỗ chưa nghe
-            } else if !isLocal && readTo - place > Self.most {
+            } else if !isLocal && readTo - place > most {
                 halt()
             } else if let next = done.first(where: { $0.lowerBound <= readTo && $0.upperBound > readTo + 10_000 }) {
                 // Đọc tới đoạn đã nghe từ trước: nhảy qua.
@@ -201,7 +206,7 @@ final class HeardFilm {
             return
         }
         if covered < duration - 4000 {
-            if isLocal || covered - place < Self.least { read(from: covered) }
+            if isLocal || covered - place < least { read(from: covered) }
         } else if isLocal, let hole = firstHole() {
             read(from: hole) // bật giữa phim: nghe nốt phần đầu
         }
@@ -257,6 +262,7 @@ final class HeardFilm {
                 guard !Task.isCancelled, mine == run else { return }
                 index = start.index ?? index
                 isLocal = from.isLocal
+                staysNear = from.isWeb && !Options.hearsWebAhead
                 patience = from.isSlow ? 180 : 25
                 stallAt = Date().addingTimeInterval(patience)
                 let reader = try SoundReader(start.link ?? from.link, start: start, track: start.link == nil ? track : nil)

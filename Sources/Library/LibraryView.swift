@@ -87,6 +87,10 @@ struct LibraryView: View {
         }
     }
 
+    private func recent(_ source: PlayItem.Source) -> WatchHistory.Entry? {
+        Privacy.shared.hidesRecent ? nil : playback.history.latest(source)
+    }
+
     @ViewBuilder private var content: some View {
         switch source {
         case .pikPak:
@@ -98,26 +102,26 @@ struct LibraryView: View {
                         .padding(.horizontal, 20)
                         .padding(.top, 14)
                 }
-                if let entry = playback.history.latest(.pikPak) { ContinueCard(entry: entry) }
+                if let entry = recent(.pikPak) { ContinueCard(entry: entry) }
                 ShareLinksRow()
                 FolderContent(title: "Thư mục của anh", loader: root)
             } else {
                 PikPakLoginForm()
             }
         case .nas:
-            if let entry = playback.history.latest(.nas) { ContinueCard(entry: entry) }
+            if let entry = recent(.nas) { ContinueCard(entry: entry) }
             NasList(opens: true)
                 .padding(.horizontal, 16)
                 .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20))
                 .padding(.horizontal, 16)
                 .padding(.top, 18)
         case .local:
-            if let entry = [playback.history.latest(.local), playback.history.latest(.linked)].compactMap({ $0 }).max(by: { $0.updated < $1.updated }) {
+            if let entry = [recent(.local), recent(.linked)].compactMap({ $0 }).max(by: { $0.updated < $1.updated }) {
                 ContinueCard(entry: entry)
             }
             LocalView(loader: local)
         case .telegram:
-            if let entry = playback.history.latest(.telegram) { ContinueCard(entry: entry) }
+            if let entry = recent(.telegram) { ContinueCard(entry: entry) }
             TelegramHome()
         }
     }

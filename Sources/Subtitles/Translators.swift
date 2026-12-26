@@ -29,6 +29,20 @@ final class Translators {
 
     var hasKey: Bool { !hints.isEmpty }
 
+    /// Lượt gọi hôm nay của hai bộ dịch.
+    struct Today {
+        var gemini: [(name: String, used: Int, most: Int, isOut: Bool)] = []
+        var groq = 0
+        var groqIsOut = false
+    }
+
+    func today() async -> Today {
+        Today(gemini: await gemini.today, groq: await groq.usedToday, groqIsOut: await groq.isOut)
+    }
+
+    /// Đổi mô hình Groq thì hạn mức tính riêng, cho gọi lại.
+    func groqModelChanged() async { await groq.keyChanged() }
+
     /// Chuỗi trống là xoá khoá.
     func setKey(_ text: String, for engine: Engine) async throws {
         let key = text.trimmingCharacters(in: .whitespacesAndNewlines)

@@ -232,7 +232,7 @@ final class PlayerModel: NSObject, Identifiable {
 
     private func startPlayer() {
         dropPlayer()
-        let caching = 3000 // mili giây VLC đọc sẵn trước khi phát, như readerPM
+        let caching = Options.bufferTime
         styleInUse = SubtitleStyle.shared.options(picture: shownHeight)
         let p = VLCMediaPlayer(options: [
             "--http-reconnect", "--network-caching=\(caching)", "--audio-time-stretch", "--subsdec-encoding=UTF-8",

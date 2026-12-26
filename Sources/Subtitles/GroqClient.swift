@@ -4,7 +4,12 @@ import Foundation
 actor GroqClient {
     static let keyName = "groq.key"
     private static let url = URL(string: "https://api.groq.com/openai/v1/chat/completions")!
-    private static let model = "openai/gpt-oss-120b"
+    static let models = ["openai/gpt-oss-120b", "qwen/qwen3.8-27b"]
+    /// Mô hình chọn trong Cài đặt.
+    static var model: String {
+        let saved = UserDefaults.standard.string(forKey: Options.groqModel) ?? ""
+        return models.contains(saved) ? saved : models[0]
+    }
     /// Trang hạn mức của Groq (xem 24/12/2026) ghi 10 lần một phút, 100 lần một ngày; chậm hơn một chút cho chắc.
     private static let gap = 6.3
     private static let outKey = "groq.out"
@@ -14,6 +19,18 @@ actor GroqClient {
     var isOut: Bool { UserDefaults.standard.string(forKey: Self.outKey) == TranslateFormat.day("UTC") }
 
     func keyChanged() { UserDefaults.standard.removeObject(forKey: Self.outKey) }
+
+    /// Số lần đã gọi hôm nay, ngày tính theo giờ quốc tế như Groq.
+    var usedToday: Int {
+        let d = UserDefaults.standard
+        return d.string(forKey: "groq.day") == TranslateFormat.day("UTC") ? d.integer(forKey: "groq.calls") : 0
+    }
+
+    private func count() {
+        let n = usedToday + 1, d = UserDefaults.standard
+        d.set(TranslateFormat.day("UTC"), forKey: "groq.day")
+        d.set(n, forKey: "groq.calls")
+    }
 
     func translate(context: [TranslateContext], lines: [String], source: String, heard: Bool, names: [FixedName] = []) async throws -> [String?] {
         guard let key = Keychain.string(Self.keyName) else {
@@ -30,7 +47,8 @@ actor GroqClient {
             "temperature": 0.2,
             "messages": messages,
             "response_format": ["type": "json_object"],
-            "reasoning_effort": "low",
+            // Qwen không có mức "low": tắt hẳn phần nghĩ.
+            "reasoning_effort": Self.model.contains("qwen") ? "none" : "low",
         ]
         try await takeTurn()
         do {
@@ -59,6 +77,7 @@ actor GroqClient {
         request.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        count()
         let (data, response) = try await TranslateFormat.data(for: request, within: 60)
         let http = response as? HTTPURLResponse
         let status = http?.statusCode ?? 0

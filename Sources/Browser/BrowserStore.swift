@@ -76,7 +76,7 @@ enum WebAddress {
         return parts.suffix(second && parts[parts.count - 1].count == 2 ? 3 : 2).joined(separator: ".")
     }
 
-    /// Chữ gõ vào thanh địa chỉ: địa chỉ thì mở, còn lại thì tìm trên Google.
+    /// Chữ gõ vào thanh địa chỉ: địa chỉ thì mở, còn lại thì tìm trên Google hoặc DuckDuckGo.
     static func url(from typed: String) -> URL? {
         let t = typed.trimmingCharacters(in: .whitespacesAndNewlines)
         if t.isEmpty { return nil }
@@ -86,13 +86,14 @@ enum WebAddress {
     }
 
     static func search(_ text: String) -> URL? {
-        URL(string: "https://www.google.com/search?q=" + NasPath.escape(text))
+        URL(string: (Options.searchesDuck ? "https://duckduckgo.com/?q=" : "https://www.google.com/search?q=") + NasPath.escape(text))
     }
 
-    /// Gợi ý của Google khi đang gõ.
+    /// Gợi ý của trang tìm kiếm khi đang gõ; hai nơi trả về cùng một kiểu danh sách.
     static func suggestions(_ text: String) async -> [String] {
-        guard let url = URL(string: "https://suggestqueries.google.com/complete/search?client=firefox&hl=vi&ie=utf8&oe=utf8&q="
-            + NasPath.escape(text)) else { return [] }
+        let place = Options.searchesDuck ? "https://duckduckgo.com/ac/?type=list&q="
+            : "https://suggestqueries.google.com/complete/search?client=firefox&hl=vi&ie=utf8&oe=utf8&q="
+        guard let url = URL(string: place + NasPath.escape(text)) else { return [] }
         guard let (data, _) = try? await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 5)),
               let json = try? JSONSerialization.jsonObject(with: data) as? [Any], json.count > 1 else { return [] }
         return Array((json[1] as? [String] ?? []).filter { $0.lowercased() != text.lowercased() }.prefix(5))

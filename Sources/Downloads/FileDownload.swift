@@ -4,7 +4,6 @@ import Foundation
 /// nên dừng lúc nào cũng tiếp được. Máy chủ không cho tải từng khúc thì tải một mạch, dừng là phải tải lại.
 enum FileDownload {
     private static let step: Int64 = 4 * 1024 * 1024
-    private static let workers = 6
 
     private struct Plan: Codable {
         var size: Int64
@@ -90,7 +89,7 @@ enum FileDownload {
 
         let http = first.response as? HTTPURLResponse
         let tag = http?.value(forHTTPHeaderField: "ETag") ?? http?.value(forHTTPHeaderField: "Last-Modified") ?? ""
-        let file = try await pieces(size: size, tag: tag, folder: folder, meter: meter, workers: workers) { take in
+        let file = try await pieces(size: size, tag: tag, folder: folder, meter: meter, workers: Options.fileConnections) { take in
             try await take { try await DownloadNet.piece(url, headers, range: $0, again: 2) }
         }
         return (file, name)

@@ -35,7 +35,15 @@ final class MovieLibrary {
 
     private(set) var known: [String: MovieInfo] = [:]
     private(set) var covers: [String: UIImage] = [:]
-    @ObservationIgnored private var missing: [String: Date] = [:]
+
+    /// Mã không nguồn nào có; giữ lại một ngày mới tra lại, và liệt kê trong Cài đặt.
+    struct Missing: Codable, Equatable {
+        var at: Date
+        var film: String
+    }
+
+    private(set) var missing: [String: Missing] = [:]
+    private static let missingFile = home.appending(path: "khong-co.list")
     @ObservationIgnored private var working: [String: Task<MovieInfo?, Error>] = [:]
     /// Ảnh bìa đang giữ trong bộ nhớ, mới dùng nhất đứng cuối.
     @ObservationIgnored private var recent: [String] = []
@@ -43,15 +51,28 @@ final class MovieLibrary {
 
     nonisolated static let home = URL.applicationSupportDirectory.appending(path: "movies")
 
-    private init() {}
+    private init() {
+        missing = (try? Data(contentsOf: Self.missingFile)).flatMap { try? JSONDecoder().decode([String: Missing].self, from: $0) } ?? [:]
+    }
+
+    private func setMissing(_ code: String, _ now: Missing?) {
+        guard missing[code] != now else { return }
+        missing[code] = now
+        if missing.count > 300, let oldest = missing.min(by: { $0.value.at < $1.value.at })?.key { missing[oldest] = nil }
+        try? FileManager.default.createDirectory(at: Self.home, withIntermediateDirectories: true)
+        try? JSONEncoder().encode(missing).write(to: Self.missingFile, options: .atomic)
+    }
+
+    /// Bỏ một mã khỏi danh sách không tìm thấy.
+    func forgetMissing(_ code: String) { setMissing(code, nil) }
 
     private nonisolated static func file(_ code: String, _ ext: String) -> URL {
         home.appending(path: String(code.map { $0.isLetter || $0.isNumber || $0 == "-" ? $0 : "_" }) + "." + ext)
     }
 
-    /// `nil` là không nguồn nào có.
+    /// `nil` là không nguồn nào có. `film` là tên file, để danh sách không tìm thấy ghi được là phim nào.
     @discardableResult
-    func load(_ code: String, again: Bool = false) async throws -> MovieInfo? {
+    func load(_ code: String, film: String = "", again: Bool = false) async throws -> MovieInfo? {
         if !again {
             if let had = known[code] {
                 await loadCover(had)
@@ -62,7 +83,7 @@ final class MovieLibrary {
                 await loadCover(had)
                 return had
             }
-            if let when = missing[code], Date().timeIntervalSince(when) < 86_400 { return nil }
+            if let when = missing[code], Date().timeIntervalSince(when.at) < 86_400 { return nil }
         }
         if let task = working[code] { return try await task.value }
         let gate = gate
@@ -74,10 +95,11 @@ final class MovieLibrary {
         working[code] = task
         defer { working[code] = nil }
         guard let info = try await task.value else {
-            missing[code] = Date()
+            setMissing(code, Missing(at: Date(), film: film.isEmpty ? missing[code]?.film ?? "" : film))
             return known[code]
         }
         known[code] = info
+        setMissing(code, nil)
         try? FileManager.default.createDirectory(at: Self.home, withIntermediateDirectories: true)
         try? JSONEncoder().encode(info).write(to: Self.file(code, "json"), options: .atomic)
         await loadCover(info)
@@ -143,7 +165,7 @@ enum MovieSources {
             return nil
         }
         found.code = code
-        return (try? await translate(found)) ?? found
+        return Options.translatesMovieInfo ? (try? await translate(found)) ?? found : found
     }
 
     static func get(_ address: String) async throws -> Data {
@@ -195,7 +217,7 @@ enum MovieSources {
 
     private static func page(_ code: String) async throws -> MovieInfo {
         if code.hasPrefix("FC2-") { throw NotFound() }
-        let root = "https://www.javbus.com"
+        let root = "https://" + Options.javBusHost
         let html = String(decoding: try await get(root + "/en/" + NasPath.escape(code)), as: UTF8.self)
         guard let m = read(html, code: code, root: root) else { throw NotFound() }
         return m

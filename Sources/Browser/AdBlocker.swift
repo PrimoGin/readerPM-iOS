@@ -42,6 +42,10 @@ final class AdBlocker {
         Source(id: "pgl", name: "Peter Lowe", note: "Máy chủ quảng cáo", isDefault: true, addresses: [
             mirror + "uBlockOrigin/uAssets/master/thirdparties/pgl.yoyo.org/as/serverlist",
         ]),
+        Source(id: "adguard-dns", name: "DNS AdGuard", note: "Tên miền quảng cáo của DNS AdGuard, nặng", isDefault: false, addresses: [
+            "https://adguardteam.github.io/AdGuardSDNSFilter/Filters/filter.txt",
+            mirror + "AdguardTeam/FiltersRegistry/master/filters/filter_15_DnsFilter/filter.txt",
+        ]),
         Source(id: "privacy", name: "EasyPrivacy", note: "Chặn theo dõi, nặng", isDefault: false, addresses: [
             "https://easylist.to/easylist/easyprivacy.txt", mirror + "easylist/easylist/gh-pages/easyprivacy.txt",
         ]),
@@ -163,6 +167,13 @@ final class AdBlocker {
         let old = updated.map { Date().timeIntervalSince($0) > 7 * 86_400 } ?? true
         // Máy lên từ bản cũ chưa có luật chạy trong trang: tải lại một lần.
         if isOn && (lists.isEmpty || old || page.isEmpty) { await update() }
+    }
+
+    /// Một câu cho trang Cài đặt.
+    var summary: String {
+        guard isOn else { return "Đang tắt" }
+        guard count > 0, let updated else { return "Đang bật · bộ lọc tự tải khi mở trình duyệt" }
+        return "Đang bật · \(count.formatted()) quy tắc · cập nhật \(updated.formatted(.dateTime.day().month()))"
     }
 
     var ownCount: Int { ownText.split(whereSeparator: \.isNewline).filter { !$0.hasPrefix("!") }.count }

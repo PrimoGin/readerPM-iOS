@@ -7,24 +7,9 @@ struct YtDlpRow: View {
     @State private var note: String?
 
     var body: some View {
-        Button { update() } label: {
-            VStack(alignment: .leading, spacing: 3) {
-                HStack {
-                    Text("yt-dlp")
-                    Spacer()
-                    if working {
-                        ProgressView()
-                    } else {
-                        Text(version.map { "\($0) · Cập nhật" } ?? "Cập nhật").font(.subheadline).foregroundStyle(Palette.textMuted)
-                    }
-                }
-                if let note { Text(note).font(.footnote).foregroundStyle(Palette.textMuted) }
-            }
-            .frame(minHeight: 56)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(working)
+        SettingButton(icon: "arrow.triangle.2.circlepath", title: "yt-dlp",
+                      note: note ?? version.map { "Đang dùng bản \($0). Bấm để tìm bản mới" } ?? "Bộ đọc phim của các trang web. Bấm để tìm bản mới",
+                      isBusy: working) { update() }
     }
 
     private func update() {

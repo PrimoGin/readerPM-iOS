@@ -4,6 +4,7 @@ import SwiftUI
 struct MovieSheet: View {
     struct Subject: Identifiable {
         let code: String
+        let film: String
         let play: @MainActor () -> Void
         var id: String { code }
     }
@@ -44,7 +45,7 @@ struct MovieSheet: View {
         working = true
         note = nil
         do {
-            info = try await MovieLibrary.shared.load(subject.code, again: again)
+            info = try await MovieLibrary.shared.load(subject.code, film: subject.film, again: again)
             if info == nil { note = "Không nguồn nào có thông tin của mã này." }
         } catch { note = errorText(error).map { "Chưa tra được: " + $0 } }
         working = false

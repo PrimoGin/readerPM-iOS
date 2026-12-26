@@ -2,7 +2,7 @@ import Foundation
 import Observation
 import UIKit
 
-/// Danh sách tải về: chạy hai phim một lúc, giữ màn hình sáng, mở lại app thì tải tiếp.
+/// Danh sách tải về: chạy vài phim một lúc (chọn trong Cài đặt), giữ màn hình sáng, mở lại app thì tải tiếp.
 @MainActor
 @Observable
 final class DownloadManager {
@@ -19,7 +19,6 @@ final class DownloadManager {
     @ObservationIgnored private var lastSave = Date.distantPast
     @ObservationIgnored private var grace = UIBackgroundTaskIdentifier.invalid
 
-    private static let limit = 2
     /// Trang cần mở ở tab Trình duyệt để lấy link mới.
     var pageToOpen: URL?
 
@@ -107,6 +106,9 @@ final class DownloadManager {
         save()
     }
 
+    /// Vừa đổi số file tải cùng lúc.
+    func limitChanged() { startNext() }
+
     // MARK: - Vào, ra app
 
     func appBecameActive() {
@@ -144,7 +146,7 @@ final class DownloadManager {
         // Đang ở ngoài app thì đừng mở việc mới.
         if UIApplication.shared.applicationState != .background {
             // Việc thêm trước tải trước (danh sách xếp mới nhất lên đầu).
-            for job in jobs.reversed() where job.state == .waiting && tasks[job.id] == nil && tasks.count < Self.limit {
+            for job in jobs.reversed() where job.state == .waiting && tasks[job.id] == nil && tasks.count < Options.filesAtOnce {
                 start(job)
             }
         }
@@ -202,7 +204,7 @@ final class DownloadManager {
     private func runRenewing(_ first: DownloadJob, _ meter: DownloadMeter) async throws {
         var job = first
         var had: Int64 = -1
-        var workers = 6
+        var workers = Options.fileConnections
         /// Số lượt liền nhau không tải thêm được gì.
         var idle = 0
         while true {
@@ -228,7 +230,7 @@ final class DownloadManager {
                     try await Task.sleep(for: .seconds(30))
                 }
                 try Task.checkCancellation()
-                workers = 3
+                workers = min(3, workers)
                 meter.change { $0 = DownloadMeter.Reading() } // lượt mới tự đếm lại phần đã có
             }
         }

@@ -111,6 +111,12 @@ actor GeminiClient {
         set { store.set(try? JSONEncoder().encode(newValue), forKey: "gemini.usage") }
     }
 
+    /// Lượt gọi hôm nay của từng mô hình, để hiện trong Cài đặt.
+    var today: [(name: String, used: Int, most: Int, isOut: Bool)] {
+        let used = usage
+        return chain.map { ($0.label, used.calls[$0.id, default: 0], $0.perDay, !used.left($0)) }
+    }
+
     var isOut: Bool {
         let all = chain, used = usage
         return !all.isEmpty && !all.contains { used.left($0) }

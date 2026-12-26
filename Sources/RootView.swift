@@ -7,6 +7,7 @@ struct RootView: View {
     @State private var translators: Translators
     @State private var playback: Playback
     @State private var downloads: DownloadManager
+    @State private var browser: BrowserModel
     @Environment(\.scenePhase) private var scenePhase
     /// Bài thử tự động mở thẳng một tab bằng `-tab 2`.
     @State private var tab = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)["tab"].flatMap { Int("\($0)") } ?? 0
@@ -24,6 +25,7 @@ struct RootView: View {
         _translators = State(initialValue: translators)
         _playback = State(initialValue: Playback(catalog: catalog, translators: translators))
         _downloads = State(initialValue: DownloadManager(catalog: catalog))
+        _browser = State(initialValue: BrowserModel())
     }
 
     var body: some View {
@@ -44,6 +46,7 @@ struct RootView: View {
         .environment(translators)
         .environment(playback)
         .environment(downloads)
+        .environment(browser)
         .onChange(of: scenePhase, initial: true) {
             if scenePhase == .active {
                 Task { await WebTunnel.shared.apply() }
@@ -80,6 +83,13 @@ struct RootView: View {
                 case "storage": StorageScreen()
                 case "mang": NetworkSettings()
                 case "nhat-ky": NetLogScreen()
+                case "phu-de": SubtitleSettings()
+                case "dich": TranslateSettings()
+                case "chan": BlockerScreen(browser: browser, tab: nil)
+                case "gioi-thieu": AboutScreen()
+                case "tai-khoan": PikPakAccount()
+                case "khong-co": MissingMovies()
+                case "loi": CrashLogScreen()
                 case "speed": SpeedScreen()
                 case "speech": SpeechScreen()
                 case "chat": TelegramChatScreen(sample: TelegramTalk(sample: SelfTestData.chat))
@@ -90,7 +100,7 @@ struct RootView: View {
                 default: TorrentScreen(server: SelfTestData.ftp)
                 }
             }
-            .environment(pikpak).environment(nas).environment(downloads).environment(catalog).environment(playback)
+            .environment(pikpak).environment(nas).environment(downloads).environment(catalog).environment(playback).environment(translators).environment(browser)
         }
         #endif
         .alert("readerPM", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {

@@ -48,7 +48,7 @@ struct StorageScreen: View {
                 value("Phim trong thư mục readerPM", films)
                 value("Phần đang tải dở", downloads.active.reduce(Int64(0)) { $0 + $1.bytes })
                 value("Mô hình nghe", SpeechModel.allCases.filter(\.isReady).reduce(Int64(0)) { $0 + $1.parts.reduce(0) { $0 + $1.size } })
-            } header: { Text("Trên iPhone") } footer: { Text("Xoá mô hình ở Cài đặt → Mô hình nghe. Xoá phim ở Thư viện → Trên máy; bỏ việc tải dở ở tab Tải về.") }
+            } header: { Text("Trên iPhone") } footer: { Text("Xoá mô hình ở Cài đặt → Phụ đề → Mô hình nghe. Xoá phim ở Thư viện → Trên máy; bỏ việc tải dở ở tab Tải về.") }
             Section("Dọn được") {
                 ForEach(parts) { part in
                     HStack {

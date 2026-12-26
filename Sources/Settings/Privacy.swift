@@ -11,6 +11,11 @@ final class Privacy {
         didSet { UserDefaults.standard.set(isOn, forKey: "privacy.on") }
     }
 
+    /// Không hiện thẻ "Tiếp tục xem" ở Thư viện; chỗ đang xem dở vẫn được nhớ.
+    var hidesRecent = UserDefaults.standard.bool(forKey: "privacy.recent") {
+        didSet { UserDefaults.standard.set(hidesRecent, forKey: "privacy.recent") }
+    }
+
     private init() {}
 }
 
