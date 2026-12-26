@@ -699,7 +699,7 @@ private final class SelfTest {
                     let way = SecureDNS.named(setting.dns).flatMap { setting.everywhere && !$0.id.hasPrefix("mullvad") ? $0.name : nil } ?? "DNS của máy"
                     let lines = await NetLog.shared.text().dropFirst(had).split(whereSeparator: \.isNewline)
                     let missing = ["www.google.com", "example.com", "vnexpress.net", "www.wikipedia.org"].filter { host in
-                        !lines.contains { $0.contains(" \(host) \(way) ") || (setting.dns.hasPrefix("mullvad") && $0.contains(" \(host) ") && $0.contains("đã nhớ cách này")) }
+                        !lines.contains { $0.contains(" \(host) \(way) ") || (setting.dns.hasPrefix("mullvad") && $0.contains(" \(host) AdGuard ")) }
                     }
                     if !missing.isEmpty { lines.suffix(25).forEach { self.write("  " + $0) } }
                     guard missing.isEmpty else { throw Wrong(text: "không thấy \(missing.joined(separator: ", ")) đi qua \(way)") }
