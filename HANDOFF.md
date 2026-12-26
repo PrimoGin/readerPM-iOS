@@ -5,6 +5,7 @@ Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ gh
 
 ## 0. Trạng thái
 - **Bản mới nhất: Bản 12** (25/12 01:10, thẻ `ban-12`, commit `d985d2e`, CFBundleVersion 12, 55 MB; đã mở gói kiểm, đủ thư viện; Sơn 24/12 23:31: "Xong rồi build luôn nhé, rồi sáng mai a test"). Gồm chặn quảng cáo ngang Android (mục 31) và bốn phần xem phim: chữ sớm muộn, cỡ và vị trí chữ, tự sang tập kế, bảng tên riêng (mục 32). **ĐANG CHỜ SƠN THỬ.** Releases giữ Bản 10, 11, 12. Muốn dựng Bản 13 phải chờ Sơn nói "build".
+- **Sơn hỏi 26/12 13:09: mục Cài đặt có làm chi tiết như Android được không.** Đã so (mục 35), chia ba nhóm, **chưa viết mã, đang chờ Sơn chọn nhóm.**
 - **Sơn báo 26/12 12:00: trình duyệt Bản 12 "vào mạng rất thất thường"** (nguyên nhân nghi: mục 33). Sơn 12:06: "Sửa đi". **Đã viết xong mã sửa và nhật ký mạng (mục 34), nằm trên `main`, CHƯA DỰNG.** Bản 13 phải chờ Sơn nói "build". Khi có bản mới: nhờ Sơn dùng bình thường, lúc trang không vào thì vào Cài đặt → Duyệt web → Mạng và DNS → Xem và sao chép nhật ký, gửi lại.
 - **Mã Bản 12 đã nằm trên `main`** (25/12, đi thẳng từ `4b7405c`). Từ giờ làm thẳng trên `main`, không tách nhánh riêng. Commit chưa dựng phải có `[skip ci]` ở commit cuối cùng của lần đẩy, không thì máy tự dựng thêm bản. Nhánh cũ `claude/ios-adblock-yjd8lw` để nguyên, không dùng nữa.
 - **Bản 11** (24/12 12:19, thẻ `ban-11`, commit `200e5a2`, CFBundleVersion 11, 55 MB; đã mở gói kiểm; Sơn 11:30: "Em viết rồi build luôn đi, a test 1 thể"). Gồm mục 28, 29. Đã đạt bài thử giả lập (lượt 51510087356, 51513002186). **ĐANG CHỜ SƠN THỬ:** Cohere Nano trên iPhone thật (mục 27), dịch bằng khoá thật, chọn Gemini hoặc Groq.
@@ -479,3 +480,24 @@ Sơn không chọn hai câu hỏi ở mục 30 nên làm theo đề xuất: đ�
 - **Bẫy đã gặp:** trong `LocalPort.bind`, khối `fail` giữ chặt `NWListener`; để nó trong `stateUpdateHandler` sau khi cổng đã mở thì cổng không bao giờ đóng, máy chủ đã bỏ vẫn nhận kết nối mà không trả lời, tải phim treo 40 giây mỗi lần (bài "HLS đứt giữa chừng" bắt được). Nay thay khối ngay khi cổng mở.
 
 **Giả lập không thử được:** đổi Wi-Fi sang 4G thật, app ngủ thật, bộ lọc của nhà mạng thật. Phải chờ Sơn thử và nhật ký từ máy Sơn.
+
+## 35. So mục Cài đặt với Android (26/12, Sơn 13:09: "có làm giống như bên bản android đc không, thấy ko đc chi tiết như android")
+So `SettingsActivity.java` (nhánh `claude/project-thread-4u05yu`, `35e4c31`) với `SettingsView.swift`. **Chưa viết mã.**
+
+**Khác về cách trình bày:** Android mỗi dòng có icon, tên, và một câu ghi đang chọn gì, để làm gì; thẻ phiên bản ở trên cùng; Chặn quảng cáo, Phụ đề là trang con. iPhone đa số dòng chỉ có tên. Chặn quảng cáo của iPhone đủ mục nhưng chỉ mở được từ nút khiên trong trình duyệt, không có trong Cài đặt.
+
+**Nhóm 1, trình bày (làm được hết):** icon, câu mô tả và trạng thái cho mọi dòng; thẻ phiên bản; đưa Chặn quảng cáo vào Cài đặt → Duyệt web (cần `BrowserModel` dùng chung, nay nằm trong `BrowserView`); gom phụ đề AI, dịch, mô hình thành trang Phụ đề.
+
+**Nhóm 2, mục nhỏ còn thiếu (làm được):**
+- Duyệt web: tìm bằng DuckDuckGo; công tắc chặn cửa sổ bật lên (có ở nút khiên); "Dùng DNS này cho mọi trang" hay chỉ trang bị chặn; số trang đang đi vòng và nút xoá (`RouteMemory.count`, `clear` đã có); danh sách tên miền DNS AdGuard; phiên bản WebKit.
+- Tải về: số luồng mỗi file (đang cố định 6), số file cùng lúc (`DownloadManager.limit`), tắt lời hỏi khi trang đưa file.
+- Xem phim: mức bộ đệm (`caching` cố định 3000 ms).
+- Dịch: nút Thử khoá, lượt gọi hôm nay (đã đếm trong `GeminiClient.usage`, chưa hiện), chọn mô hình Groq.
+- Phụ đề AI: công tắc nghe trước phim web.
+- Thông tin phim: tắt hẳn việc tra và dịch; tên miền JavBus; danh sách phim không tìm thấy.
+- Riêng tư: giấu "Tiếp tục xem".
+- Ứng dụng: Giới thiệu, kiểm tra bản mới (hỏi Releases rồi mở trang tải), log lỗi gần nhất.
+
+**Nhóm 3, việc lớn (làm được, tốn công):** chế độ Sáng / Theo máy và ba bộ màu kèm icon (`Palette` đang là hằng số, dùng ở hơn 480 chỗ); độ trong của kính, giao diện Fragma; xuất, nhập file đăng nhập `.pkcred`; quét cả PikPak; chọn thư mục tải; giới hạn bộ nhớ tạm; TorBox (iPhone chưa có chức năng này).
+
+**iPhone không làm được như Android:** cho chạy nền lâu (rời app khoảng nửa phút là iOS dừng tải); báo PikPak, qBittorrent tải xong đúng giờ khi app đóng; tự cài bản mới trong app; ExoPlayer; cửa sổ nhỏ cho mọi loại phim (chỉ MP4, MOV, HLS). Torrent và dịch trên máy: Sơn đã bỏ (mục 16).
