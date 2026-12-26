@@ -205,6 +205,7 @@ private final class SelfTest {
         WebTunnel.shared.change(.init())
         await test("trình duyệt đi qua proxy") { try await self.browser() }
         await networkTests()
+        await settingsTests()
         await test("bộ lọc quảng cáo", seconds: 240) {
             let blocker = AdBlocker()
             await blocker.prepare()
@@ -516,6 +517,58 @@ private final class SelfTest {
             _ = try await timed()
             return "đóng \(before), nối lại được"
         }
+        await test("mạng: DNS chỉ dùng cho trang bị chặn") {
+            await fresh()
+            tunnel.change(.init(dns: "cloudflare", everywhere: false))
+            let plain = tunnel.attempts(for: "example.com").map(\.way.id)
+            guard plain.first == "machine", plain.dropFirst().first == "cloudflare" else { throw Wrong(text: "\(plain)") }
+            let censor = Censor(cuts: true)
+            tunnel.detours = ["machine|example.com": try await censor.start()]
+            _ = try await timed()
+            let had = tunnel.routes.route("example.com")?.way
+            tunnel.change(.init(dns: "cloudflare"))
+            let all = tunnel.attempts(for: "example.org").map(\.way.id)
+            guard had == "cloudflare", censor.hits > 0, all.first == "cloudflare", !all.contains("machine") else { throw Wrong(text: "\(had ?? "không nhớ"), \(all)") }
+            return "bị chặn thì sang cloudflare và nhớ"
+        }
+        await test("mạng: không DNS nào trả lời thì hỏi DNS của máy") {
+            await fresh()
+            tunnel.change(.init(dns: "adguard"))
+            await tunnel.apply()
+            tunnel.silencesDNS = true
+            defer { tunnel.silencesDNS = false }
+            let took = try await timed()
+            guard let way = tunnel.routes.route("example.com")?.way, way == "machine" else { throw Wrong(text: "không nhớ cách đã vào được") }
+            return String(format: "vào được sau %.1f giây", took)
+        }
+        await test("mạng: tách kiểu nào cũng bị cắt thì gửi nguyên gói") {
+            await fresh()
+            let all = tunnel.attempts(for: "example.com")
+            guard all.count == 6, all.last?.cut == nil, all.dropLast().allSatisfy({ $0.cut != nil }) else { throw Wrong(text: "\(all.count) lần thử") }
+            return "\(all.count) lần thử, lần cuối để nguyên"
+        }
+        await test("mạng: trình duyệt không vào được cổng thì đổi cổng rồi đi thẳng", seconds: 40) {
+            await fresh()
+            let tab = BrowserTab(browser: nil)
+            defer { tab.sleep() }
+            guard let url = URL(string: page) else { return "" }
+            // Trỏ trình duyệt vào một cổng không ai nghe, dù cổng của app vẫn tốt.
+            tunnel.mislead(to: 9)
+            tab.open(url)
+            while tab.title != "Example Domain" {
+                if let failure = tab.failure { throw Wrong(text: failure) }
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            let text = await NetLog.shared.text()
+            return text.contains("mở cổng mới") ? "đổi cổng rồi vào được" : "vào lại được ngay"
+        }
+        await test("mạng: đổi cài đặt thì trang nào cũng thấy") {
+            let choice = NetChoice.shared, old = choice.setting
+            defer { choice.setting = old }
+            choice.setting.dns = "cloudflare"
+            guard tunnel.setting.dns == "cloudflare", WebTunnel.Setting.load().dns == "cloudflare", choice.summary.hasPrefix("Cloudflare 1.1.1.1") else { throw Wrong(text: "chưa lưu") }
+            return choice.summary
+        }
         await test("mạng: nhật ký") {
             _ = try? await self.get(page + "bi-mat?ma=123")
             let text = await NetLog.shared.text()
@@ -527,6 +580,64 @@ private final class SelfTest {
             return "\(text.count) chữ, mạng \(tunnel.networkName)"
         }
         await fresh()
+    }
+
+    // MARK: - Cài đặt (HANDOFF 35, 36)
+
+    private func settingsTests() async {
+        let store = UserDefaults.standard
+        await test("cài đặt: giá trị có sẵn và giá trị lạ") {
+            for key in [Options.connections, Options.parallel, Options.buffer, Options.webAhead, Options.asksWeb, Options.duck, Options.groqModel, Options.looksUp] { store.removeObject(forKey: key) }
+            guard Options.fileConnections == 6, Options.filesAtOnce == 2, Options.bufferTime == 3_000, Options.hearsWebAhead, Options.asksBeforeWebDownload,
+                  !Options.searchesDuck, Options.looksUpMovies, GroqClient.model == "openai/gpt-oss-120b" else { throw Wrong(text: "giá trị có sẵn bị đổi") }
+            store.set(99, forKey: Options.connections)
+            store.set(7, forKey: Options.buffer)
+            store.set("mô hình cũ", forKey: Options.groqModel)
+            defer { [Options.connections, Options.buffer, Options.groqModel].forEach { store.removeObject(forKey: $0) } }
+            guard Options.fileConnections == 6, Options.bufferTime == 60_000, GroqClient.model == "openai/gpt-oss-120b" else { throw Wrong(text: "nhận giá trị lạ") }
+            return "như bản cũ"
+        }
+        await test("cài đặt: tên miền gõ vào") {
+            for (typed, host) in [("https://www.JavBus.com/en/", "www.javbus.com"), (" busfan.example ", "busfan.example"), ("javbus", nil), ("a b.com", nil), ("", nil), ("https://1.2.3.4", nil)] as [(String, String?)] {
+                guard Options.host(typed) == host else { throw Wrong(text: "\(typed) → \(Options.host(typed) ?? "không")") }
+            }
+            return "đúng cả 6"
+        }
+        await test("cài đặt: hỏi bản mới", seconds: 30) {
+            guard AppInfo.release(Data(#"{"tag_name":"ban-13","body":"x","html_url":"https://la.example"}"#.utf8))?.page.host == "github.com",
+                  AppInfo.release(Data(#"{"tag_name":"thu-1"}"#.utf8)) == nil else { throw Wrong(text: "đọc sai câu trả lời") }
+            let latest = try await AppInfo.latest()
+            guard latest.number >= 12, !latest.notes.isEmpty else { throw Wrong(text: "Bản \(latest.number)") }
+            return "GitHub trả lời Bản \(latest.number)"
+        }
+        await test("cài đặt: tìm bằng DuckDuckGo", seconds: 30) {
+            store.set(true, forKey: Options.duck)
+            defer { store.removeObject(forKey: Options.duck) }
+            guard WebAddress.url(from: "phim hay")?.host == "duckduckgo.com" else { throw Wrong(text: "vẫn tìm ở \(WebAddress.url(from: "phim hay")?.host ?? "?")") }
+            let words = await WebAddress.suggestions("iphone")
+            guard words.count > 2 else { throw Wrong(text: "gợi ý: \(words)") }
+            return "\(words.count) gợi ý"
+        }
+        await test("cài đặt: phim không tìm thấy", seconds: 90) {
+            let movies = MovieLibrary.shared
+            guard try await movies.load("QZXW-99871", film: "QZXW-99871.mp4") == nil else { throw Wrong(text: "mã bịa mà vẫn có") }
+            guard movies.missing["QZXW-99871"]?.film == "QZXW-99871.mp4" else { throw Wrong(text: "không ghi lại") }
+            let saved = try JSONDecoder().decode([String: MovieLibrary.Missing].self, from: Data(contentsOf: MovieLibrary.home.appending(path: "khong-co.list")))
+            movies.forgetMissing("QZXW-99871")
+            guard saved["QZXW-99871"] != nil, movies.missing["QZXW-99871"] == nil else { throw Wrong(text: "không giữ trên máy hoặc không bỏ được") }
+            return "ghi được, bỏ được"
+        }
+        await test("cài đặt: danh sách DNS AdGuard", seconds: 280) {
+            let blocker = AdBlocker()
+            let old = blocker.picked
+            AdBlocker.sources.forEach { blocker.setPicked($0.id == "adguard-dns", $0.id) }
+            let start = Date()
+            await blocker.update()
+            AdBlocker.sources.forEach { blocker.setPicked(old.contains($0.id), $0.id) }
+            store.removeObject(forKey: "adblock.updated") // bài chặn quảng cáo sau đó phải tải lại bộ thường
+            guard blocker.count > 10_000 else { throw Wrong(text: "\(blocker.count) quy tắc, \(blocker.error ?? "")") }
+            return "\(blocker.count) quy tắc, WebKit từ chối \(blocker.refused), \(Int(Date().timeIntervalSince(start))) giây"
+        }
     }
 
     private func browser() async throws -> String {
