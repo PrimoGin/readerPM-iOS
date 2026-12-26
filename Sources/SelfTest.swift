@@ -651,16 +651,37 @@ private final class SelfTest {
         }
     }
 
+    /// Ghi lại lỗi của WebKit, thứ mà trang tự nó không nói ra.
+    private final class PageWatch: NSObject, WKNavigationDelegate {
+        var text = ""
+        func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) { text += " bắt đầu" }
+        func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { text += " hiện" }
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { text += " xong" }
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            text += " hỏng \((error as NSError).domain) \((error as NSError).code)"
+        }
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { text += " iOS tắt trang" }
+    }
+
     private func browser() async throws -> String {
         await WebTunnel.shared.apply()
         let before = WebTunnel.shared.served
         let config = WKWebViewConfiguration()
         let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 300, height: 300), configuration: config)
+        let watch = PageWatch()
+        web.navigationDelegate = watch
         guard let url = URL(string: "https://example.com/") else { return "" }
+        let start = Date()
         web.load(URLRequest(url: url))
-        while web.title?.isEmpty != false { try await Task.sleep(for: .milliseconds(200)) }
+        while web.title?.isEmpty != false {
+            try await Task.sleep(for: .milliseconds(200))
+            if watch.text.contains("hỏng") || Date().timeIntervalSince(start) > 50 {
+                await NetLog.shared.text().split(whereSeparator: \.isNewline).suffix(25).forEach { self.write("  " + $0) }
+                throw Wrong(text: "WebKit:\(watch.text); cổng nhận thêm \(WebTunnel.shared.served - before); sau \(Int(Date().timeIntervalSince(start))) giây")
+            }
+        }
         guard WebTunnel.shared.served > before else { throw Wrong(text: "trang mở được nhưng không đi qua proxy") }
-        return web.title ?? ""
+        return String(format: "%@ sau %.1f giây", web.title ?? "", Date().timeIntervalSince(start))
     }
 
     // MARK: - Chỉnh phụ đề, tập kế, tên riêng
