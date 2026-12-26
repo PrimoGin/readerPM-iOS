@@ -5,6 +5,11 @@ import WebKit
 /// một file chữ của máy chủ đó bằng HTTP/3; từ đó WebKit tự nhớ.
 @MainActor
 enum QuicHint {
+    private static var given: [String: Date] = [:]
+
+    /// WebKit nhớ khoảng một ngày; tính một giờ cho chắc.
+    static func knows(_ host: String) -> Bool { given[host.lowercased()].map { Date().timeIntervalSince($0) < 3600 } ?? false }
+
     static func give(_ host: String) async -> Bool {
         guard let url = URL(string: "https://\(host)/robots.txt") else { return false }
         let config = WKWebViewConfiguration()
@@ -15,7 +20,9 @@ enum QuicHint {
         web.load(request)
         let start = Date()
         while web.isLoading && Date().timeIntervalSince(start) < 8 { try? await Task.sleep(for: .milliseconds(100)) }
-        return web.url != nil && !web.isLoading
+        guard web.url != nil && !web.isLoading else { return false }
+        given[host.lowercased()] = Date()
+        return true
     }
 }
 

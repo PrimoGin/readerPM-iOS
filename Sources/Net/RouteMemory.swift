@@ -43,6 +43,7 @@ final class RouteMemory: @unchecked Sendable {
     private var marks: [String: Mark]
     /// Lúc cổng trong máy thử hết cách mà không vào được máy chủ này.
     private var lostAt: [String: Date] = [:]
+    private var refusedAt: [String: Date] = [:]
 
     init() {
         let saved = UserDefaults.standard.data(forKey: Self.key).flatMap { try? JSONDecoder().decode([String: Route].self, from: $0) } ?? [:]
@@ -132,6 +133,16 @@ final class RouteMemory: @unchecked Sendable {
             lostAt[host] = Date()
         }
     }
+
+    func markRefused(_ host: String) {
+        lock.withLock {
+            if refusedAt.count > 1000 { refusedAt = [:] }
+            refusedAt[host] = Date()
+        }
+    }
+
+    /// DNS vừa trả lời là không có trang này, hoặc cố ý chặn.
+    func wasRefused(_ host: String, since date: Date) -> Bool { lock.withLock { refusedAt[host].map { $0 >= date } ?? false } }
 
     /// Cổng trong máy vừa thử hết cách với máy chủ này.
     func wasLost(_ host: String, since date: Date) -> Bool { lock.withLock { lostAt[host].map { $0 >= date } ?? false } }

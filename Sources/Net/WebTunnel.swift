@@ -52,8 +52,10 @@ final class WebTunnel: @unchecked Sendable {
     private var webSession: (guide: Guide?, session: URLSession)?
     /// Trình duyệt đang theo chỉ dẫn này; trống là mọi trang đi thẳng.
     private var guide: Guide?
-    /// Máy chủ vừa được đo thử, khỏi đo lại liên tục.
+    /// Máy chủ cổng không vào được vừa được đo thử, khỏi đo lại liên tục.
     private var measured: [String: Date] = [:]
+    /// "máy chủ|loại mạng" → đường đã dò ra.
+    private var scouted: [String: (road: Road, at: Date)] = [:]
     /// Hỏi DNS cũng đi qua proxy này, vì ở đây biết sẵn địa chỉ số của máy chủ DNS.
     private var dnsSession: (port: UInt16, session: URLSession)?
     private var known: [String: (addresses: [String], until: Date)] = [:]
@@ -102,6 +104,7 @@ final class WebTunnel: @unchecked Sendable {
         // Kết nối cũ đi theo cài đặt cũ: việc mới thì mở phiên mới, việc đang tải vẫn chạy nốt.
         webSession = nil
         measured = [:]
+        scouted = [:]
         lock.unlock()
         routes.clear()
         NetLog.shared.add("đổi cài đặt mạng")
@@ -279,6 +282,9 @@ final class WebTunnel: @unchecked Sendable {
         return only.isEmpty ? nil : Guide(port: port, only: only, except: out)
     }
 
+    /// Mạng vừa đổi hoặc trang hỏng: dò lại.
+    func forgetRoad(_ host: String) { lock.withLock { scouted[host.lowercased() + "|" + routes.network] = nil } }
+
     /// Trình duyệt đang tới máy chủ này qua cổng trong máy.
     func leads(_ host: String) -> Bool {
         let guide = lock.withLock { self.guide }
@@ -292,69 +298,161 @@ final class WebTunnel: @unchecked Sendable {
         point(to: port)
     }
 
-    private static func bare() -> URLSession {
-        let c = URLSessionConfiguration.ephemeral
-        c.httpShouldSetCookies = false
-        c.urlCache = nil
-        return URLSession(configuration: c)
+    /// Đường tới được một máy chủ.
+    enum Road: Sendable {
+        case direct
+        /// Mạng cắt TCP, chỉ HTTP/3 qua được.
+        case quic
+        /// Qua cổng trong máy.
+        case bypass
+        case none
     }
 
-    /// Máy chủ có trả lời không, trả lời gì cũng được.
-    private static func answers(_ host: String, _ session: URLSession, quic: Bool, within seconds: Double) async -> Bool {
-        guard let url = URL(string: "https://\(host)/") else { return false }
-        var request = URLRequest(url: url, timeoutInterval: seconds)
-        request.httpMethod = "HEAD"
-        request.assumesHTTP3Capable = quic
-        return (try? await session.data(for: request)) != nil
+    private enum Knock: Sendable {
+        case open
+        /// `isForged`: tên miền không có hoặc chứng chỉ của nơi khác, tức là DNS của máy không đáng tin.
+        case shut(isForged: Bool)
     }
 
-    private func mayMeasure(_ host: String, _ seconds: TimeInterval) -> Bool {
-        guard !Self.isLocal(host), SecureDNS.fixed[host] == nil, !isOffline else { return false }
-        let key = host + "|" + routes.network
-        return lock.withLock {
-            if let last = measured[key], Date().timeIntervalSince(last) < seconds { return false }
-            if measured.count > 500 { measured = [:] }
-            measured[key] = Date()
-            return true
+    /// Bắt tay với máy chủ rồi đóng, không hỏi gì.
+    private static func knock(_ host: String, _ rules: NWParameters, within seconds: Double) async -> Knock {
+        let link = NWConnection(host: NWEndpoint.Host(host), port: 443, using: rules)
+        let queue = DispatchQueue(label: "readerpm.tunnel.knock")
+        let once = Once()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { done in
+                let tell: @Sendable (Knock) -> Void = { answer in
+                    guard once.take() else { return }
+                    link.stateUpdateHandler = nil
+                    link.cancel()
+                    done.resume(returning: answer)
+                }
+                link.stateUpdateHandler = { state in
+                    switch state {
+                    case .ready: tell(.open)
+                    case let .waiting(error), let .failed(error):
+                        switch error {
+                        case .tls, .dns: tell(.shut(isForged: true))
+                        default: tell(.shut(isForged: false))
+                        }
+                    case .cancelled: tell(.shut(isForged: false))
+                    default: break
+                    }
+                }
+                link.start(queue: queue)
+                queue.asyncAfter(deadline: .now() + seconds) { tell(.shut(isForged: false)) }
+            }
+        } onCancel: {
+            link.cancel()
         }
+    }
+
+    /// Những đường đã biết là hỏng, để đường sau khỏi chờ hết giờ.
+    private final class Gone: @unchecked Sendable {
+        private let lock = NSLock()
+        private var roads = Set<Road>()
+
+        func add(_ road: Road) { lock.withLock { _ = roads.insert(road) } }
+
+        func wait(_ seconds: Double, or isEnough: (Set<Road>) -> Bool) async {
+            let start = Date()
+            while !Task.isCancelled && Date().timeIntervalSince(start) < seconds && !isEnough(lock.withLock { roads }) {
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+        }
+    }
+
+    /// Dò đường tới máy chủ trước khi để WebKit nối: WebKit mà đã nối vào chỗ im lặng thì kẹt cả phút, đổi đường giữa
+    /// chừng cũng không thoát. Thử thẳng, rồi HTTP/3, rồi qua cổng; đường trước hỏng hoặc chậm thì gọi đường sau, đường
+    /// nào thông trước thì lấy.
+    func scout(_ host: String) async -> Road {
+        let host = host.lowercased(), home = routes.network, key = host + "|" + home
+        guard setting.rescues, !Self.isLocal(host), SecureDNS.fixed[host] == nil, !isOffline else { return .none }
+        if let had = lock.withLock({ scouted[key] }), Date().timeIntervalSince(had.at) < 1800 { return had.road }
+        let start = Date()
+        let gone = Gone()
+        let road = await withTaskGroup(of: Road?.self) { group in
+            group.addTask {
+                switch await Self.knock(host, Self.straight(), within: 10) {
+                case .open: return .direct
+                case let .shut(isForged):
+                    if isForged { _ = self.distrust(host) }
+                    gone.add(.direct)
+                    return nil
+                }
+            }
+            group.addTask {
+                await gone.wait(1.2) { $0.contains(.direct) }
+                if !Task.isCancelled, case .open = await Self.knock(host, Self.quicRules(), within: 6) { return .quic }
+                gone.add(.quic)
+                return nil
+            }
+            group.addTask {
+                await gone.wait(3) { $0.contains(.direct) && $0.contains(.quic) }
+                if !Task.isCancelled, let rules = self.throughRules(), case .open = await Self.knock(host, rules, within: 20) { return .bypass }
+                return nil
+            }
+            for await road in group {
+                if let road {
+                    group.cancelAll()
+                    return road
+                }
+            }
+            return Road.none
+        }
+        guard !isOffline, home == routes.network else { return .none }
+        lock.withLock {
+            if scouted.count > 500 { scouted = [:] }
+            // Không đường nào thông: có thể chỉ chập chờn, lần sau dò lại.
+            if road != .none { scouted[key] = (road, Date()) }
+        }
+        let name = [Road.quic: "chỉ HTTP/3 tới được", .bypass: "đi thẳng không được, cho qua cổng", .none: "không đường nào tới được"][road]
+        if let name { NetLog.shared.add("dò \(host): \(name), \(Int(Date().timeIntervalSince(start) * 1000)) ms") }
+        return road
+    }
+
+    private static func straight() -> NWParameters {
+        let rules = NWParameters.tls
+        rules.preferNoProxies = true
+        return rules
+    }
+
+    private static func quicRules() -> NWParameters {
+        let rules = NWParameters(quic: NWProtocolQUIC.Options(alpn: ["h3"]))
+        rules.preferNoProxies = true
+        return rules
+    }
+
+    private func throughRules() -> NWParameters? {
+        guard let proxy = proxy(port) else { return nil }
+        let rules = NWParameters.tls
+        let context = NWParameters.PrivacyContext(description: "readerpm.scout")
+        context.proxyConfigurations = [proxy]
+        rules.setPrivacyContext(context)
+        return rules
     }
 
     /// Cổng trong máy thử hết cách mà không vào được: đi thẳng được thì từ nay để máy chủ này đi thẳng.
     func lost(_ host: String, _ port: NWEndpoint.Port) {
         routes.markLost(host)
-        guard port == .https, routes.path(host) != .direct, mayMeasure(host, 30) else { return }
-        let home = routes.network
+        guard port == .https, routes.path(host) != .direct, !Self.isLocal(host), SecureDNS.fixed[host] == nil, !isOffline else { return }
+        let home = routes.network, key = host + "|" + home
+        let isFresh = lock.withLock {
+            if let last = measured[key], Date().timeIntervalSince(last) < 30 { return false }
+            if measured.count > 500 { measured = [:] }
+            measured[key] = Date()
+            return true
+        }
+        guard isFresh else { return }
         Task {
-            guard await Self.answers(host, Self.bare(), quic: true, within: 8), home == routes.network else { return }
+            var isOpen = false
+            if case .open = await Self.knock(host, Self.straight(), within: 6) { isOpen = true }
+            if !isOpen, case .open = await Self.knock(host, Self.quicRules(), within: 6) { isOpen = true }
+            guard isOpen, home == routes.network else { return }
             routes.mark(host, .direct)
             NetLog.shared.add("\(host): đi thẳng thì được, từ nay để đi thẳng trên \(home)")
             await refresh()
         }
-    }
-
-    /// Máy chủ phụ của trang mà trình duyệt đi thẳng không tới được thì cần gì.
-    enum Help {
-        /// Không cần, hoặc không cách nào được.
-        case none
-        /// Chỉ HTTP/3 tới được: phải cho WebKit biết trước.
-        case quic
-        /// Đã cho qua cổng.
-        case bypass
-    }
-
-    /// Đo thử máy chủ phụ (khung phim, link phim, ảnh). WebKit không báo lỗi của chúng cho app nên phải tự đo.
-    func help(_ host: String) async -> Help {
-        let host = host.lowercased()
-        guard setting.rescues, !leads(host), port != nil, mayMeasure(host, 600) else { return .none }
-        let home = routes.network
-        // Mỗi lần đo một phiên mới, không thì phiên nhớ HTTP/3 từ lần trước.
-        if await Self.answers(host, Self.bare(), quic: false, within: 8) { return .none }
-        if await Self.answers(host, Self.bare(), quic: true, within: 8) { return isOffline || home != routes.network ? .none : .quic }
-        guard !isOffline, let through = askingSession(), await Self.answers(host, through, quic: false, within: 25), home == routes.network else { return .none }
-        routes.mark(host, .bypass)
-        NetLog.shared.add("\(host): đi thẳng không tới được, qua cổng thì được, từ nay cho qua cổng trên \(home)")
-        await refresh()
-        return .bypass
     }
 
     // MARK: - Mạng đổi, kết nối cũ
@@ -439,7 +537,7 @@ final class WebTunnel: @unchecked Sendable {
     /// Phiên tải cho phim và danh sách phim trên web.
     func session() -> URLSession {
         // Phim thì qua cổng trước: ở đó thấy rõ từng máy chủ hỏng ra sao, và thử được nhiều cách.
-        let guide = port.map { Guide(port: $0, except: routes.domains(.direct)) }
+        let guide = port.map { Guide(port: $0) }
         lock.lock()
         defer { lock.unlock() }
         if let webSession, webSession.guide == guide { return webSession.session }

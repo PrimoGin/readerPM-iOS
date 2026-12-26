@@ -193,6 +193,7 @@ final class TunnelLine: @unchecked Sendable {
     /// `isRefused`: DNS đã chọn cố ý chặn trang này, đừng cho đi thẳng.
     private func giveUp(isRefused: Bool = false) {
         log("HỎNG sau \(Self.ms(began)) ms · " + notes.joined(separator: " | "))
+        if isRefused { tunnel.routes.markRefused(host) }
         if hasFailed {
             tunnel.routes.forget(host)
             if !isRefused { tunnel.lost(host, port) }
