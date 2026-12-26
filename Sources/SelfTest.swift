@@ -475,6 +475,8 @@ private final class SelfTest {
             await tunnel.loseForTest()
             let other = socket(AF_INET, SOCK_STREAM, 0)
             defer { Darwin.close(other) }
+            var yes: Int32 = 1 // cổng vừa đóng còn dấu kết nối cũ, không có dòng này thì không chiếm được
+            setsockopt(other, SOL_SOCKET, SO_REUSEADDR, &yes, socklen_t(MemoryLayout<Int32>.size))
             var place = sockaddr_in()
             place.sin_family = sa_family_t(AF_INET)
             place.sin_port = old.bigEndian
@@ -482,6 +484,7 @@ private final class SelfTest {
             let taken = withUnsafePointer(to: &place) {
                 $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.bind(other, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
             }
+            Darwin.listen(other, 5)
             async let one: Void = tunnel.apply()
             async let two: Void = tunnel.apply()
             _ = await (one, two)
