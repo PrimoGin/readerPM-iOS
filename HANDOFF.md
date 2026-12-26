@@ -5,6 +5,7 @@ Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ gh
 
 ## 0. Trạng thái
 - **Bản mới nhất: Bản 12** (25/12 01:10, thẻ `ban-12`, commit `d985d2e`, CFBundleVersion 12, 55 MB; đã mở gói kiểm, đủ thư viện; Sơn 24/12 23:31: "Xong rồi build luôn nhé, rồi sáng mai a test"). Gồm chặn quảng cáo ngang Android (mục 31) và bốn phần xem phim: chữ sớm muộn, cỡ và vị trí chữ, tự sang tập kế, bảng tên riêng (mục 32). **ĐANG CHỜ SƠN THỬ.** Releases giữ Bản 10, 11, 12. Muốn dựng Bản 13 phải chờ Sơn nói "build".
+- **Sơn báo 26/12 12:00: trình duyệt Bản 12 "vào mạng rất thất thường".** Đã so với Android, tìm ra bốn chỗ yếu trong `Net/` và app chưa có nhật ký mạng nào: mục 33. **Chưa sửa mã, đang chờ Sơn đồng ý cách sửa.**
 - **Mã Bản 12 đã nằm trên `main`** (25/12, đi thẳng từ `4b7405c`). Từ giờ làm thẳng trên `main`, không tách nhánh riêng. Commit chưa dựng phải có `[skip ci]` ở commit cuối cùng của lần đẩy, không thì máy tự dựng thêm bản. Nhánh cũ `claude/ios-adblock-yjd8lw` để nguyên, không dùng nữa.
 - **Bản 11** (24/12 12:19, thẻ `ban-11`, commit `200e5a2`, CFBundleVersion 11, 55 MB; đã mở gói kiểm; Sơn 11:30: "Em viết rồi build luôn đi, a test 1 thể"). Gồm mục 28, 29. Đã đạt bài thử giả lập (lượt 51510087356, 51513002186). **ĐANG CHỜ SƠN THỬ:** Cohere Nano trên iPhone thật (mục 27), dịch bằng khoá thật, chọn Gemini hoặc Groq.
 - **Bản 10** (24/12 11:20, thẻ `ban-10`, commit `e64d8f0`, CFBundleVersion 10, 55 MB; đã mở gói kiểm). Gồm mục 27. Bài thử nghe và bộ dịch đạt trên cả hai loại máy giả lập (lượt 51499403340, 51499407038). **ĐANG CHỜ SƠN THỬ:** Cohere Nano trên iPhone thật (RAM, nóng máy, độ đúng trên phim thật), Gemini dịch trước với khoá thật.
@@ -441,3 +442,25 @@ Sơn không chọn hai câu hỏi ở mục 30 nên làm theo đề xuất: đ�
 
 **Đã thử trên giả lập (lượt 51636098142, 51628739542):** sớm muộn đúng với file rời, nhớ riêng từng phim; độ lệch vào tới VLC; phụ đề trong phim to gấp đôi và nhấc 40% đúng chỗ, mở lại đúng rãnh; đếm ngược 10,4 giây rồi sang tập 2, Huỷ thì đứng, tập cuối thì đóng; bảng tên dùng chung cho cả thư mục và nằm trong lời dặn. **Chưa thử:** bảng tên với khoá Gemini, Groq thật; phụ đề dạng ảnh; NAS và PikPak khi mở lại phim để đổi cỡ chữ.
 - Bài thử mới cần `research/tieng/phu-de.mkv`: mỗi giây một câu, vì VLC không hiện câu đã bắt đầu trước lúc chọn rãnh.
+
+## 33. Trình duyệt vào mạng thất thường (26/12, Sơn 12:00: "đối chiếu với bên readerPM của android... kiểm tra thêm check log xem vấn đề nằm ở đâu")
+Mới đọc mã hai bên (Android nhánh `claude/project-thread-4u05yu`), **chưa sửa gì, chưa có log từ máy Sơn.** Kiểu tách gói, chỗ cắt tên trang, danh sách DNS hai bên giống nhau. Khác ở cách chịu lỗi:
+
+| Việc | Android | iPhone (Bản 12) |
+|---|---|---|
+| Trang bị nhà mạng chặn DNS | Nhớ trang đó vào máy, lần sau đi thẳng DNS AdGuard; AdGuard hỏng thì hỏi Cloudflare | Không nhớ: kết nối nào cũng thử DNS nhà mạng trước (chờ tới 9 giây), rồi mới hỏi Cloudflare, không có DNS thứ ba |
+| Đổi Wi-Fi và 4G | Đường nối im 5 phút thì đóng; Chromium tự bỏ kết nối cũ khi đổi mạng (hiểu biết chung, chưa thử) | Không theo dõi đổi mạng, không đóng đường nối cũ |
+| Proxy trong máy hỏng | Có `addDirect`: vẫn đi thẳng được | `allowFailover = false`: mọi trang lỗi tới khi cổng mở lại |
+| Nhật ký | Có cho phần tải (`DlLog`), chưa có cho trình duyệt | Không có |
+
+**Bốn chỗ yếu, xếp theo mức nghi:**
+1. **DNS cứu hộ** (`WebTunnel.ways`, `find`): không nhớ như bảng trên. Lỗi chắc chắn: `SecureDNS.ask` chờ 8 giây, mà `TunnelLine.connect` chờ mỗi địa chỉ 9 giây, nên khi 1.1.1.1 im lặng thì 1.0.0.1 không bao giờ tới lượt. DNS không tới được cũng không nhớ, tên miền sau lại chờ 8 giây.
+2. **Đường nối chết khi đổi mạng hoặc app ngủ dậy** (`TunnelLine`): WebKit chỉ thấy kết nối tới 127.0.0.1, vốn không đổi, nên có thể dùng lại đường đã chết và trang quay mãi. Phần mã thiếu là chắc chắn; hậu quả là suy luận. Lúc mạng vừa đổi, `.waiting` bị coi là hỏng ngay nên trả 502 trong tích tắc.
+3. **Cổng proxy sau khi app ngủ** (`LocalPort.listen`): iOS thu cổng thì mở lại đúng cổng cũ. Diễn đàn Apple 129452: trên máy thật mở lại cổng cũ có thể báo "Address already in use" dù bật `allowLocalEndpointReuse`, giả lập thì không bị (thread nói về iOS 13, cổng UDP). Thử 6 lần không được thì cổng chết tới lần quay lại app sau; hoặc `apply()` gỡ proxy, trang đi thẳng không tách gói. Bài thử giả lập không bắt được loại này.
+4. **Bị cắt sau gói đầu (RST)** (`TunnelLine.sendAll`): đóng luôn, không thử kiểu tách khác hay DNS khác. Android cũng vậy.
+
+**Chặn quảng cáo của Bản 12:** script và quy tắc không đụng tới đường nối, không thấy chỗ làm mất mạng. Có thể làm hỏng một trang cụ thể; chưa loại trừ với trang của Sơn. Lần đầu mở trình duyệt phải nạp luật trước, trên giả lập khoảng nửa giây.
+
+**Đề xuất sửa (chờ Sơn):** (a) nhớ trang bị chặn như Android, hỏi AdGuard rồi Cloudflare, sửa thời gian chờ; (b) `NWPathMonitor` + quay lại app thì đóng đường nối cũ, chờ mạng lên một chút thay vì báo lỗi ngay; (c) cổng cũ không mở được thì lấy cổng mới và trỏ lại trình duyệt; (d) bị cắt trước byte trả lời đầu tiên thì tự nối lại với kiểu tách khác, DNS khác, trang không hay biết; (e) **Nhật ký mạng** ở Cài đặt → Duyệt web → Mạng và DNS, nút "Sao chép nhật ký": giờ, tên máy chủ, cách hỏi DNS, thời gian nối, lý do hỏng, lúc đổi mạng, lúc mở lại cổng. Không ghi đường dẫn trang, cookie, nội dung; chỉ giữ trên máy.
+
+**Thử được ngay trên Bản 12, không cần dựng:** chọn DNS AdGuard cho trình duyệt (né chỗ 1); lúc trang không vào thì tắt hẳn app mở lại, vào được ngay thì nghi chỗ 2 hoặc 3.
