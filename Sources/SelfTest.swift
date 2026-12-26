@@ -424,6 +424,83 @@ private final class SelfTest {
         }
     }
 
+    /// Bộ lọc như Wi-Fi của Sơn (HANDOFF Android 15bk): ghép lại được lời chào đã tách, cho vài KB trả lời đi qua rồi
+    /// cắt hoặc im. Hai mảnh cách nhau từ 0,25 giây thì nó thôi chờ, để kết nối đi thật.
+    private final class Filter: @unchecked Sendable {
+        private let lock = NSLock()
+        private var port: LocalPort!
+        private var held: [NWConnection] = []
+        private var count = 0
+        private let isQuiet: Bool
+
+        private final class Flow {
+            var have = Data(), last = Date(), gap: TimeInterval = 0, turn = 0
+            var far: NWConnection?
+            var isBlocked = false
+        }
+
+        init(isQuiet: Bool) {
+            self.isQuiet = isQuiet
+            port = LocalPort("filter") { [weak self] link in
+                guard let self else { return }
+                self.lock.withLock { self.held.append(link) }
+                link.start(queue: self.port.queue)
+                self.listen(link, Flow())
+            }
+        }
+
+        func start() async throws -> (String, UInt16) { ("127.0.0.1", try await port.start()) }
+        var blocked: Int { lock.withLock { count } }
+
+        private func listen(_ link: NWConnection, _ flow: Flow) {
+            link.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { data, _, complete, error in
+                if let data, !data.isEmpty {
+                    if let far = flow.far {
+                        far.send(content: data, completion: .contentProcessed { _ in })
+                    } else {
+                        if !flow.have.isEmpty { flow.gap = max(flow.gap, Date().timeIntervalSince(flow.last)) }
+                        flow.have += data
+                        flow.last = Date()
+                        flow.turn += 1
+                        let turn = flow.turn
+                        self.port.queue.asyncAfter(deadline: .now() + 0.7) {
+                            guard turn == flow.turn, flow.far == nil, !flow.isBlocked else { return }
+                            flow.gap >= 0.25 ? self.relay(link, flow) : self.block(link)
+                            flow.isBlocked = flow.far == nil
+                        }
+                    }
+                }
+                if complete || error != nil { return flow.far?.cancel() ?? () }
+                self.listen(link, flow)
+            }
+        }
+
+        private func block(_ link: NWConnection) {
+            lock.withLock { count += 1 }
+            let part: [UInt8] = [0x16, 3, 3, 0x10, 0] + [UInt8](repeating: 2, count: 1381)
+            link.send(content: Data(part), completion: .contentProcessed { _ in
+                if !self.isQuiet { self.port.queue.asyncAfter(deadline: .now() + 0.05) { link.forceCancel() } }
+            })
+        }
+
+        private func relay(_ link: NWConnection, _ flow: Flow) {
+            let far = NWConnection(host: "example.com", port: 443, using: .tcp)
+            flow.far = far
+            lock.withLock { held.append(far) }
+            far.start(queue: port.queue)
+            far.send(content: flow.have, completion: .contentProcessed { _ in })
+            pump(far, link)
+        }
+
+        private func pump(_ from: NWConnection, _ to: NWConnection) {
+            from.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { data, _, complete, error in
+                if let data { to.send(content: data, completion: .contentProcessed { _ in }) }
+                if complete || error != nil { return to.cancel() }
+                self.pump(from, to)
+            }
+        }
+    }
+
     private func networkTests() async {
         let tunnel = WebTunnel.shared, page = "https://example.com/"
         func fresh() async {
@@ -584,10 +661,61 @@ private final class SelfTest {
             }
             return "app không văng, \(done)/120 lần tải xong"
         }
+        func filtered(_ filter: Filter) async throws {
+            await fresh()
+            let place = try await filter.start()
+            for id in ["machine", "adguard", "cloudflare", "google"] { tunnel.detours[id + "|example.com"] = place }
+        }
+        await test("mạng: có trả lời rồi bị cắt thì đổi sang kiểu tách có nghỉ", seconds: 60) {
+            let filter = Filter(isQuiet: false)
+            try await filtered(filter)
+            tunnel.routes.network = "Wi-Fi"
+            let tab = BrowserTab(browser: nil)
+            defer { tab.sleep() }
+            guard let url = URL(string: page) else { return "" }
+            let start = Date()
+            tab.open(url)
+            while tab.title != "Example Domain" {
+                if let failure = tab.failure { throw Wrong(text: failure) }
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            let took = Date().timeIntervalSince(start), hits = filter.blocked, bad = tunnel.routes.badCuts("example.com")
+            guard bad.isSuperset(of: ["both", "tcp", "many"]), tunnel.routes.route("example.com")?.cut == "slow" else {
+                throw Wrong(text: "bị cắt: \(bad), nhớ \(tunnel.routes.route("example.com")?.cut ?? "không")")
+            }
+            tunnel.sweepForTest()
+            _ = try await timed()
+            guard filter.blocked == hits else { throw Wrong(text: "lần sau vẫn thử kiểu đã bị cắt") }
+            // Sang mạng khác thì bắt đầu lại, về mạng cũ thì vẫn nhớ.
+            tunnel.routes.network = "4G/5G"
+            guard tunnel.routes.route("example.com") == nil, tunnel.attempts(for: "example.com").first?.cut == .both else { throw Wrong(text: "4G dùng cách của Wi-Fi") }
+            tunnel.routes.network = "Wi-Fi"
+            guard tunnel.attempts(for: "example.com").first?.cut == .slow else { throw Wrong(text: "về Wi-Fi thì quên") }
+            return String(format: "bị cắt \(hits) lần, trang tự vào được sau %.1f giây bằng kiểu slow, nhớ riêng cho Wi-Fi", took)
+        }
+        await test("mạng: có trả lời rồi im thì không chờ hết giờ") {
+            let filter = Filter(isQuiet: true)
+            try await filtered(filter)
+            let start = Date()
+            guard (try? await self.get(page)) == nil else { throw Wrong(text: "vẫn vào được") }
+            let took = Date().timeIntervalSince(start)
+            guard took < 30, tunnel.routes.badCuts("example.com").contains("both") else { throw Wrong(text: "sau \(Int(took)) giây: \(tunnel.routes.badCuts("example.com"))") }
+            return String(format: "bỏ sau %.1f giây", took)
+        }
+        await test("mạng: nhật ký ghi số byte") {
+            await fresh()
+            _ = try await timed()
+            tunnel.sweepForTest()
+            try await Task.sleep(for: .milliseconds(500))
+            let text = await NetLog.shared.text()
+            guard let line = text.split(whereSeparator: \.isNewline).last(where: { $0.contains("example.com đóng sau") }), !line.contains("nhận 0 B") else { throw Wrong(text: "không thấy dòng đóng") }
+            guard text.contains("HỎNG giữa lúc bắt tay") else { throw Wrong(text: "không ghi kiểu bị cắt") }
+            return String(line.drop { $0 != "e" })
+        }
         await test("mạng: tách kiểu nào cũng bị cắt thì gửi nguyên gói") {
             await fresh()
             let all = tunnel.attempts(for: "example.com")
-            guard all.count == 6, all.last?.cut == nil, all.dropLast().allSatisfy({ $0.cut != nil }) else { throw Wrong(text: "\(all.count) lần thử") }
+            guard all.count == 9, all.last?.cut == nil, all.dropLast().allSatisfy({ $0.cut != nil }) else { throw Wrong(text: "\(all.count) lần thử") }
             return "\(all.count) lần thử, lần cuối để nguyên"
         }
         await test("mạng: trình duyệt trỏ vào cổng chết, như video của Sơn", seconds: 60) {
@@ -625,7 +753,7 @@ private final class SelfTest {
         await test("mạng: nhật ký") {
             _ = try? await self.get(page + "bi-mat?ma=123")
             let text = await NetLog.shared.text()
-            guard text.contains("example.com"), text.contains("đã nhớ cách này"), text.contains("HỎNG"), text.contains("TRANG example.com") else {
+            guard text.contains("example.com"), text.contains("đã nhớ cách này cho"), text.contains("HỎNG"), text.contains("TRANG example.com") else {
                 throw Wrong(text: "thiếu dòng")
             }
             guard !text.contains("bi-mat"), !text.contains("ma=123") else { throw Wrong(text: "lộ đường dẫn trang") }

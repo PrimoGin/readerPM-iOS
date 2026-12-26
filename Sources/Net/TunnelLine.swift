@@ -15,7 +15,9 @@ final class TunnelLine: @unchecked Sendable {
     private var number = 0
     private let began = Date()
     /// Thử tới đây thôi: WebKit bỏ cuộc sau 60 giây.
-    private static let patience: TimeInterval = 45
+    private static let patience: TimeInterval = 52
+    /// Máy chủ im sau lời chào chừng này thì thử kiểu khác (như readerPM), để đủ giờ cho mọi kiểu.
+    private static let quiet: TimeInterval = 6
 
     private var plan: [WebTunnel.Attempt] = []
     private var step: WebTunnel.Attempt?
@@ -25,7 +27,7 @@ final class TunnelLine: @unchecked Sendable {
     private var usedLast = false
     private var hasMore: Bool { !plan.isEmpty || !usedLast }
     /// Quá chừng này mà chưa vào được thì bỏ các cách còn lại, thử thẳng như Safari.
-    private static let detourTime: TimeInterval = 25
+    private static let detourTime: TimeInterval = 38
     private var place = ""
     private var connectedIn = 0
     /// Đã có lần nào hỏng khi mạng vẫn còn.
@@ -39,7 +41,14 @@ final class TunnelLine: @unchecked Sendable {
     private var isHolding = false
     private var isAccepted = false
     private var isAnswered = false
+    /// Bắt tay xong: trình duyệt chỉ gửi tiếp khi đã nhận đủ phần trả lời của máy chủ.
+    private var isProven = false
+    private var isJudged = false
     private var isClosed = false
+    /// Byte đã nhận từ máy chủ và đã gửi đi.
+    private var got = 0, sent = 0
+    /// Mạng lúc mở kết nối; đổi mạng giữa chừng thì không chấm kiểu tách.
+    private var home = ""
     private var finished = 0
 
     init(_ tunnel: WebTunnel, _ near: NWConnection, _ queue: DispatchQueue) {
@@ -61,6 +70,7 @@ final class TunnelLine: @unchecked Sendable {
     func close() {
         guard !isClosed else { return }
         isClosed = true
+        if isAnswered { log("đóng sau \(Int(Date().timeIntervalSince(began))) giây, nhận \(Self.size(got)), gửi \(Self.size(sent))") }
         near.stateUpdateHandler = nil
         near.cancel()
         dropFar()
@@ -75,6 +85,8 @@ final class TunnelLine: @unchecked Sendable {
     }
 
     private func log(_ text: String) { NetLog.shared.add("#\(number) \(host) \(text)") }
+
+    private static func size(_ n: Int) -> String { n < 10_240 ? "\(n) B" : "\(n / 1024) KB" }
 
     private static func ms(_ from: Date) -> Int { Int(Date().timeIntervalSince(from) * 1000) }
 
@@ -108,6 +120,7 @@ final class TunnelLine: @unchecked Sendable {
                 self.host = place.host
                 self.port = place.port
                 self.number = self.tunnel.opened(self)
+                self.home = self.tunnel.routes.network
                 self.held = Data(all[end...])
                 self.plan = self.tunnel.attempts(for: place.host)
                 self.next()
@@ -284,7 +297,10 @@ final class TunnelLine: @unchecked Sendable {
     private func pass() {
         guard let far else { return close() }
         isAnswered = true
+        isProven = true
+        sent += held.count
         report()
+        remember()
         far.send(content: held, completion: .contentProcessed { _ in })
         held = Data()
         readNear()
@@ -293,16 +309,17 @@ final class TunnelLine: @unchecked Sendable {
 
     private func greet() {
         guard let far, let step else { return close() }
-        send(step.cut.map { ClientHello.pieces(hello, $0) } ?? [hello], far)
+        sent = hello.count
+        got = 0
+        send(step.cut.map { ClientHello.pieces(hello, $0) } ?? [hello], far, pause: step.cut?.pause ?? 0)
         waitAnswer(far)
     }
 
-    private func send(_ pieces: [[UInt8]], _ to: NWConnection) {
+    private func send(_ pieces: [[UInt8]], _ to: NWConnection, pause: TimeInterval) {
         guard let first = pieces.first, to === far else { return }
         to.send(content: Data(first), completion: .contentProcessed { error in
             if let error { return self.broke(to, Self.reason(error)) }
-            // Nghỉ một chút để hệ thống không gộp hai mảnh làm một gói.
-            self.queue.asyncAfter(deadline: .now() + .milliseconds(2)) { self.send(Array(pieces.dropFirst()), to) }
+            self.queue.asyncAfter(deadline: .now() + pause) { self.send(Array(pieces.dropFirst()), to, pause: pause) }
         })
     }
 
@@ -315,6 +332,7 @@ final class TunnelLine: @unchecked Sendable {
             if first == 0x15 && self.hasMore { return self.broke(from, "chê gói đầu") }
             self.isAnswered = true
             self.report(answer: Self.ms(start))
+            self.watchHandshake()
             self.toNear(data, complete, from)
             if self.isHolding {
                 self.isHolding = false
@@ -324,16 +342,59 @@ final class TunnelLine: @unchecked Sendable {
             }
         }
         guard hasMore else { return }
-        queue.asyncAfter(deadline: .now() + 10) {
-            if from === self.far && !self.isAnswered { self.broke(from, "10 giây không trả lời") }
+        // Kiểu tách có nghỉ thì tính giờ từ lúc gửi xong.
+        let wait = Self.quiet + (step?.cut?.pause ?? 0) * 2
+        queue.asyncAfter(deadline: .now() + wait) {
+            if from === self.far && !self.isAnswered { self.broke(from, "\(Int(wait)) giây không trả lời") }
         }
+    }
+
+    // MARK: - Chấm kiểu tách theo cả kết nối
+
+    /// Có bộ lọc để vài KB đầu đi qua, đọc ra tên trang rồi mới cắt hoặc bỏ gói. Có trả lời đầu chưa phải là qua được:
+    /// phải chờ trình duyệt gửi tiếp. Im 8 giây mà vẫn chưa bắt tay xong thì cắt luôn, khỏi để trang chờ hết giờ.
+    private func watchHandshake() {
+        guard !isProven && !hello.isEmpty else { return }
+        let since = Date()
+        queue.asyncAfter(deadline: .now() + 8) {
+            guard !self.isProven, !self.isClosed else { return }
+            let idle = Date().timeIntervalSince(self.lastMove)
+            if idle < 7.5 { return self.watchHandshake() }
+            // App vừa bị iOS cho ngủ thì khoảng im này không nói lên điều gì.
+            if Date().timeIntervalSince(since) < 15 { self.judge("im 8 giây") }
+            self.close()
+        }
+    }
+
+    /// Kết nối hỏng khi bắt tay chưa xong: kiểu tách này không qua được trên mạng này, lần sau thử kiểu khác.
+    private func judge(_ why: String) {
+        guard !isProven, !isJudged, !hello.isEmpty, got > 0, let step, !WebTunnel.isLocal(host), SecureDNS.fixed[host] == nil,
+              !tunnel.isOffline, tunnel.setting.rescues, home == tunnel.routes.network else { return }
+        isJudged = true
+        let cut = step.cut?.rawValue ?? RouteMemory.plain
+        tunnel.routes.markBad(host, cut)
+        log("HỎNG giữa lúc bắt tay, tách \(cut), nhận \(Self.size(got)) rồi \(why): lần sau trên \(home) thử kiểu khác")
+    }
+
+    /// Trình duyệt gửi tiếp sau trả lời của máy chủ: bắt tay xong, giờ mới nhớ cách này.
+    private func prove() {
+        guard !isProven else { return }
+        isProven = true
+        remember()
+    }
+
+    private func remember() {
+        guard let step, hasFailed || !tunnel.routes.badCuts(host).isEmpty, !WebTunnel.isLocal(host), SecureDNS.fixed[host] == nil else { return }
+        tunnel.routes.remember(host, way: step.way.id, cut: step.cut?.rawValue)
+        log("bắt tay xong, đã nhớ cách này cho \(tunnel.routes.network): \(step.way.name), tách \(step.cut?.rawValue ?? RouteMemory.plain)")
     }
 
     /// Đầu bên kia hỏng. Chưa trả lời gì thì thử cách khác, đang chạy thì đóng để trình duyệt nối lại.
     private func broke(_ link: NWConnection, _ why: String) {
         guard !isClosed, link === far else { return }
         if isAnswered {
-            log("đứt sau \(Int(Date().timeIntervalSince(began))) giây: \(why)")
+            judge(why)
+            log("đứt: \(why)")
             return close()
         }
         dropFar()
@@ -357,10 +418,6 @@ final class TunnelLine: @unchecked Sendable {
         var text = "\(step.way.name) \(place) · nối \(connectedIn) ms"
         if let answer { text += ", trả lời \(answer) ms" }
         if !notes.isEmpty { text += " · trước đó: " + notes.joined(separator: " | ") }
-        if hasFailed && !WebTunnel.isLocal(host) && SecureDNS.fixed[host] == nil {
-            tunnel.routes.remember(host, way: step.way.id, cut: step.cut?.rawValue)
-            text += " · đã nhớ cách này"
-        }
         log(text)
     }
 
@@ -377,6 +434,7 @@ final class TunnelLine: @unchecked Sendable {
                 self.isHolding = true
                 return
             }
+            if data?.isEmpty == false { self.prove() }
             self.toFar(data, complete)
         }
     }
@@ -384,6 +442,7 @@ final class TunnelLine: @unchecked Sendable {
     private func toFar(_ data: Data?, _ complete: Bool) {
         guard let far else { return close() }
         lastMove = Date()
+        sent += data?.count ?? 0
         far.send(content: data, contentContext: complete ? .finalMessage : .defaultMessage, isComplete: true, completion: .contentProcessed { error in
             if let error { return self.broke(far, Self.reason(error)) }
             if complete { self.endOne() } else if !self.isClosed { self.readNear() }
@@ -400,6 +459,9 @@ final class TunnelLine: @unchecked Sendable {
 
     private func toNear(_ data: Data?, _ complete: Bool, _ from: NWConnection) {
         lastMove = Date()
+        got += data?.count ?? 0
+        // Máy chủ (hay bộ lọc) đóng khi trình duyệt chưa kịp gửi gì.
+        if complete { judge("bị đóng") }
         near.send(content: data, contentContext: complete ? .finalMessage : .defaultMessage, isComplete: true, completion: .contentProcessed { error in
             if error != nil { return self.close() }
             if complete { self.endOne() } else if !self.isClosed { self.readFar(from) }

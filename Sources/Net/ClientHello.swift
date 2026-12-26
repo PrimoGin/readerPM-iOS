@@ -4,7 +4,7 @@ import Foundation
 /// gửi nó thành nhiều mảnh, cắt giữa tên trang, thì bộ lọc đọc từng gói không thấy tên. Chuyển từ `WebFrag`.
 enum ClientHello {
     enum Cut: String, CaseIterable, Identifiable, Sendable {
-        case both, tcp, tls, many
+        case both, tcp, tls, many, slow, slow2
 
         var id: String { rawValue }
         var name: String {
@@ -13,6 +13,18 @@ enum ClientHello {
             case .tcp: return "Chỉ tách gói TCP"
             case .tls: return "Chỉ tách bản ghi TLS"
             case .many: return "Tách tên trang thành nhiều gói nhỏ"
+            case .slow: return "Tách như cách đầu, nghỉ 0,3 giây giữa hai phần"
+            case .slow2: return "Tách gói TCP thành ba phần, nghỉ 0,5 giây giữa mỗi phần"
+            }
+        }
+
+        /// Nghỉ giữa hai mảnh. Nghỉ ngắn để hệ thống không gộp hai mảnh làm một gói; nghỉ dài vì có bộ lọc
+        /// thôi chờ phần còn lại của lời chào (cùng con số với `WebFrag` của readerPM).
+        var pause: TimeInterval {
+            switch self {
+            case .slow: return 0.3
+            case .slow2: return 0.5
+            default: return 0.002
             }
         }
     }
@@ -34,8 +46,10 @@ enum ClientHello {
             return [Array(record[..<at]), Array(record[at...])]
         case .tls:
             return [split(record, at).flatMap { $0 }]
-        case .both:
+        case .both, .slow:
             return split(record, at)
+        case .slow2:
+            return [Array(record[..<5]), Array(record[5..<at]), Array(record[at...])]
         case .many:
             let span = name ?? 5..<min(record.count, 40)
             var out = [Array(record[..<span.lowerBound])]

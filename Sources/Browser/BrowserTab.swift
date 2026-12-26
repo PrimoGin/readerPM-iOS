@@ -660,18 +660,20 @@ extension BrowserTab: WKNavigationDelegate {
         if repeated != aim { repeats = 0 }
         // Cổng trong máy không thấy kết nối nào của trang này: lỗi nằm giữa trình duyệt và cổng, nên được thử thêm.
         let isUnseen = WebTunnel.shared.setting.isOn && WebTunnel.shared.served == servedBefore
-        guard repeats < (isUnseen ? 3 : 1) else { return false }
+        // Cổng vừa thấy một kiểu tách bị cắt giữa lúc bắt tay: mỗi lượt tải lại là một kiểu khác, cho đi hết các kiểu.
+        let isCut = WebTunnel.shared.routes.wasCut(host, since: aimedAt)
+        guard repeats < (isCut ? 8 : isUnseen ? 3 : 1) else { return false }
         let broken = [NSURLErrorCannotConnectToHost, NSURLErrorNetworkConnectionLost, NSURLErrorCannotFindHost, NSURLErrorDNSLookupFailed]
         let forged = [NSURLErrorServerCertificateUntrusted, NSURLErrorServerCertificateHasUnknownRoot, NSURLErrorServerCertificateHasBadDate,
                       NSURLErrorServerCertificateNotYetValid, NSURLErrorSecureConnectionFailed]
         // 310: WebKit không nối được tới cổng trong máy.
-        guard broken.contains(e.code) || e.code == 310 || (forged.contains(e.code) && WebTunnel.shared.distrust(host)) else { return false }
+        guard isCut || broken.contains(e.code) || e.code == 310 || (forged.contains(e.code) && WebTunnel.shared.distrust(host)) else { return false }
         let page = aim
         repeated = page
         repeats += 1
         let turn = repeats
         Task { [weak self] in
-            if turn > 1 { await WebTunnel.shared.rescueBrowser(goesDirect: turn > 2) } else { await WebTunnel.shared.apply(again: true) }
+            if isCut { await WebTunnel.shared.apply() } else if turn > 1 { await WebTunnel.shared.rescueBrowser(goesDirect: turn > 2) } else { await WebTunnel.shared.apply(again: true) }
             try? await Task.sleep(for: .milliseconds(300))
             guard let self, let web = self.web, self.aim == page, !web.isLoading else { return }
             self.expected = true

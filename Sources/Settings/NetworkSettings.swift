@@ -81,7 +81,7 @@ struct NetworkSettings: View {
                 if !setting.dns.isEmpty && !setting.everywhere {
                     Text("Tắt “cho mọi trang”: app hỏi DNS của máy trước, trang nào nối không được mới hỏi DNS đã chọn.")
                 }
-                Text("Tự vượt chặn: trang nào nối không được hoặc bị cắt thì app tự hỏi DNS khác, tách gói kiểu khác, rồi nhớ cách vào được cho lần sau. Các mục này chỉ dùng cho trình duyệt và phim tải từ web; PikPak và NAS vẫn nối thẳng.")
+                Text("Tự vượt chặn: trang nào nối không được hoặc bị cắt thì app tự hỏi DNS khác, tách gói kiểu khác, rồi nhớ cách vào được cho lần sau, riêng cho Wi-Fi và 4G. Các mục này chỉ dùng cho trình duyệt và phim tải từ web; PikPak và NAS vẫn nối thẳng.")
                 }
             }
             Section {

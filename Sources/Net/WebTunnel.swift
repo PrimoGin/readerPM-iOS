@@ -252,6 +252,7 @@ final class WebTunnel: @unchecked Sendable {
         pathKey = key
         lock.lock()
         network = name
+        routes.network = kind
         offline = isOut
         resting = [:]
         lock.unlock()
@@ -375,14 +376,14 @@ final class WebTunnel: @unchecked Sendable {
         let s = setting
         let cut = s.cuts ? s.cut : nil
         // Bị cắt ngay sau gói đầu là nhà mạng vẫn đọc được tên trang: thử tách kiểu khác.
-        let others: [ClientHello.Cut] = s.cuts && s.rescues ? [.many, .tcp, .both].filter { $0 != s.cut } : []
+        let others: [ClientHello.Cut] = s.cuts && s.rescues ? [.both, .tcp, .many, .slow, .slow2, .tls].filter { $0 != s.cut } : []
         if SecureDNS.fixed[host] != nil {
             return [Attempt(way: .machine, cut: cut)] + others.prefix(2).map { Attempt(way: .machine, cut: $0) }
         }
         let ways = ways(s)
         var out = ways.map { Attempt(way: $0, cut: cut) }
         let sure = ways.first { $0.id != "machine" } ?? .machine
-        out += others.prefix(2).map { Attempt(way: sure, cut: $0) }
+        out += others.map { Attempt(way: sure, cut: $0) }
         // Chính cách tách có khi làm máy chủ hoặc bộ lọc cắt: lần cuối gửi nguyên gói.
         if cut != nil && s.rescues { out.append(Attempt(way: sure, cut: nil)) }
         // Lần trước vào được bằng cách nào thì thử cách đó trước.
@@ -390,14 +391,20 @@ final class WebTunnel: @unchecked Sendable {
            let i = out.firstIndex(where: { $0.way.id == had.way && $0.cut?.rawValue == had.cut }) {
             out.insert(out.remove(at: i), at: 0)
         }
-        return out
+        guard s.rescues else { return out }
+        // Kiểu tách từng bị cắt giữa lúc bắt tay trên mạng này thì bỏ qua; kiểu nào cũng bị thì thử lại từ đầu.
+        let bad = routes.badCuts(host), good = out.filter { !bad.contains($0.cut?.rawValue ?? RouteMemory.plain) }
+        if good.isEmpty { routes.forgiveCuts(host) }
+        return good.isEmpty ? out : good
     }
 
     /// Mọi đường vòng đều hỏng: thử đúng như Safari, hỏi DNS của máy và gửi nguyên gói. Trang nào Safari vào được thì app cũng phải vào được.
     func lastResort(for host: String) -> [Attempt] {
         let s = setting
         guard s.rescues, !Self.isLocal(host), SecureDNS.fixed[host] == nil else { return [] }
-        return (s.cuts && !s.startsAtMachine ? [Attempt(way: .machine, cut: s.cut)] : []) + [Attempt(way: .machine, cut: nil)]
+        let bad = routes.badCuts(host)
+        return ((s.cuts && !s.startsAtMachine ? [Attempt(way: .machine, cut: s.cut)] : []) + [Attempt(way: .machine, cut: nil)])
+            .filter { !bad.contains($0.cut?.rawValue ?? RouteMemory.plain) }
     }
 
     /// Trang trả chứng chỉ của nơi khác: DNS của máy có thể đã đưa địa chỉ giả. `true` là lần sau sẽ hỏi DNS khác.
