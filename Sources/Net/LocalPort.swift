@@ -98,16 +98,16 @@ final class LocalPort: @unchecked Sendable {
                 switch state {
                 case .ready:
                     guard once.take() else { return }
+                    // Thay luôn cả khối này: `fail` giữ chặt cổng, để lại thì cổng không bao giờ đóng.
+                    made.stateUpdateHandler = { [weak self, weak made] state in
+                        if case .failed = state, let made { self?.lost(made) }
+                    }
                     self.port = made.port ?? .any
                     self.restarts = 0
                     self.finish(.success(self.port.rawValue))
                     self.opened(self.port.rawValue)
                 case let .failed(error):
-                    if self.isOpening { return fail(error) }
-                    // Đang chạy thì bị iOS thu cổng: mở lại để phim, trang đang xem chạy tiếp.
-                    made.cancel()
-                    self.listener = nil
-                    self.queue.asyncAfter(deadline: .now() + 0.2) { if self.listener == nil { self.open(nil) } }
+                    fail(error)
                 default:
                     break
                 }
@@ -119,6 +119,18 @@ final class LocalPort: @unchecked Sendable {
             bind(Array(ports.dropFirst()), error)
         }
     }
+
+    /// Đang chạy thì bị iOS thu cổng: mở lại để phim, trang đang xem chạy tiếp.
+    private func lost(_ old: NWListener) {
+        old.cancel()
+        guard old === listener else { return }
+        listener = nil
+        queue.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+            if let self, self.listener == nil { self.open(nil) }
+        }
+    }
+
+    deinit { listener?.cancel() }
 
     #if DEBUG
     /// Giả cảnh iOS thu cổng mà không báo.
