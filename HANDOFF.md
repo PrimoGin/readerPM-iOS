@@ -563,6 +563,10 @@ So `SettingsActivity.java` (nhánh `claude/project-thread-4u05yu`, `35e4c31`) v�
 2. **App văng** khi đổi DNS, tách gói lúc đang có việc mạng: `finishTasksAndInvalidate` huỷ `URLSession` mà nơi khác còn cầm. Bản 12 cũng có lỗi này ở `change()`. Nay chỉ bỏ tham chiếu, không huỷ. **Đừng thêm lại lệnh huỷ vào `WebTunnel`.**
 3. WebKit giữ kết nối cũ sau khi đổi proxy, nên đổi cài đặt xong trang có thể vẫn đi đường cũ. App không ép được; đã thêm lời nhắc ở màn Mạng và DNS.
 
-**Kết quả (lượt 51922390164, chip Apple, sau khi sửa):** đạt đi thẳng; 4 kiểu tách gói; 7 DNS (AdGuard, AdGuard không lọc, Cloudflare 1.1.1.1 và 1.1.1.2, Google, Quad9, NextDNS); tự vượt chặn; DNS chỉ cho trang bị chặn; đi thẳng như Safari khi mọi đường vòng bị cắt; đổi cài đặt 60 lượt liên tục, lâu nhất 0,8 giây; đổi cài đặt giữa lúc tải, 120/120 lần xong. Mỗi trang 0,4 đến 1,7 giây.
+**Kết quả (lượt 51922390164 và 51925997479, chip Apple, sau khi sửa):** đạt đi thẳng; 4 kiểu tách gói; 7 DNS (AdGuard, AdGuard không lọc, Cloudflare 1.1.1.1 và 1.1.1.2, Google, Quad9, NextDNS); tự vượt chặn; DNS chỉ cho trang bị chặn; đi thẳng như Safari khi mọi đường vòng bị cắt; đổi cài đặt 60 lượt liên tục, lâu nhất 0,8 giây; đổi cài đặt giữa lúc tải, 120/120 lần xong. Mỗi trang 0,4 đến 1,7 giây.
+
+**Dựng lại được đúng kiểu hỏng trong video (lượt 51925997479):** cho trình duyệt trỏ vào một cổng không ai nghe thì mọi trang, mọi DNS đều hỏng sau 0,02 đến 0,5 giây (mã -1004), Safari không bị. Giống hệt video, nên khả năng (a) ở mục 37 (cổng trong máy chết) là đáng ngờ nhất; vẫn là suy ra, chờ nhật ký từ máy Sơn. Bản 12 không tự thoát ra được; mã mới tự đưa lại cổng và mở được cả ba trang thử, mất khoảng 1,5 giây mỗi trang. Bài "mạng: trình duyệt trỏ vào cổng chết" giữ lại để kiểm mỗi lần.
+
+**Sửa thêm:** câu hỏi DNS gửi từ trước lúc đổi cài đặt mà bị cắt thì không còn làm DNS vừa chọn bị xếp cuối hàng một phút (`era`).
 
 **Không phải lỗi của app:** Mullvad (máy GitHub không nối tới được); trên máy giả lập đang nặng, WebKit có lúc mất 20 đến 60 giây mới bắt đầu mở trang, chưa có kết nối nào tới cổng.
