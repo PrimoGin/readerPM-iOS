@@ -22,6 +22,9 @@ final class TunnelLine: @unchecked Sendable {
     /// Cách hỏi tên miền không nối được tới đâu cả: tách kiểu khác cũng vô ích.
     private var dead = Set<String>()
     private var tried = Set<String>()
+    /// Đã có DNS nào trả lời chưa.
+    private var isKnown = false
+    private var usedLast = false
     private var place = ""
     private var connectedIn = 0
     /// Đã có lần nào hỏng khi mạng vẫn còn.
@@ -137,6 +140,10 @@ final class TunnelLine: @unchecked Sendable {
     private func next() {
         guard !isClosed else { return }
         while let first = plan.first, dead.contains(first.way.id) { plan.removeFirst() }
+        if plan.isEmpty && !isKnown && !usedLast && !tunnel.isOffline {
+            usedLast = true
+            plan = tunnel.lastResort(for: host)
+        }
         guard !plan.isEmpty, Date().timeIntervalSince(began) < Self.patience else { return giveUp() }
         let step = plan.removeFirst()
         self.step = step
@@ -146,6 +153,7 @@ final class TunnelLine: @unchecked Sendable {
                 guard !self.isClosed else { return }
                 switch found {
                 case let .places(places):
+                    self.isKnown = true
                     self.connect(Array(places.prefix(3)), step)
                 case .nothing:
                     self.notes.append("\(step.way.name): không có trang này hoặc DNS chặn")

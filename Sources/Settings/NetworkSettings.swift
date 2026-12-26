@@ -1,19 +1,44 @@
 import SwiftUI
 
+/// Cài đặt mạng cho màn hình đọc và sửa. SwiftUI dựng sẵn trang con từ lúc trang mẹ hiện, nên trang con mà tự giữ bản
+/// chép riêng thì lần mở sau hiện lại lựa chọn cũ (Sơn quay video 26/12: chọn Cloudflare, mở lại thấy AdGuard).
+@MainActor
+@Observable
+final class NetChoice {
+    static let shared = NetChoice()
+
+    var setting = WebTunnel.shared.setting {
+        didSet {
+            guard setting != oldValue else { return }
+            WebTunnel.shared.change(setting)
+            Task { await WebTunnel.shared.apply() }
+        }
+    }
+
+    var summary: String {
+        (SecureDNS.named(setting.dns)?.name ?? "DNS của máy") + (setting.cuts ? " · tách gói" : "") + (setting.rescues ? " · tự vượt chặn" : "")
+    }
+
+    private init() {}
+}
+
 /// Cài đặt → Duyệt web → Mạng và DNS, như trang cùng tên của readerPM.
 struct NetworkSettings: View {
-    @State private var setting = WebTunnel.shared.setting
+    @Bindable private var choice = NetChoice.shared
     @State private var checking = false
     @State private var result: String?
-    @State private var logs = NetLog.isOn
+    @State private var logs = true
+    @State private var detours = 0
+
+    private var setting: WebTunnel.Setting { choice.setting }
 
     var body: some View {
         Form {
             Group {
             Section {
-                Toggle("Tách gói để qua chặn tên trang", isOn: $setting.cuts)
+                Toggle("Tách gói để qua chặn tên trang", isOn: $choice.setting.cuts)
                 if setting.cuts {
-                    Picker("Cách tách gói", selection: $setting.cut) {
+                    Picker("Cách tách gói", selection: $choice.setting.cut) {
                         ForEach(ClientHello.Cut.allCases) { Text($0.name).tag($0) }
                     }
                     .pickerStyle(.navigationLink)
@@ -22,7 +47,7 @@ struct NetworkSettings: View {
                 Text("Nhà mạng chặn vài trang bằng cách đọc tên trang trong gói đầu tiên. App gửi gói đó thành nhiều mảnh để bộ lọc không đọc được.")
             }
             Section {
-                Picker("DNS cho trình duyệt", selection: $setting.dns) {
+                Picker("DNS cho trình duyệt", selection: $choice.setting.dns) {
                     Text("DNS của máy").tag("")
                     ForEach(SecureDNS.all) { dns in
                         VStack(alignment: .leading, spacing: 2) {
@@ -34,13 +59,30 @@ struct NetworkSettings: View {
                 }
                 .pickerStyle(.navigationLink)
                 if setting.dns == "nextdns" {
-                    TextField("ID cấu hình NextDNS", text: $setting.nextId)
+                    TextField("ID cấu hình NextDNS", text: $choice.setting.nextId)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                 }
-                Toggle("Tự vượt chặn của nhà mạng", isOn: $setting.rescues)
+                if !setting.dns.isEmpty { Toggle("Dùng DNS này cho mọi trang", isOn: $choice.setting.everywhere) }
+                Toggle("Tự vượt chặn của nhà mạng", isOn: $choice.setting.rescues)
+                if detours > 0 {
+                    HStack {
+                        Text("\(detours) trang đang đi vòng")
+                        Spacer()
+                        Button("Quên hết") {
+                            WebTunnel.shared.routes.clear()
+                            detours = 0
+                        }
+                        .foregroundStyle(Palette.tabActive)
+                    }
+                }
             } footer: {
+                VStack(alignment: .leading, spacing: 6) {
+                if !setting.dns.isEmpty && !setting.everywhere {
+                    Text("Tắt “cho mọi trang”: app hỏi DNS của máy trước, trang nào nối không được mới hỏi DNS đã chọn.")
+                }
                 Text("Tự vượt chặn: trang nào nối không được hoặc bị cắt thì app tự hỏi DNS khác, tách gói kiểu khác, rồi nhớ cách vào được cho lần sau. Các mục này chỉ dùng cho trình duyệt và phim tải từ web; PikPak và NAS vẫn nối thẳng.")
+                }
             }
             Section {
                 Button { check() } label: {
@@ -73,9 +115,12 @@ struct NetworkSettings: View {
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: logs) { NetLog.isOn = logs }
         .onChange(of: setting) {
-            WebTunnel.shared.change(setting)
             result = nil
-            Task { await WebTunnel.shared.apply() }
+            detours = 0
+        }
+        .onAppear {
+            logs = NetLog.isOn
+            detours = WebTunnel.shared.routes.count
         }
     }
 
@@ -107,7 +152,7 @@ struct NetLogScreen: View {
     @State private var asksClear = false
 
     /// Phần chép ra để gửi; đủ cho khoảng một ngày dùng.
-    private static let size = 100_000
+    static let size = 100_000
 
     var body: some View {
         ScrollViewReader { reader in

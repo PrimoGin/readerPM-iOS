@@ -84,6 +84,9 @@ final class BrowserTab: NSObject, Identifiable {
     @ObservationIgnored private var canRepeat = false
     /// Trang vừa được tự tải lại vì hỏng mạng; hỏng lần nữa thì báo.
     @ObservationIgnored private var repeated = ""
+    @ObservationIgnored private var repeats = 0
+    /// Số kết nối cổng trong máy đã nhận lúc bắt đầu mở trang.
+    @ObservationIgnored private var servedBefore = 0
 
     /// Không có `browser` là thẻ ẩn của `LinkFinder`: câm, không hỏi, không mở gì ra ngoài.
     init(browser: BrowserModel?, url: String = "", title: String = "") {
@@ -220,6 +223,8 @@ final class BrowserTab: NSObject, Identifiable {
 
     func reload() {
         expected = true
+        // Trang vừa hỏng chưa thành trang hiện tại của WebKit, tải lại kiểu thường sẽ ra trang trước đó.
+        if failure != nil, let address = URL(string: aim), address.host != nil { return load(address) }
         failure = nil
         repeated = ""
         if web?.url == nil, let address = URL(string: url) { load(address) } else { web?.reload() }
@@ -581,6 +586,7 @@ extension BrowserTab: WKNavigationDelegate {
         expected = true
         aim = address
         aimedAt = Date()
+        servedBefore = WebTunnel.shared.served
         canRepeat = action.request.httpMethod == "GET" && ![.backForward, .formResubmitted].contains(action.navigationType)
         applyRules(for: address)
         return (.allow, preferences)
@@ -592,8 +598,14 @@ extension BrowserTab: WKNavigationDelegate {
         if response.isForMainFrame, let file = response.response.url, file.scheme?.hasPrefix("http") == true {
             let name = response.response.suggestedFilename ?? file.lastPathComponent
             let page = url
-            browser?.notice = BrowserModel.Notice(text: "Trang đưa file “\(name)”. Bấm để tải về máy.") { [weak self] in
-                self?.browser?.onDownload?(DownloadJob(name: name, kind: .file, url: file, headers: ["Referer": page]))
+            let job = DownloadJob(name: name, kind: .file, url: file, headers: ["Referer": page])
+            if Options.asksBeforeWebDownload || browser?.onDownload == nil {
+                browser?.notice = BrowserModel.Notice(text: "Trang đưa file “\(name)”. Bấm để tải về máy.") { [weak self] in
+                    self?.browser?.onDownload?(job)
+                }
+            } else {
+                browser?.onDownload?(job)
+                browser?.notice = BrowserModel.Notice(text: "Đang tải “\(name)” ở tab Tải về.")
             }
         }
         return .cancel
@@ -642,9 +654,13 @@ extension BrowserTab: WKNavigationDelegate {
         NetLog.shared.add("TRANG \(host) \(text), sau \(Int(Date().timeIntervalSince(aimedAt) * 1000)) ms")
     }
 
-    /// Hỏng vì đường nối thì kiểm lại cổng trong máy rồi tự tải lại đúng một lần.
+    /// Hỏng vì đường nối thì kiểm lại cổng trong máy rồi tự tải lại; trình duyệt không tới được cổng thì đổi cổng, cuối cùng đi thẳng.
     private func recover(_ e: NSError) -> Bool {
-        guard canRepeat, !WebTunnel.shared.isOffline, let address = URL(string: aim), let host = address.host, repeated != aim else { return false }
+        guard canRepeat, !WebTunnel.shared.isOffline, let address = URL(string: aim), let host = address.host else { return false }
+        if repeated != aim { repeats = 0 }
+        // Cổng trong máy không thấy kết nối nào của trang này: lỗi nằm giữa trình duyệt và cổng, nên được thử thêm.
+        let isUnseen = WebTunnel.shared.setting.isOn && WebTunnel.shared.served == servedBefore
+        guard repeats < (isUnseen ? 3 : 1) else { return false }
         let broken = [NSURLErrorCannotConnectToHost, NSURLErrorNetworkConnectionLost, NSURLErrorCannotFindHost, NSURLErrorDNSLookupFailed]
         let forged = [NSURLErrorServerCertificateUntrusted, NSURLErrorServerCertificateHasUnknownRoot, NSURLErrorServerCertificateHasBadDate,
                       NSURLErrorServerCertificateNotYetValid, NSURLErrorSecureConnectionFailed]
@@ -652,8 +668,10 @@ extension BrowserTab: WKNavigationDelegate {
         guard broken.contains(e.code) || e.code == 310 || (forged.contains(e.code) && WebTunnel.shared.distrust(host)) else { return false }
         let page = aim
         repeated = page
+        repeats += 1
+        let turn = repeats
         Task { [weak self] in
-            await WebTunnel.shared.apply()
+            if turn > 1 { await WebTunnel.shared.rescueBrowser(goesDirect: turn > 2) } else { await WebTunnel.shared.apply(again: true) }
             try? await Task.sleep(for: .milliseconds(300))
             guard let self, let web = self.web, self.aim == page, !web.isLoading else { return }
             self.expected = true

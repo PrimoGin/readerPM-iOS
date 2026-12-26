@@ -14,10 +14,14 @@ final class WebTunnel: @unchecked Sendable {
         /// Trống là DNS của máy.
         var dns = ""
         var nextId = ""
+        /// Mọi trang hỏi DNS đã chọn; tắt thì chỉ trang nối không được bằng DNS của máy.
+        var everywhere = true
         /// Nối không được thì hỏi lại ở DNS khác.
         var rescues = true
 
         var isOn: Bool { cuts || !dns.isEmpty || rescues }
+        /// Lần đầu vào một trang thì hỏi DNS của máy trước.
+        var startsAtMachine: Bool { dns.isEmpty || !everywhere }
 
         static func load() -> Setting {
             let d = UserDefaults.standard
@@ -26,6 +30,7 @@ final class WebTunnel: @unchecked Sendable {
             s.cut = d.string(forKey: "net.cut").flatMap { ClientHello.Cut(rawValue: $0) } ?? .both
             s.dns = d.string(forKey: "net.dns") ?? ""
             s.nextId = d.string(forKey: "net.next") ?? ""
+            s.everywhere = d.object(forKey: "net.everywhere") as? Bool ?? true
             s.rescues = d.object(forKey: "net.rescues") as? Bool ?? true
             return s
         }
@@ -36,6 +41,7 @@ final class WebTunnel: @unchecked Sendable {
             d.set(cut.rawValue, forKey: "net.cut")
             d.set(dns, forKey: "net.dns")
             d.set(nextId, forKey: "net.next")
+            d.set(everywhere, forKey: "net.everywhere")
             d.set(rescues, forKey: "net.rescues")
         }
     }
@@ -122,8 +128,9 @@ final class WebTunnel: @unchecked Sendable {
     }
 
     /// Mở proxy và trỏ trình duyệt vào. Gọi trước khi mở trang đầu tiên và mỗi lần quay lại app.
+    /// `again`: trang vừa hỏng, đưa lại địa chỉ cổng cho trình duyệt dù số cổng không đổi.
     @MainActor
-    func apply() async {
+    func apply(again: Bool = false) async {
         lock.lock()
         let left = leftAt
         leftAt = nil
@@ -137,7 +144,7 @@ final class WebTunnel: @unchecked Sendable {
                 entry.queue.async { self.sweep(20, "app vừa ngủ dậy") }
             }
         }
-        point(to: setting.isOn ? await workingPort() : nil)
+        point(to: setting.isOn ? await workingPort() : nil, again: again)
     }
 
     /// App ra nền.
@@ -159,6 +166,19 @@ final class WebTunnel: @unchecked Sendable {
         }
         NetLog.shared.add("KHÔNG mở được cổng trong máy: trình duyệt tạm đi thẳng, không tách gói")
         return nil
+    }
+
+    /// Trình duyệt không nối được tới cổng dù app nối được: mở cổng mới, vẫn không được thì để trình duyệt đi thẳng.
+    @MainActor
+    func rescueBrowser(goesDirect: Bool) async {
+        if goesDirect {
+            NetLog.shared.add("trình duyệt không vào được cổng trong máy, tạm đi thẳng")
+            return point(to: nil)
+        }
+        NetLog.shared.add("trình duyệt không vào được cổng trong máy, mở cổng mới")
+        point(to: nil)
+        guard let port = try? await entry.reopen(), await Self.answers(port) else { return }
+        point(to: port)
     }
 
     private static func answers(_ port: UInt16) async -> Bool {
@@ -195,14 +215,14 @@ final class WebTunnel: @unchecked Sendable {
     }
 
     @MainActor
-    private func point(to found: UInt16?) {
+    private func point(to found: UInt16?, again: Bool = false) {
         lock.lock()
         let changed = openPort != found
         openPort = found
         lock.unlock()
         let store = WKWebsiteDataStore.default()
         if let proxy = proxy(found) {
-            if changed || store.proxyConfigurations.isEmpty { store.proxyConfigurations = [proxy] }
+            if changed || again || store.proxyConfigurations.isEmpty { store.proxyConfigurations = [proxy] }
         } else if !store.proxyConfigurations.isEmpty {
             store.proxyConfigurations = []
         }
@@ -337,7 +357,8 @@ final class WebTunnel: @unchecked Sendable {
     /// Các cách hỏi tên miền: DNS đã chọn trước, rồi hai DNS dự phòng (AdGuard trước, như readerPM).
     private func ways(_ s: Setting) -> [Way] {
         let chosen = SecureDNS.named(s.dns)
-        var out: [Way] = [chosen.map { .dns($0) } ?? .machine]
+        var out: [Way] = s.startsAtMachine ? [.machine] : []
+        if let chosen { out.append(.dns(chosen)) }
         guard s.rescues else { return out }
         let family = s.dns.split(separator: "-").first.map(String.init) ?? ""
         out += ["adguard", "cloudflare", "google"].filter { $0 != family }.prefix(2).compactMap { SecureDNS.named($0).map { .dns($0) } }
@@ -362,6 +383,8 @@ final class WebTunnel: @unchecked Sendable {
         var out = ways.map { Attempt(way: $0, cut: cut) }
         let sure = ways.first { $0.id != "machine" } ?? .machine
         out += others.prefix(2).map { Attempt(way: sure, cut: $0) }
+        // Chính cách tách có khi làm máy chủ hoặc bộ lọc cắt: lần cuối gửi nguyên gói.
+        if cut != nil && s.rescues { out.append(Attempt(way: sure, cut: nil)) }
         // Lần trước vào được bằng cách nào thì thử cách đó trước.
         if s.rescues, let had = routes.route(host),
            let i = out.firstIndex(where: { $0.way.id == had.way && $0.cut?.rawValue == had.cut }) {
@@ -370,10 +393,17 @@ final class WebTunnel: @unchecked Sendable {
         return out
     }
 
+    /// Không DNS nào ngoài kia trả lời (nhà mạng chặn cả DNS): hỏi DNS của máy còn hơn là không vào được trang nào.
+    func lastResort(for host: String) -> [Attempt] {
+        let s = setting
+        guard s.rescues, !s.startsAtMachine, !Self.isLocal(host), SecureDNS.fixed[host] == nil else { return [] }
+        return (s.cuts ? [Attempt(way: .machine, cut: s.cut)] : []) + [Attempt(way: .machine, cut: nil)]
+    }
+
     /// Trang trả chứng chỉ của nơi khác: DNS của máy có thể đã đưa địa chỉ giả. `true` là lần sau sẽ hỏi DNS khác.
     func distrust(_ host: String) -> Bool {
         let s = setting
-        guard s.isOn, s.rescues, s.dns.isEmpty, !Self.isLocal(host), routes.route(host) == nil,
+        guard s.isOn, s.rescues, s.startsAtMachine, !Self.isLocal(host), routes.route(host) == nil,
               let way = ways(s).first(where: { $0.id != "machine" }) else { return false }
         routes.remember(host, way: way.id, cut: s.cuts ? s.cut.rawValue : nil)
         NetLog.shared.add("\(host): chứng chỉ sai, lần sau hỏi \(way.name)")
@@ -392,6 +422,9 @@ final class WebTunnel: @unchecked Sendable {
     func find(_ host: String, _ way: Way) async -> Found {
         if let fixed = SecureDNS.fixed[host] { return .places(fixed + [host]) }
         guard case let .dns(dns) = way else { return .places([host]) }
+        #if DEBUG
+        if silencesDNS { return .unreachable }
+        #endif
         let key = dns.id + "|" + host
         if let had = remembered(key) { return had.isEmpty ? .nothing : .places(had) }
         guard let session = askingSession() else { return .unreachable }
@@ -442,6 +475,10 @@ final class WebTunnel: @unchecked Sendable {
     #if DEBUG
     /// Bài thử dẫn một cách hỏi tới máy giả: "machine|example.com" → địa chỉ, cổng.
     var detours: [String: (String, UInt16)] = [:]
+    /// Bài thử giả như nhà mạng chặn mọi DNS ngoài.
+    var silencesDNS = false
+    /// Bài thử trỏ trình duyệt vào chỗ không ai nghe.
+    @MainActor func mislead(to port: UInt16) { if let proxy = proxy(port) { WKWebsiteDataStore.default().proxyConfigurations = [proxy] } }
     func loseForTest() async { await entry.loseForTest() }
     var liveForTest: Int { entry.queue.sync { live.count } }
     func sweepForTest() { entry.queue.sync { sweep(0, "bài thử") } }
