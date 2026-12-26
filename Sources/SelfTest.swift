@@ -597,8 +597,15 @@ private final class SelfTest {
     // MARK: - Mọi đường nối của trình duyệt (Sơn 26/12: "kiểm tra cái kết nối của trình duyệt luôn nhé")
 
     /// Mở trang thật bằng WebKit, đúng một lần, không có phần tự tải lại của `BrowserTab` che lỗi đi.
-    private func opens(_ address: String, within limit: Double = 25) async throws -> Double {
-        let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 700), configuration: WKWebViewConfiguration())
+    private func opens(_ address: String, isClean: Bool = false, within limit: Double = 25) async throws -> Double {
+        let config = WKWebViewConfiguration()
+        if isClean {
+            // Kho riêng thì WebKit phải nối mới. Kho chung còn giữ kết nối mở từ cài đặt trước, trang mở được mà không nói lên gì.
+            let store = WKWebsiteDataStore.nonPersistent()
+            store.proxyConfigurations = WKWebsiteDataStore.default().proxyConfigurations
+            config.websiteDataStore = store
+        }
+        let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 700), configuration: config)
         let watch = PageWatch()
         web.navigationDelegate = watch
         guard let url = URL(string: address) else { return 0 }
@@ -636,7 +643,7 @@ private final class SelfTest {
             tunnel.sweepForTest()
             let had = await NetLog.shared.text().count
             let result: Result<Double, Error>
-            do { result = .success(try await self.opens(page)) } catch { result = .failure(error) }
+            do { result = .success(try await self.opens(page, isClean: true)) } catch { result = .failure(error) }
             if case let .success(took) = result, took < 4 { return took }
             await NetLog.shared.text().dropFirst(had).split(whereSeparator: \.isNewline).prefix(30).forEach { self.write("  " + $0) }
             return try result.get()
@@ -647,6 +654,7 @@ private final class SelfTest {
                 tunnel.detours = [:]
                 await tunnel.apply()
                 let before = tunnel.served
+                let had = await NetLog.shared.text().count
                 var times: [String] = []
                 var problems: [String] = []
                 for page in ["https://www.google.com/", "https://example.com/", "https://vnexpress.net/", "https://www.wikipedia.org/"] {
@@ -654,6 +662,15 @@ private final class SelfTest {
                 }
                 guard problems.isEmpty else { throw Wrong(text: problems.joined(separator: "; ")) }
                 guard (tunnel.served >= before + 4) == setting.isOn else { throw Wrong(text: "đi sai đường: cổng nhận \(tunnel.served - before)") }
+                if setting.isOn {
+                    // Nhật ký phải có đủ bốn trang, hỏi đúng DNS đã chọn.
+                    let way = SecureDNS.named(setting.dns).flatMap { setting.everywhere && !$0.id.hasPrefix("mullvad") ? $0.name : nil } ?? "DNS của máy"
+                    let lines = await NetLog.shared.text().dropFirst(had).split(whereSeparator: \.isNewline)
+                    let missing = ["www.google.com", "example.com", "vnexpress.net", "www.wikipedia.org"].filter { host in
+                        !lines.contains { $0.contains(" \(host) \(way) ") || (setting.dns.hasPrefix("mullvad") && $0.contains(" \(host) ") && $0.contains("đã nhớ cách này")) }
+                    }
+                    guard missing.isEmpty else { throw Wrong(text: "không thấy \(missing.joined(separator: ", ")) đi qua \(way)") }
+                }
                 return "4 trang, " + times.joined(separator: " · ") + " giây, " + (setting.isOn ? "qua cổng \(tunnel.served - before) kết nối" : "đi thẳng")
             }
         }
