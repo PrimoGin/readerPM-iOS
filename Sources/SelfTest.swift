@@ -541,6 +541,17 @@ private final class SelfTest {
             guard let way = tunnel.routes.route("example.com")?.way, way == "machine" else { throw Wrong(text: "không nhớ cách đã vào được") }
             return String(format: "vào được sau %.1f giây", took)
         }
+        await test("mạng: đường vòng nào cũng bị cắt thì đi như Safari") {
+            await fresh()
+            tunnel.change(.init(dns: "adguard"))
+            await tunnel.apply()
+            let censor = Censor(cuts: true)
+            let place = try await censor.start()
+            for id in ["adguard", "cloudflare", "google"] { tunnel.detours[id + "|example.com"] = place }
+            let took = try await timed()
+            guard censor.hits > 2, tunnel.routes.route("example.com")?.way == "machine" else { throw Wrong(text: "\(censor.hits) lần bị cắt") }
+            return String(format: "bị cắt \(censor.hits) lần rồi vẫn vào được, %.1f giây", took)
+        }
         await test("mạng: tách kiểu nào cũng bị cắt thì gửi nguyên gói") {
             await fresh()
             let all = tunnel.attempts(for: "example.com")
