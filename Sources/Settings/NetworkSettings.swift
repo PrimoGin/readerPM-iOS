@@ -95,7 +95,7 @@ struct NetworkSettings: View {
                 .disabled(checking)
                 if let result { Text(result).font(.subheadline).foregroundStyle(Palette.textMuted) }
             } footer: {
-                Text("Đổi xong thì tải lại trang đang mở.")
+                Text("Đổi xong thì tải lại trang đang mở. Trang vẫn như cũ thì tắt hẳn app rồi mở lại, vì trình duyệt còn giữ kết nối cũ.")
             }
             Section {
                 Toggle("Ghi nhật ký mạng", isOn: $logs)
