@@ -352,16 +352,16 @@ final class TunnelLine: @unchecked Sendable {
     // MARK: - Chấm kiểu tách theo cả kết nối
 
     /// Có bộ lọc để vài KB đầu đi qua, đọc ra tên trang rồi mới cắt hoặc bỏ gói. Có trả lời đầu chưa phải là qua được:
-    /// phải chờ trình duyệt gửi tiếp. Im 8 giây mà vẫn chưa bắt tay xong thì cắt luôn, khỏi để trang chờ hết giờ.
+    /// phải chờ trình duyệt gửi tiếp. Im 6 giây mà vẫn chưa bắt tay xong thì cắt luôn, khỏi để trang chờ hết giờ.
     private func watchHandshake() {
         guard !isProven && !hello.isEmpty else { return }
         let since = Date()
-        queue.asyncAfter(deadline: .now() + 8) {
+        queue.asyncAfter(deadline: .now() + Self.quiet) {
             guard !self.isProven, !self.isClosed else { return }
             let idle = Date().timeIntervalSince(self.lastMove)
-            if idle < 7.5 { return self.watchHandshake() }
+            if idle < Self.quiet - 0.5 { return self.watchHandshake() }
             // App vừa bị iOS cho ngủ thì khoảng im này không nói lên điều gì.
-            if Date().timeIntervalSince(since) < 15 { self.judge("im 8 giây") }
+            if Date().timeIntervalSince(since) < 15 { self.judge("im \(Int(Self.quiet)) giây") }
             self.close()
         }
     }

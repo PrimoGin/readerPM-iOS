@@ -666,13 +666,14 @@ private final class SelfTest {
             let place = try await filter.start()
             for id in ["machine", "adguard", "cloudflare", "google"] { tunnel.detours[id + "|example.com"] = place }
         }
-        await test("mạng: có trả lời rồi bị cắt thì đổi sang kiểu tách có nghỉ", seconds: 60) {
-            let filter = Filter(isQuiet: false)
+        for isQuiet in [false, true] {
+        await test("mạng: có trả lời rồi \(isQuiet ? "im" : "bị cắt") thì trang tự đổi sang kiểu tách có nghỉ", seconds: 100) {
+            let filter = Filter(isQuiet: isQuiet)
             try await filtered(filter)
             tunnel.routes.network = "Wi-Fi"
             let tab = BrowserTab(browser: nil)
             defer { tab.sleep() }
-            guard let url = URL(string: page) else { return "" }
+            guard let url = URL(string: page + "?loc=\(isQuiet)") else { return "" }
             let start = Date()
             tab.open(url)
             while tab.title != "Example Domain" {
@@ -692,6 +693,7 @@ private final class SelfTest {
             tunnel.routes.network = "Wi-Fi"
             guard tunnel.attempts(for: "example.com").first?.cut == .slow else { throw Wrong(text: "về Wi-Fi thì quên") }
             return String(format: "bị cắt \(hits) lần, trang tự vào được sau %.1f giây bằng kiểu slow, nhớ riêng cho Wi-Fi", took)
+        }
         }
         await test("mạng: có trả lời rồi im thì không chờ hết giờ") {
             let filter = Filter(isQuiet: true)
