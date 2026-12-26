@@ -557,7 +557,7 @@ private final class SelfTest {
             await fresh()
             tunnel.change(.init(dns: "adguard", rescues: false))
             await tunnel.apply()
-            for host in ["https://www.wikipedia.org/robots.txt", "https://www.python.org/robots.txt", "https://www.debian.org/robots.txt", "https://www.gnu.org/robots.txt"] {
+            for host in ["https://www.wikipedia.org/robots.txt", "https://www.python.org/robots.txt", "https://www.debian.org/robots.txt", "https://www.apache.org/robots.txt"] {
                 // Cắt mọi kết nối đang mở, kể cả kết nối tới DNS, rồi hỏi trang mới ngay.
                 tunnel.sweepForTest()
                 _ = try await self.get(host)
@@ -590,20 +590,30 @@ private final class SelfTest {
             guard all.count == 6, all.last?.cut == nil, all.dropLast().allSatisfy({ $0.cut != nil }) else { throw Wrong(text: "\(all.count) lần thử") }
             return "\(all.count) lần thử, lần cuối để nguyên"
         }
-        await test("mạng: trình duyệt không vào được cổng thì đổi cổng rồi đi thẳng", seconds: 40) {
+        await test("mạng: trình duyệt trỏ vào cổng chết, như video của Sơn", seconds: 60) {
             await fresh()
-            let tab = BrowserTab(browser: nil)
-            defer { tab.sleep() }
-            guard let url = URL(string: page) else { return "" }
-            // Trỏ trình duyệt vào một cổng không ai nghe, dù cổng của app vẫn tốt.
+            // Cổng của app vẫn tốt nhưng trình duyệt trỏ vào chỗ không ai nghe. Kho riêng để không còn kết nối cũ nào đỡ hộ.
             tunnel.mislead(to: 9)
-            tab.open(url)
-            while tab.title != "Example Domain" {
-                if let failure = tab.failure { throw Wrong(text: failure) }
-                try await Task.sleep(for: .milliseconds(100))
+            defer { Task { await tunnel.apply(again: true) } }
+            let start = Date()
+            do {
+                _ = try await self.opens("https://www.google.com/", isClean: true)
+                throw Wrong(text: "vẫn mở được, bài thử không dựng đúng lỗi")
+            } catch let error as Wrong where error.text.contains("hỏng") { self.write("  trang trần: \(error.text)") }
+            // Thẻ thật của app thì phải tự thoát ra.
+            for page in ["https://www.iana.org/", "https://www.wikipedia.org/", "https://www.google.com/"] {
+                tunnel.sweepForTest()
+                tunnel.mislead(to: 9)
+                let tab = BrowserTab(browser: nil)
+                defer { tab.sleep() }
+                guard let url = URL(string: page) else { return "" }
+                tab.open(url)
+                while tab.title.isEmpty {
+                    if let failure = tab.failure { throw Wrong(text: "\(page) \(failure)") }
+                    try await Task.sleep(for: .milliseconds(100))
+                }
             }
-            let text = await NetLog.shared.text()
-            return text.contains("mở cổng mới") ? "đổi cổng rồi vào được" : "vào lại được ngay"
+            return String(format: "trang trần hỏng ngay, thẻ của app tự vào lại cả 3 trang, %.1f giây", Date().timeIntervalSince(start))
         }
         await test("mạng: đổi cài đặt thì trang nào cũng thấy") {
             let choice = NetChoice.shared, old = choice.setting
