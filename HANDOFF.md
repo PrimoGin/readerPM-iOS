@@ -4,10 +4,10 @@ Bàn giao cho phiên làm app iPhone. Viết 22/12/2026 11:30. **Đọc mục 0 
 Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ ghi tên secret.
 
 ## 0. Trạng thái
-- **Bản mới nhất: Bản 12** (25/12 01:10, thẻ `ban-12`, commit `d985d2e`, CFBundleVersion 12, 55 MB; đã mở gói kiểm, đủ thư viện; Sơn 24/12 23:31: "Xong rồi build luôn nhé, rồi sáng mai a test"). Gồm chặn quảng cáo ngang Android (mục 31) và bốn phần xem phim: chữ sớm muộn, cỡ và vị trí chữ, tự sang tập kế, bảng tên riêng (mục 32). **ĐANG CHỜ SƠN THỬ.** Releases giữ Bản 10, 11, 12. Muốn dựng Bản 13 phải chờ Sơn nói "build".
-- **ĐÃ VIẾT, CHƯA DỰNG (26/12, nằm trên `main`), chờ Sơn nói "build" cho Bản 13:** mạng của trình duyệt và nhật ký mạng (mục 34, 37, 38); hai kiểu tách gói có nghỉ, nhớ cách vào được riêng cho Wi-Fi và 4G, đếm byte (mục 39, Sơn 17:02: "Thêm vào Bản 13"); mục Cài đặt nhóm 1 và 2 (mục 36, Sơn 13:19: "Làm nhóm 1 và 2"). Nhóm 3 ở mục 35 chưa được chọn.
+- **Bản mới nhất: Bản 13** (26/12 18:14, thẻ `ban-13`, commit `5698aec`, CFBundleVersion 13, 55,7 MB; đã mở gói kiểm, đủ thư viện; Sơn 17:58: "build"). Gồm: mạng của trình duyệt và nhật ký mạng (mục 34, 37, 38), ba chỗ mạng theo Android mới nhất (mục 39), mục Cài đặt nhóm 1 và 2 (mục 36). **ĐANG CHỜ SƠN THỬ:** vào google.com và trang hay hỏng trên cả Wi-Fi lẫn 4G; đổi Wi-Fi sang 4G lúc đang xem trang; để app nằm nền vài phút rồi quay lại; đổi DNS và cách tách gói xem có lưu ngay không. Trang vẫn không vào thì Sơn bấm chép nhật ký mạng (trang lỗi, hoặc Cài đặt → Duyệt web → Mạng và DNS) gửi lại. Nhóm 3 ở mục 35 chưa được chọn. Releases giữ Bản 11, 12, 13. Muốn dựng Bản 14 phải chờ Sơn nói "build".
+- **Bản 12** (25/12 01:10, thẻ `ban-12`, commit `d985d2e`, CFBundleVersion 12, 55 MB; đã mở gói kiểm, đủ thư viện; Sơn 24/12 23:31: "Xong rồi build luôn nhé, rồi sáng mai a test"). Gồm chặn quảng cáo ngang Android (mục 31) và bốn phần xem phim: chữ sớm muộn, cỡ và vị trí chữ, tự sang tập kế, bảng tên riêng (mục 32). **ĐANG CHỜ SƠN THỬ.**
 - **Sơn gửi video lỗi mạng 26/12 13:33** (Bản 12): google.com không mở được trên cả Wi-Fi và 5G; màn DNS hiện lại lựa chọn cũ. Phân tích và phần sửa: mục 37.
-- **Sơn báo 26/12 12:00: trình duyệt Bản 12 "vào mạng rất thất thường"** (nguyên nhân nghi: mục 33). Sơn 12:06: "Sửa đi". **Đã viết xong mã sửa và nhật ký mạng (mục 34), nằm trên `main`, CHƯA DỰNG.** Bản 13 phải chờ Sơn nói "build". Khi có bản mới: nhờ Sơn dùng bình thường, lúc trang không vào thì vào Cài đặt → Duyệt web → Mạng và DNS → Xem và sao chép nhật ký, gửi lại.
+- **Sơn báo 26/12 12:00: trình duyệt Bản 12 "vào mạng rất thất thường"** (nguyên nhân nghi: mục 33). Sơn 12:06: "Sửa đi". **Đã viết xong mã sửa và nhật ký mạng (mục 34), có trong Bản 13.** Giờ thì: nhờ Sơn dùng bình thường, lúc trang không vào thì vào Cài đặt → Duyệt web → Mạng và DNS → Xem và sao chép nhật ký, gửi lại.
 - **Mã Bản 12 đã nằm trên `main`** (25/12, đi thẳng từ `4b7405c`). Từ giờ làm thẳng trên `main`, không tách nhánh riêng. Commit chưa dựng phải có `[skip ci]` ở commit cuối cùng của lần đẩy, không thì máy tự dựng thêm bản. Nhánh `claude/ios-adblock-yjd8lw` chỉ dùng để đẩy bản nháp cho máy Mac dịch thử, xong thì đưa lên `main` bằng commit gọn.
 - **Bản 11** (24/12 12:19, thẻ `ban-11`, commit `200e5a2`, CFBundleVersion 11, 55 MB; đã mở gói kiểm; Sơn 11:30: "Em viết rồi build luôn đi, a test 1 thể"). Gồm mục 28, 29. Đã đạt bài thử giả lập (lượt 51510087356, 51513002186). **ĐANG CHỜ SƠN THỬ:** Cohere Nano trên iPhone thật (mục 27), dịch bằng khoá thật, chọn Gemini hoặc Groq.
 - **Bản 10** (24/12 11:20, thẻ `ban-10`, commit `e64d8f0`, CFBundleVersion 10, 55 MB; đã mở gói kiểm). Gồm mục 27. Bài thử nghe và bộ dịch đạt trên cả hai loại máy giả lập (lượt 51499403340, 51499407038). **ĐANG CHỜ SƠN THỬ:** Cohere Nano trên iPhone thật (RAM, nóng máy, độ đúng trên phim thật), Gemini dịch trước với khoá thật.
@@ -467,7 +467,7 @@ Sơn không chọn hai câu hỏi ở mục 30 nên làm theo đề xuất: đ�
 
 **Thử được ngay trên Bản 12, không cần dựng:** chọn DNS AdGuard cho trình duyệt (né chỗ 1); lúc trang không vào thì tắt hẳn app mở lại, vào được ngay thì nghi chỗ 2 hoặc 3.
 
-## 34. Sửa mạng của trình duyệt và nhật ký mạng (26/12, Sơn 12:06: "Sửa đi"; chưa dựng)
+## 34. Sửa mạng của trình duyệt và nhật ký mạng (26/12, Sơn 12:06: "Sửa đi"; có trong Bản 13)
 **File:** `Net/WebTunnel.swift` (cài đặt, cổng, mạng đổi, thứ tự thử), `Net/TunnelLine.swift` (một kết nối, tách khỏi WebTunnel), `Net/RouteMemory.swift` (trang nào nhớ đường nào), `Net/LocalPort.swift` (viết lại), `Net/NetLog.swift`, `Settings/NetworkSettings.swift` (`NetLogScreen`), `Browser/BrowserTab.swift` (`recover`).
 
 1. **Tự đổi đường và nhớ.** `attempts(for:)`: DNS đang chọn → AdGuard → Cloudflare (→ Google nếu trùng), rồi tới tách kiểu `many`, `tcp`. Gói chào TLS được giữ lại: máy chủ chưa trả byte nào mà bị cắt, im 10 giây, hoặc chê gói chào (byte 0x15) thì thử lần sau trên cùng kết nối của trình duyệt. Vào được bằng cách nào thì nhớ theo tên miền gốc 14 ngày (`net.routes`); đổi cài đặt mạng hoặc xoá lịch sử thì quên. Cùng địa chỉ + cùng kiểu tách thì không thử lại. DNS hỏi không được thì đứng cuối hàng 60 giây. Địa chỉ của máy chủ DNS chờ 3 giây mỗi cái (trước là 9, lâu hơn cả lượt hỏi 8 giây).
@@ -503,7 +503,7 @@ So `SettingsActivity.java` (nhánh `claude/project-thread-4u05yu`, `35e4c31`) v�
 
 **iPhone không làm được như Android:** cho chạy nền lâu (rời app khoảng nửa phút là iOS dừng tải); báo PikPak, qBittorrent tải xong đúng giờ khi app đóng; tự cài bản mới trong app; ExoPlayer; cửa sổ nhỏ cho mọi loại phim (chỉ MP4, MOV, HLS). Torrent và dịch trên máy: Sơn đã bỏ (mục 16).
 
-## 36. Mục Cài đặt nhóm 1 và 2 (26/12, Sơn 13:19: "Làm nhóm 1 và 2"; chưa dựng)
+## 36. Mục Cài đặt nhóm 1 và 2 (26/12, Sơn 13:19: "Làm nhóm 1 và 2"; có trong Bản 13)
 **File mới trong `Sources/Settings/`:** `Options` (khoá UserDefaults và giá trị có sẵn, phần chạy đọc ở đây), `SettingsRows` (`SettingsPage`, `SettingsGroup`, `SettingLink`, `SettingToggle`, `SettingButton`, `SettingChoice`), `SubtitleSettings` (trang Phụ đề, trang Dịch phụ đề), `About` (thẻ phiên bản, hỏi bản mới, Giới thiệu), `CrashLog` + `crashlog.c`. `SettingsView` viết lại; `BrowserModel` nay nằm ở `RootView`, đưa xuống qua environment; `BlockerScreen(browser:tab:)` dùng chung cho nút khiên (`tab` có) và Cài đặt (`tab` nil).
 
 | Mục | Khoá | Có sẵn | Ghi chú |
@@ -571,7 +571,7 @@ So `SettingsActivity.java` (nhánh `claude/project-thread-4u05yu`, `35e4c31`) v�
 
 **Không phải lỗi của app:** Mullvad (máy GitHub không nối tới được); trên máy giả lập đang nặng, WebKit có lúc mất 20 đến 60 giây mới bắt đầu mở trang, chưa có kết nối nào tới cổng.
 
-## 39. Ba chỗ mạng theo bản Android mới nhất (26/12, Sơn 17:02: "Thêm vào Bản 13"; chưa dựng)
+## 39. Ba chỗ mạng theo bản Android mới nhất (26/12, Sơn 17:02: "Thêm vào Bản 13"; có trong Bản 13)
 Theo `WebFrag.java` của readerPM ở `0743508` (HANDOFF Android 15bi–15bk). Bên đó **chưa chứng minh được** kiểu nào qua được Wi-Fi của Sơn: `many` bị cắt ngay, `both` nhận 1–3 KB rồi bị đóng hoặc im. Nếu kiểu nào cũng hỏng thì chỉ còn 4G hoặc VPN.
 1. **Hai kiểu tách có nghỉ** (`ClientHello.Cut`): `slow` = hai bản ghi TLS, nghỉ 0,3 giây giữa hai phần; `slow2` = một bản ghi trong ba gói TCP, nghỉ 0,5 giây. Chọn được ở Mạng và DNS → Cách tách gói. Tự thử theo thứ tự: kiểu đang chọn (với từng DNS), `both`, `tcp`, `many`, `slow`, `slow2`, `tls`, nguyên gói. Im 6 giây (trước là 10) thì sang kiểu kế; cả đường vòng được 38 giây (trước 25), cả kết nối 52 giây (trước 45).
 2. **Nhớ riêng cho từng loại mạng** (`RouteMemory`): khoá là `tên miền gốc|Wi-Fi`, `|4G/5G`… Cách nhớ từ Bản cũ (không có loại mạng) bị bỏ.
@@ -581,4 +581,4 @@ Theo `WebFrag.java` của readerPM ở `0743508` (HANDOFF Android 15bi–15bk). 
 Bài thử mới có một bộ lọc giả (`SelfTest.Filter`): ghép lại lời chào đã tách, cho 1.386 byte đi qua rồi cắt hoặc im, chỉ để lọt khi hai mảnh cách nhau từ 0,25 giây. Đây là bộ lọc mình tự đặt ra để thử phần tự đổi kiểu, **không phải** bằng chứng về bộ lọc thật của nhà mạng. Sơn 17:03 dặn chỉ chạy nhóm bài mạng.
 
 **Kết quả (chỉ nhóm bài mạng và hai kiểu tách mới):** lượt 51932310093 (Apple Silicon) và 51932373444 (Intel), mã `3c45648`: 20 bài đạt, `slow` và `slow2` mở được 4 trang thật (0,5–2,1 giây trên Apple Silicon). Một bài hỏng vì trang nằm sẵn trong bộ nhớ đệm, bài thử viết sai; sửa ở `44cdc76`, cùng lúc rút thời gian chờ im từ 8 xuống 6 giây. Lượt 51934678061 (Intel, `44cdc76`, chỉ các bài "có trả lời rồi…"): đạt cả ba; bị cắt ở `both`, `tcp`, `many` rồi vào bằng `slow`, 5 giây từ lúc nối tới lúc bắt tay xong; bộ lọc im lặng thì cả trang mất 25 giây ở lần đầu, lần sau đi thẳng. Lượt 51934013957 không lấy được máy, 51937101800 huỷ vì không cần nữa.
-**Chưa thử:** Wi-Fi và 4G thật của Sơn, đổi mạng thật. Sau Bản 13: nhờ Sơn gửi nhật ký mạng khi trang không vào, tìm dòng "HỎNG giữa lúc bắt tay" và "đã nhớ cách này" để biết kiểu nào qua được.
+**Chưa thử:** Wi-Fi và 4G thật của Sơn, đổi mạng thật. Nhờ Sơn gửi nhật ký mạng khi trang không vào, tìm dòng "HỎNG giữa lúc bắt tay" và "đã nhớ cách này" để biết kiểu nào qua được.
