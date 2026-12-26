@@ -206,6 +206,7 @@ private final class SelfTest {
         await test("trình duyệt đi qua proxy") { try await self.browser() }
         await networkTests()
         await directTests()
+        await protocolTests()
         await connectionTests()
         await settingsTests()
         await test("bộ lọc quảng cáo", seconds: 240) {
@@ -798,6 +799,40 @@ private final class SelfTest {
         }
         web.stopLoading()
         return Date().timeIntervalSince(start)
+    }
+
+    /// Trang nào đi HTTP/3, trang nào đi TCP. Máy GitHub chặn TCP tới cloudflare-quic.com (thu.yml) như Wi-Fi nhà Sơn.
+    private func protocolTests() async {
+        func trace(_ host: String, _ asks: Bool, _ store: WKWebsiteDataStore) async throws -> String {
+            guard let url = URL(string: "https://\(host)/cdn-cgi/trace") else { throw Wrong(text: host) }
+            var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+            request.assumesHTTP3Capable = asks
+            let config = WKWebViewConfiguration()
+            config.websiteDataStore = store
+            let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 300, height: 300), configuration: config)
+            let start = Date()
+            web.load(request)
+            while Date().timeIntervalSince(start) < 20 {
+                try await Task.sleep(for: .milliseconds(50))
+                if !web.isLoading {
+                    let text = try? await web.evaluateJavaScript("document.body.innerText+'\\nhop='+((performance.getEntriesByType('navigation')[0]||{}).nextHopProtocol||'?')") as? String
+                    let lines = (text ?? "").split(separator: "\n").filter { $0.hasPrefix("http=") || $0.hasPrefix("hop=") || $0.hasPrefix("ip=") && $0.contains(":") }
+                    return lines.isEmpty ? "hỏng" : lines.joined(separator: " ") + String(format: " %.2f giây", Date().timeIntervalSince(start))
+                }
+            }
+            return "20 giây chưa xong"
+        }
+        await test("đi thẳng: đo WebKit có nhớ HTTP/3 không", seconds: 100) {
+            let store = WKWebsiteDataStore.nonPersistent()
+            var out: [String] = []
+            out.append("trước: " + (try await trace("cloudflare-quic.com", false, store)))
+            out.append("xin: " + (try await trace("cloudflare-quic.com", true, store)))
+            for _ in 0..<2 { out.append("sau: " + (try await trace("cloudflare-quic.com", false, store))) }
+            // Kết nối cũ đóng rồi thì còn nhớ không.
+            try await Task.sleep(for: .seconds(35))
+            out.append("35 giây sau: " + (try await trace("cloudflare-quic.com", false, store)))
+            return out.joined(separator: " | ")
+        }
     }
 
     /// Tự vượt chặn bật: đi thẳng trước, hỏng mới qua cổng, qua cổng hỏng thì lại đi thẳng. `thu.yml` dựng mạng giả:

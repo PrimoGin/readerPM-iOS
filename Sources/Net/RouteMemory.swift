@@ -67,7 +67,10 @@ final class RouteMemory: @unchecked Sendable {
 
     /// Số trang đang đi vòng, mỗi trang tính một lần dù có ở mấy mạng.
     var count: Int {
-        lock.withLock { Set((all.keys + marks.filter { $0.value.path == .bypass }.keys).map { Self.site(String($0.prefix { $0 != "|" })) }).count }
+        lock.withLock {
+            let keys = Array(all.keys) + marks.filter { $0.value.path == .bypass }.map(\.key)
+            return Set(keys.map { key in Self.site(String(key.prefix { $0 != "|" })) }).count
+        }
     }
 
     func remember(_ host: String, way: String, cut: String?) {
