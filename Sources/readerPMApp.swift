@@ -4,6 +4,15 @@ import SwiftUI
 struct ReaderPMApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
 
+    init() {
+        CrashLog.start()
+        #if DEBUG
+        // Bài thử cố ý cho app văng để xem có ghi lại được không.
+        if CommandLine.arguments.contains("--vang") { fatalError("bài thử") }
+        if CommandLine.arguments.contains("--vang-objc") { NSException(name: .genericException, reason: "bài thử", userInfo: nil).raise() }
+        #endif
+    }
+
     var body: some Scene {
         WindowGroup {
             #if DEBUG

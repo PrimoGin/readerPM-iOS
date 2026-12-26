@@ -3,3 +3,4 @@
 #include "Speech/mp4_sound.h"
 #include "Speech/pcm_tap.h"
 #include "YtDlp/pybridge.h"
+#include "Settings/crashlog.h"
