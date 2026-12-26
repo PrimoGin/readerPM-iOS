@@ -564,6 +564,26 @@ private final class SelfTest {
             }
             return "4 trang mới đều hỏi được AdGuard"
         }
+        await test("mạng: đổi cài đặt lúc đang hỏi DNS và đang tải", seconds: 90) {
+            let done = await withTaskGroup(of: Bool.self) { group in
+                for i in 0..<120 {
+                    group.addTask {
+                        try? await Task.sleep(for: .milliseconds(i * 25))
+                        // Tên miền không có thật thì hỏi hai câu trên cùng một phiên.
+                        _ = await tunnel.find("khong-co-\(i).example.com", .dns(SecureDNS.all[i % 2 == 0 ? 0 : 2]))
+                        return (try? await self.get("https://example.com/?\(i)")) != nil
+                    }
+                }
+                for i in 0..<30 {
+                    tunnel.change(.init(cuts: i % 2 == 0, dns: i % 3 == 0 ? "adguard" : "cloudflare"))
+                    await tunnel.apply()
+                    if i % 4 == 0 { tunnel.sweepForTest() }
+                    try? await Task.sleep(for: .milliseconds(100))
+                }
+                return await group.reduce(0) { $0 + ($1 ? 1 : 0) }
+            }
+            return "app không văng, \(done)/120 lần tải xong"
+        }
         await test("mạng: tách kiểu nào cũng bị cắt thì gửi nguyên gói") {
             await fresh()
             let all = tunnel.attempts(for: "example.com")

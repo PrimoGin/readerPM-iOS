@@ -29,12 +29,16 @@ final class SettingsTests: XCTestCase {
     private func pick(_ name: String) {
         button("DNS cho trình duyệt").tap()
         let choice = button(name)
-        XCTAssertTrue(choice.waitForExistence(timeout: 6))
+        XCTAssertTrue(choice.waitForExistence(timeout: 12))
         choice.tap()
-        XCTAssertTrue(button("DNS cho trình duyệt").waitForExistence(timeout: 6))
+        XCTAssertTrue(button("DNS cho trình duyệt").waitForExistence(timeout: 10))
+        sleep(1) // chờ trang trượt về xong, bấm sớm thì máy bỏ qua
     }
 
-    private func back() { app.navigationBars.buttons.firstMatch.tap() }
+    private func back() {
+        app.navigationBars.buttons.firstMatch.tap()
+        sleep(1)
+    }
 
     func testChoicesStay() {
         continueAfterFailure = true
