@@ -49,7 +49,10 @@ struct RootView: View {
                 Task { await WebTunnel.shared.apply() }
                 downloads.appBecameActive()
             }
-            if scenePhase == .background { downloads.appLeft() }
+            if scenePhase == .background {
+                downloads.appLeft()
+                WebTunnel.shared.left()
+            }
             if scenePhase != .inactive { PickedEar.inBackground(scenePhase == .background) }
         }
         .task { if let text = PickedEar.recover() { message = text } }
@@ -75,6 +78,8 @@ struct RootView: View {
             NavigationStack {
                 switch CommandLine.arguments.last {
                 case "storage": StorageScreen()
+                case "mang": NetworkSettings()
+                case "nhat-ky": NetLogScreen()
                 case "speed": SpeedScreen()
                 case "speech": SpeechScreen()
                 case "chat": TelegramChatScreen(sample: TelegramTalk(sample: SelfTestData.chat))

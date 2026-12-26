@@ -1,6 +1,7 @@
 #if DEBUG
 import AVFoundation
 import CryptoKit
+import Network
 import SwiftUI
 import VLCKitSPM
 import WebKit
@@ -203,6 +204,7 @@ private final class SelfTest {
         }
         WebTunnel.shared.change(.init())
         await test("trình duyệt đi qua proxy") { try await self.browser() }
+        await networkTests()
         await test("bộ lọc quảng cáo", seconds: 240) {
             let blocker = AdBlocker()
             await blocker.prepare()
@@ -389,6 +391,139 @@ private final class SelfTest {
         let model = NasModel()
         let found = try await model.find("/srv/disk/data/Phim bộ/Tập 2.mp4", in: connection)
         return "\(film.size) byte khớp, tìm ra “\(found.path)”"
+    }
+
+    // MARK: - Mạng thất thường (HANDOFF 33, 34)
+
+    /// Máy giả chen giữa như bộ lọc của nhà mạng: nhận gói chào rồi cắt, hoặc im lặng.
+    private final class Censor: @unchecked Sendable {
+        private let lock = NSLock()
+        private var count = 0
+        private var port: LocalPort!
+        private var held: [NWConnection] = []
+
+        init(cuts: Bool) {
+            port = LocalPort("censor") { [weak self] link in
+                guard let self else { return }
+                self.lock.lock()
+                self.count += 1
+                self.held.append(link)
+                self.lock.unlock()
+                link.start(queue: self.port.queue)
+                link.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { _, _, _, _ in if cuts { link.forceCancel() } }
+            }
+        }
+
+        func start() async throws -> (String, UInt16) { ("127.0.0.1", try await port.start()) }
+        var hits: Int {
+            lock.lock()
+            defer { lock.unlock() }
+            return count
+        }
+    }
+
+    private func networkTests() async {
+        let tunnel = WebTunnel.shared, page = "https://example.com/"
+        func fresh() async {
+            tunnel.change(.init())
+            tunnel.detours = [:]
+            await tunnel.apply()
+            tunnel.sweepForTest()
+        }
+        func timed() async throws -> Double {
+            let start = Date()
+            let (data, status) = try await self.get(page)
+            guard status == 200, !data.isEmpty else { throw Wrong(text: "mã \(status)") }
+            return Date().timeIntervalSince(start)
+        }
+        /// Lần đầu phải tự tìm ra đường, lần hai phải đi thẳng đường đã nhớ.
+        func detoured(_ place: (String, UInt16), _ censor: Censor?, first: Double) async throws -> String {
+            await fresh()
+            tunnel.detours = ["machine|example.com": place]
+            let one = try await timed()
+            guard let way = tunnel.routes.route("www.example.com")?.way, way != "machine" else { throw Wrong(text: "không nhớ đường đã vào được") }
+            let hits = censor?.hits ?? 0
+            tunnel.sweepForTest()
+            let two = try await timed()
+            guard censor?.hits ?? 0 == hits else { throw Wrong(text: "lần hai vẫn thử đường bị chặn") }
+            guard one < first, two < 4 else { throw Wrong(text: String(format: "chậm: %.1f rồi %.1f giây", one, two)) }
+            return String(format: "lần đầu %.1f giây, lần hai %.1f giây, nhớ \(way)", one, two)
+        }
+        await test("mạng: bị cắt sau gói đầu") {
+            let censor = Censor(cuts: true)
+            return try await detoured(try await censor.start(), censor, first: 6)
+        }
+        await test("mạng: máy chủ giả im lặng") {
+            let censor = Censor(cuts: false)
+            return try await detoured(try await censor.start(), censor, first: 16)
+        }
+        await test("mạng: địa chỉ giả không tới được") { try await detoured(("10.255.255.1", 443), nil, first: 12) }
+        await test("mạng: mọi đường đều bị cắt") {
+            await fresh()
+            let censor = Censor(cuts: true)
+            let place = try await censor.start()
+            tunnel.detours = ["machine|example.com": place, "adguard|example.com": place, "cloudflare|example.com": place]
+            let start = Date()
+            guard (try? await self.get(page)) == nil else { throw Wrong(text: "vẫn vào được") }
+            let took = Date().timeIntervalSince(start)
+            guard censor.hits >= 3, took < 15, tunnel.routes.route("example.com") == nil else { throw Wrong(text: "\(censor.hits) lần thử, \(took) giây") }
+            return "đã thử \(censor.hits) lần rồi báo lỗi"
+        }
+        await test("mạng: cổng trong máy bị chiếm thì đổi cổng") {
+            await fresh()
+            guard let old = tunnel.port else { throw Wrong(text: "proxy chưa mở") }
+            await tunnel.loseForTest()
+            let other = socket(AF_INET, SOCK_STREAM, 0)
+            defer { Darwin.close(other) }
+            var place = sockaddr_in()
+            place.sin_family = sa_family_t(AF_INET)
+            place.sin_port = old.bigEndian
+            place.sin_addr.s_addr = inet_addr("127.0.0.1")
+            let taken = withUnsafePointer(to: &place) {
+                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.bind(other, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
+            }
+            async let one: Void = tunnel.apply()
+            async let two: Void = tunnel.apply()
+            _ = await (one, two)
+            guard let new = tunnel.port else { throw Wrong(text: "không mở lại được") }
+            guard taken != 0 || new != old else { throw Wrong(text: "vẫn trỏ vào cổng của người khác") }
+            _ = try await timed()
+            _ = try await self.browser()
+            return "cổng \(taken == 0 ? "đã bị chiếm" : "chưa bị chiếm"), \(old == new ? "mở lại cổng cũ" : "đổi sang cổng mới"), trang mở được"
+        }
+        await test("mạng: trang hỏng thì tự tải lại") {
+            await fresh()
+            await tunnel.loseForTest()
+            let tab = BrowserTab(browser: nil)
+            defer { tab.sleep() }
+            guard let url = URL(string: page) else { return "" }
+            tab.open(url)
+            while tab.title != "Example Domain" {
+                if let failure = tab.failure { throw Wrong(text: failure) }
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            return "tự mở lại cổng và tải lại"
+        }
+        await test("mạng: quay lại app thì dọn kết nối cũ") {
+            await fresh()
+            _ = try await timed()
+            let before = tunnel.liveForTest
+            tunnel.sweepForTest()
+            guard before > 0, tunnel.liveForTest == 0 else { throw Wrong(text: "\(before) rồi còn \(tunnel.liveForTest)") }
+            _ = try await timed()
+            return "đóng \(before), nối lại được"
+        }
+        await test("mạng: nhật ký") {
+            _ = try? await self.get(page + "bi-mat?ma=123")
+            let text = await NetLog.shared.text()
+            guard text.contains("example.com"), text.contains("đã nhớ cách này"), text.contains("HỎNG"), text.contains("TRANG example.com") else {
+                throw Wrong(text: "thiếu dòng")
+            }
+            guard !text.contains("bi-mat"), !text.contains("ma=123") else { throw Wrong(text: "lộ đường dẫn trang") }
+            text.split(whereSeparator: \.isNewline).suffix(45).forEach { self.write("  " + $0) }
+            return "\(text.count) chữ, mạng \(tunnel.networkName)"
+        }
+        await fresh()
     }
 
     private func browser() async throws -> String {

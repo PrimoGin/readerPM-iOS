@@ -79,6 +79,7 @@ jobs:
           }
           if [[ "$BAI" == *chia*sẻ* ]]; then chup chia-se 6 --screen share; chup link-chia-se 5 --screen shares; fi
           if [[ "$BAI" == *trình\ phát* ]]; then chup bang-phu-de 12 --panel --player noi.mp4; chup nghe 5 --screen speech; fi
+          if [[ "$BAI" == *mạng* ]]; then chup mang 5 --screen mang; chup nhat-ky 5 --screen nhat-ky; fi
           if [[ "$BAI" == *bộ\ dịch* ]]; then chup cai-dat 5 -tab 3; fi
           if [[ "$BAI" == *tập\ kế* ]]; then chup tap-ke 10 --next; chup chinh-chu 5 --screen chu; chup ten-rieng 5 --screen ten; fi
           [ -z "$BAI" ] || exit 0

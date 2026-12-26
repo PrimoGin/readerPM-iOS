@@ -47,17 +47,31 @@ final class WebTunnel: @unchecked Sendable {
     /// Hỏi DNS cũng đi qua proxy này, vì ở đây biết sẵn địa chỉ số của máy chủ DNS.
     private var dnsSession: (port: UInt16, session: URLSession)?
     private var known: [String: (addresses: [String], until: Date)] = [:]
+    /// DNS vừa hỏi không được: cho đứng cuối hàng một phút, khỏi mỗi tên miền lại chờ một lần.
+    private var resting: [String: Date] = [:]
     private var entry: LocalPort!
     private var lines = 0
+    let routes = RouteMemory()
+
+    private let monitor = NWPathMonitor()
+    private var network = "chưa rõ"
+    private var offline = false
+    private var leftAt: Date?
+    // Chỉ đụng tới trên `entry.queue`.
+    private var live: [ObjectIdentifier: TunnelLine] = [:]
+    private var pathKey: String?
+    private var isTicking = false
 
     private init() {
-        entry = LocalPort("readerpm.tunnel") { [weak self] in
+        entry = LocalPort("readerpm.tunnel", canMove: true, opened: { [weak self] port in
             guard let self else { return }
-            self.lock.lock()
-            self.lines += 1
-            self.lock.unlock()
+            Task { @MainActor in self.moved(to: port) }
+        }, { [weak self] in
+            guard let self else { return }
             TunnelLine(self, $0, self.entry.queue).begin()
-        }
+        })
+        monitor.pathUpdateHandler = { [weak self] in self?.pathChanged($0) }
+        monitor.start(queue: entry.queue)
     }
 
     var setting: Setting {
@@ -71,10 +85,14 @@ final class WebTunnel: @unchecked Sendable {
         lock.lock()
         current = new
         known = [:]
+        resting = [:]
         // Kết nối cũ đi theo cài đặt cũ: việc mới thì mở phiên mới, việc đang tải vẫn chạy nốt.
         webSession?.session.finishTasksAndInvalidate()
         webSession = nil
         lock.unlock()
+        routes.clear()
+        NetLog.shared.add("đổi cài đặt mạng")
+        entry.queue.async { self.sweep(1, "đổi cài đặt") }
     }
 
     /// Cổng đang mở, để đưa cho phần khác trong app (yt-dlp). `nil` là đang tắt.
@@ -91,11 +109,93 @@ final class WebTunnel: @unchecked Sendable {
         return lines
     }
 
+    var networkName: String {
+        lock.lock()
+        defer { lock.unlock() }
+        return network
+    }
+
+    var isOffline: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return offline
+    }
+
     /// Mở proxy và trỏ trình duyệt vào. Gọi trước khi mở trang đầu tiên và mỗi lần quay lại app.
     @MainActor
     func apply() async {
-        let on = setting.isOn
-        let found: UInt16? = on ? try? await entry.start() : nil
+        lock.lock()
+        let left = leftAt
+        leftAt = nil
+        lock.unlock()
+        if let left {
+            let away = Date().timeIntervalSince(left)
+            NetLog.shared.add("quay lại app sau \(Int(away)) giây")
+            // Kết nối nằm im lúc app ngủ có thể đã chết mà trình duyệt không biết.
+            if away > 20 {
+                dropDNSSession()
+                entry.queue.async { self.sweep(20, "app vừa ngủ dậy") }
+            }
+        }
+        point(to: setting.isOn ? await workingPort() : nil)
+    }
+
+    /// App ra nền.
+    func left() {
+        lock.lock()
+        leftAt = Date()
+        lock.unlock()
+        NetLog.shared.add("rời app")
+        NetLog.shared.flush()
+    }
+
+    /// iOS thu cổng lúc app ngủ mà có khi app vẫn tưởng còn mở, nên phải tự nối vào thử.
+    private func workingPort() async -> UInt16? {
+        if let port = try? await entry.start(), await Self.answers(port) { return port }
+        NetLog.shared.add("cổng trong máy không trả lời, mở lại")
+        for _ in 0..<3 {
+            if let port = try? await entry.reopen(), await Self.answers(port) { return port }
+            try? await Task.sleep(for: .milliseconds(300))
+        }
+        NetLog.shared.add("KHÔNG mở được cổng trong máy: trình duyệt tạm đi thẳng, không tách gói")
+        return nil
+    }
+
+    private static func answers(_ port: UInt16) async -> Bool {
+        guard let number = NWEndpoint.Port(rawValue: port) else { return false }
+        let rules = NWParameters.tcp
+        rules.preferNoProxies = true
+        let link = NWConnection(host: "127.0.0.1", port: number, using: rules)
+        let queue = DispatchQueue(label: "readerpm.tunnel.check")
+        let once = Once()
+        return await withCheckedContinuation { done in
+            let tell: @Sendable (Bool) -> Void = { good in
+                guard once.take() else { return }
+                link.stateUpdateHandler = nil
+                link.cancel()
+                done.resume(returning: good)
+            }
+            link.stateUpdateHandler = { state in
+                switch state {
+                case .ready: tell(true)
+                case .waiting, .failed: tell(false)
+                default: break
+                }
+            }
+            link.start(queue: queue)
+            queue.asyncAfter(deadline: .now() + 1.5) { tell(false) }
+        }
+    }
+
+    /// Cổng vừa được mở lại ngoài lượt `apply`, có thể là số khác.
+    @MainActor
+    private func moved(to port: UInt16) {
+        guard setting.isOn, self.port != port else { return }
+        point(to: port)
+    }
+
+    @MainActor
+    private func point(to found: UInt16?) {
         lock.lock()
         let changed = openPort != found
         openPort = found
@@ -105,6 +205,77 @@ final class WebTunnel: @unchecked Sendable {
             if changed || store.proxyConfigurations.isEmpty { store.proxyConfigurations = [proxy] }
         } else if !store.proxyConfigurations.isEmpty {
             store.proxyConfigurations = []
+        }
+        if changed { NetLog.shared.add(found.map { "trình duyệt đi qua cổng \($0)" } ?? "trình duyệt đi thẳng") }
+    }
+
+    // MARK: - Mạng đổi, kết nối cũ
+
+    /// WebKit chỉ thấy kết nối tới 127.0.0.1, không biết Wi-Fi đã đổi sang 4G, nên việc dọn là của app.
+    private func pathChanged(_ path: NWPath) {
+        let first = path.availableInterfaces.first
+        let kind: String
+        switch first?.type {
+        case .wifi: kind = "Wi-Fi"
+        case .cellular: kind = "4G/5G"
+        case .wiredEthernet: kind = "dây"
+        case nil: kind = "không có"
+        default: kind = "khác (VPN?)"
+        }
+        let isOut = path.status == .unsatisfied
+        let name = isOut ? "mất mạng" : kind
+        let key = "\(isOut)|\(first?.name ?? "")|" + path.gateways.map { "\($0)" }.sorted().joined(separator: ",")
+        guard key != pathKey else { return }
+        let isFirst = pathKey == nil
+        pathKey = key
+        lock.lock()
+        network = name
+        offline = isOut
+        resting = [:]
+        lock.unlock()
+        NetLog.shared.add((isFirst ? "mạng: " : "ĐỔI MẠNG: ") + name)
+        guard !isFirst else { return }
+        dropDNSSession()
+        sweep(3, "đổi mạng")
+    }
+
+    private func dropDNSSession() {
+        lock.lock()
+        let old = dnsSession?.session
+        dnsSession = nil
+        lock.unlock()
+        old?.finishTasksAndInvalidate()
+    }
+
+    // Bốn hàm dưới chạy trên `entry.queue`.
+
+    func opened(_ line: TunnelLine) -> Int {
+        live[ObjectIdentifier(line)] = line
+        tick()
+        lock.lock()
+        defer { lock.unlock() }
+        lines += 1
+        return lines
+    }
+
+    func closed(_ line: TunnelLine) { live[ObjectIdentifier(line)] = nil }
+
+    /// Đóng các kết nối đã im lặng `seconds` giây; trình duyệt sẽ tự nối mới khi cần.
+    private func sweep(_ seconds: TimeInterval, _ why: String) {
+        let old = live.values.filter { Date().timeIntervalSince($0.lastMove) >= seconds }
+        guard !old.isEmpty else { return }
+        NetLog.shared.add("\(why): đóng \(old.count)/\(live.count) kết nối cũ")
+        old.forEach { $0.close() }
+    }
+
+    /// Như readerPM: im hai chiều quá 5 phút thì đóng.
+    private func tick() {
+        guard !isTicking else { return }
+        isTicking = true
+        entry.queue.asyncAfter(deadline: .now() + 60) {
+            self.isTicking = false
+            self.sweep(300, "im quá 5 phút")
+            if !self.live.isEmpty { self.tick() }
         }
     }
 
@@ -142,21 +313,78 @@ final class WebTunnel: @unchecked Sendable {
         /// Để iPhone tự hỏi DNS của mạng đang dùng.
         case machine
         case dns(SecureDNS)
+
+        var id: String {
+            switch self {
+            case .machine: return "machine"
+            case let .dns(dns): return dns.id
+            }
+        }
+        var name: String {
+            switch self {
+            case .machine: return "DNS của máy"
+            case let .dns(dns): return dns.name
+            }
+        }
     }
 
-    /// Các cách hỏi tên miền, thử lần lượt tới khi nối được.
-    func ways(for host: String) -> [Way] {
-        if Self.isLocal(host) || SecureDNS.fixed[host] != nil { return [.machine] }
-        let s = setting
+    /// Một lần thử: hỏi tên miền ở đâu, tách gói đầu kiểu nào (`nil` là để nguyên).
+    struct Attempt: Sendable {
+        let way: Way
+        let cut: ClientHello.Cut?
+    }
+
+    /// Các cách hỏi tên miền: DNS đã chọn trước, rồi hai DNS dự phòng (AdGuard trước, như readerPM).
+    private func ways(_ s: Setting) -> [Way] {
         let chosen = SecureDNS.named(s.dns)
         var out: [Way] = [chosen.map { .dns($0) } ?? .machine]
-        if s.rescues, let spare = SecureDNS.named(s.dns.hasPrefix("cloudflare") ? "google" : "cloudflare") { out.append(.dns(spare)) }
+        guard s.rescues else { return out }
+        let family = s.dns.split(separator: "-").first.map(String.init) ?? ""
+        out += ["adguard", "cloudflare", "google"].filter { $0 != family }.prefix(2).compactMap { SecureDNS.named($0).map { .dns($0) } }
+        lock.lock()
+        defer { lock.unlock() }
+        let now = Date()
+        let isResting = { (way: Way) in self.resting[way.id].map { $0 > now } ?? false }
+        return out.filter { !isResting($0) } + out.filter(isResting)
+    }
+
+    /// Các lần thử cho một máy chủ, dừng ở lần đầu tiên máy chủ trả lời.
+    func attempts(for host: String) -> [Attempt] {
+        if Self.isLocal(host) { return [Attempt(way: .machine, cut: nil)] }
+        let s = setting
+        let cut = s.cuts ? s.cut : nil
+        // Bị cắt ngay sau gói đầu là nhà mạng vẫn đọc được tên trang: thử tách kiểu khác.
+        let others: [ClientHello.Cut] = s.cuts && s.rescues ? [.many, .tcp, .both].filter { $0 != s.cut } : []
+        if SecureDNS.fixed[host] != nil {
+            return [Attempt(way: .machine, cut: cut)] + others.prefix(2).map { Attempt(way: .machine, cut: $0) }
+        }
+        let ways = ways(s)
+        var out = ways.map { Attempt(way: $0, cut: cut) }
+        let sure = ways.first { $0.id != "machine" } ?? .machine
+        out += others.prefix(2).map { Attempt(way: sure, cut: $0) }
+        // Lần trước vào được bằng cách nào thì thử cách đó trước.
+        if s.rescues, let had = routes.route(host),
+           let i = out.firstIndex(where: { $0.way.id == had.way && $0.cut?.rawValue == had.cut }) {
+            out.insert(out.remove(at: i), at: 0)
+        }
         return out
+    }
+
+    /// Trang trả chứng chỉ của nơi khác: DNS của máy có thể đã đưa địa chỉ giả. `true` là lần sau sẽ hỏi DNS khác.
+    func distrust(_ host: String) -> Bool {
+        let s = setting
+        guard s.isOn, s.rescues, s.dns.isEmpty, !Self.isLocal(host), routes.route(host) == nil,
+              let way = ways(s).first(where: { $0.id != "machine" }) else { return false }
+        routes.remember(host, way: way.id, cut: s.cuts ? s.cut.rawValue : nil)
+        NetLog.shared.add("\(host): chứng chỉ sai, lần sau hỏi \(way.name)")
+        let site = RouteMemory.site(host)
+        entry.queue.async { self.live.values.filter { RouteMemory.site($0.host) == site }.forEach { $0.close() } }
+        return true
     }
 
     enum Found: Sendable {
         case places([String])
-        /// DNS anh chọn cố ý chặn, hoặc không có trang này: đừng hỏi chỗ khác.
+        /// DNS cố ý chặn, hoặc không có trang này: đừng hỏi chỗ khác.
         case nothing
         case unreachable
     }
@@ -167,9 +395,21 @@ final class WebTunnel: @unchecked Sendable {
         let key = dns.id + "|" + host
         if let had = remembered(key) { return had.isEmpty ? .nothing : .places(had) }
         guard let session = askingSession() else { return .unreachable }
-        guard let answer = try? await dns.lookup(host, profile: setting.nextId, session: session) else { return .unreachable }
+        guard let answer = try? await dns.lookup(host, profile: setting.nextId, session: session) else {
+            rest(dns.id)
+            return .unreachable
+        }
         remember(key, answer)
         return answer.addresses.isEmpty ? .nothing : .places(answer.addresses)
+    }
+
+    /// Mất mạng thì mọi DNS đều im, không phải lỗi của DNS nào.
+    private func rest(_ id: String) {
+        lock.lock()
+        if !offline { resting[id] = Date().addingTimeInterval(60) }
+        lock.unlock()
+        // Kết nối tới DNS có thể đã chết: lần sau mở cái mới.
+        dropDNSSession()
     }
 
     private func remembered(_ key: String) -> [String]? {
@@ -198,183 +438,21 @@ final class WebTunnel: @unchecked Sendable {
         dnsSession = (openPort, made)
         return made
     }
+
+    #if DEBUG
+    /// Bài thử dẫn một cách hỏi tới máy giả: "machine|example.com" → địa chỉ, cổng.
+    var detours: [String: (String, UInt16)] = [:]
+    func loseForTest() async { await entry.loseForTest() }
+    var liveForTest: Int { entry.queue.sync { live.count } }
+    func sweepForTest() { entry.queue.sync { sweep(0, "bài thử") } }
+    #endif
 }
 
-/// Một kết nối đi qua proxy: đọc lời xin CONNECT, nối tới trang, gửi gói đầu theo cách tách, rồi chuyển hai chiều.
-private final class TunnelLine: @unchecked Sendable {
-    /// Một lần nối chỉ có một kết quả; chỉ đụng tới trên `queue`.
-    private final class Once: @unchecked Sendable {
-        private var used = false
-        func take() -> Bool {
-            defer { used = true }
-            return !used
-        }
-    }
-
-    private let tunnel: WebTunnel
-    private let near: NWConnection
-    private let queue: DispatchQueue
-    private var far: NWConnection?
-    private var finished = 0
-
-    init(_ tunnel: WebTunnel, _ near: NWConnection, _ queue: DispatchQueue) {
-        self.tunnel = tunnel
-        self.near = near
-        self.queue = queue
-    }
-
-    // Mọi hàm chạy trên `queue`. Các closure giữ `self` tới khi hai đầu đóng.
-
-    func begin() {
-        near.stateUpdateHandler = { state in
-            if case .failed = state { self.close() }
-        }
-        near.start(queue: queue)
-        readRequest([])
-    }
-
-    private func close() {
-        near.stateUpdateHandler = nil
-        far?.stateUpdateHandler = nil
-        near.cancel()
-        far?.cancel()
-    }
-
-    private func readRequest(_ have: [UInt8]) {
-        near.receive(minimumIncompleteLength: 1, maximumLength: 8192) { data, _, complete, error in
-            let all = have + (data ?? Data())
-            if let end = Self.headerEnd(all) {
-                let words = String(decoding: all[..<end], as: UTF8.self).prefix { $0 != "\r\n" && $0 != "\n" }.split(separator: " ")
-                guard words.count >= 2, words[0].uppercased() == "CONNECT", let place = Self.place(String(words[1])) else {
-                    return self.refuse("405 Method Not Allowed")
-                }
-                self.look(place.host, place.port, self.tunnel.ways(for: place.host), early: Array(all[end...]))
-            } else if complete || error != nil || all.count > 16_384 {
-                self.close()
-            } else {
-                self.readRequest(all)
-            }
-        }
-    }
-
-    private static func headerEnd(_ d: [UInt8]) -> Int? {
-        guard d.count >= 4 else { return nil }
-        for i in 3..<d.count where d[i] == 10 && d[i - 1] == 13 && d[i - 2] == 10 && d[i - 3] == 13 { return i + 1 }
-        return nil
-    }
-
-    static func place(_ text: String) -> (host: String, port: NWEndpoint.Port)? {
-        guard let colon = text.lastIndex(of: ":"), let number = UInt16(text[text.index(after: colon)...]),
-              let port = NWEndpoint.Port(rawValue: number) else { return nil }
-        let host = text[..<colon].trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
-        return host.isEmpty ? nil : (host, port)
-    }
-
-    private func refuse(_ text: String) {
-        near.send(content: Data("HTTP/1.1 \(text)\r\nConnection: close\r\n\r\n".utf8), completion: .contentProcessed { _ in self.close() })
-    }
-
-    /// Hỏi địa chỉ theo cách đầu danh sách rồi nối; không được thì sang cách sau.
-    private func look(_ host: String, _ port: NWEndpoint.Port, _ ways: [WebTunnel.Way], early: [UInt8]) {
-        guard let way = ways.first else { return refuse("502 Bad Gateway") }
-        let rest = Array(ways.dropFirst())
-        Task {
-            let found = await self.tunnel.find(host, way)
-            self.queue.async {
-                switch found {
-                case let .places(places): self.connect(Array(places.prefix(3)), port, early: early) { self.look(host, port, rest, early: early) }
-                case .nothing: self.refuse("502 Bad Gateway")
-                case .unreachable: self.look(host, port, rest, early: early)
-                }
-            }
-        }
-    }
-
-    private func connect(_ places: [String], _ port: NWEndpoint.Port, early: [UInt8], otherwise: @escaping @Sendable () -> Void) {
-        guard let place = places.first else { return otherwise() }
-        let tcp = NWProtocolTCP.Options()
-        tcp.noDelay = true // mỗi mảnh đi thành một gói riêng
-        tcp.connectionTimeout = 8
-        tcp.enableKeepalive = true
-        tcp.keepaliveIdle = 60
-        let rules = NWParameters(tls: nil, tcp: tcp)
-        rules.preferNoProxies = true
-        let made = NWConnection(host: .init(place), port: port, using: rules)
-        far = made
-        let once = Once()
-        let giveUp: @Sendable () -> Void = {
-            guard once.take() else { return }
-            made.stateUpdateHandler = nil
-            made.cancel()
-            self.connect(Array(places.dropFirst()), port, early: early, otherwise: otherwise)
-        }
-        made.stateUpdateHandler = { state in
-            switch state {
-            case .ready:
-                guard once.take() else { return }
-                made.stateUpdateHandler = { if case .failed = $0 { self.close() } }
-                self.near.send(content: Data("HTTP/1.1 200 Connection Established\r\n\r\n".utf8), completion: .contentProcessed { _ in })
-                self.readFirst(early)
-            case .waiting, .failed:
-                giveUp()
-            default:
-                break
-            }
-        }
-        made.start(queue: queue)
-        queue.asyncAfter(deadline: .now() + 9) { giveUp() }
-    }
-
-    // MARK: - Gói đầu
-
-    private func readFirst(_ have: [UInt8]) {
-        let setting = tunnel.setting
-        if let length = ClientHello.length(have) {
-            if length == 0 || !setting.cuts { return sendAll([have]) }
-            if have.count >= length {
-                let rest = Array(have[length...])
-                return sendAll(ClientHello.pieces(Array(have[..<length]), setting.cut) + (rest.isEmpty ? [] : [rest]))
-            }
-        }
-        near.receive(minimumIncompleteLength: 1, maximumLength: 32_768) { data, _, complete, error in
-            guard let data, !data.isEmpty else {
-                if complete || error != nil { self.close() } else { self.readFirst(have) }
-                return
-            }
-            self.readFirst(have + data)
-        }
-    }
-
-    private func sendAll(_ pieces: [[UInt8]]) {
-        guard let far else { return }
-        guard let first = pieces.first else {
-            pump(from: near, to: far)
-            pump(from: far, to: near)
-            return
-        }
-        far.send(content: Data(first), completion: .contentProcessed { error in
-            if error != nil { return self.close() }
-            // Nghỉ một chút để hệ thống không gộp hai mảnh làm một gói.
-            self.queue.asyncAfter(deadline: .now() + .milliseconds(2)) { self.sendAll(Array(pieces.dropFirst())) }
-        })
-    }
-
-    // MARK: - Chuyển hai chiều
-
-    private func pump(from: NWConnection, to: NWConnection) {
-        from.receive(minimumIncompleteLength: 1, maximumLength: 262_144) { data, _, complete, error in
-            if error != nil { return self.close() }
-            let sent: @Sendable (NWError?) -> Void = { failure in
-                if failure != nil { return self.close() }
-                if !complete { return self.pump(from: from, to: to) }
-                self.finished += 1
-                if self.finished == 2 { self.close() }
-            }
-            if complete {
-                to.send(content: data, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed(sent))
-            } else {
-                to.send(content: data ?? Data(), completion: .contentProcessed(sent))
-            }
-        }
+/// Việc chỉ được làm một lần; mỗi cái chỉ đụng tới trên một hàng đợi.
+final class Once: @unchecked Sendable {
+    private var used = false
+    func take() -> Bool {
+        defer { used = true }
+        return !used
     }
 }

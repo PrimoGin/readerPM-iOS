@@ -46,6 +46,9 @@ final class BrowserStore {
     }
 
     func clearHistory() {
+        // Nhật ký mạng và danh sách trang phải đi vòng cũng ghi tên trang đã mở.
+        NetLog.shared.clear()
+        WebTunnel.shared.routes.clear()
         history = []
         Self.save(history, "browser.history")
     }

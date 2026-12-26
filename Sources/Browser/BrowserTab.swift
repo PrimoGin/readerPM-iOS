@@ -79,6 +79,11 @@ final class BrowserTab: NSObject, Identifiable {
     @ObservationIgnored private var scriptHosts = Set<String>()
     /// Địa chỉ đang mở dở, chưa hiện lên thanh địa chỉ.
     @ObservationIgnored private var aim = ""
+    @ObservationIgnored private var aimedAt = Date()
+    /// Trang đang mở là lượt mở thường (không gửi biểu mẫu, không phải lùi, tiến) nên tự tải lại được.
+    @ObservationIgnored private var canRepeat = false
+    /// Trang vừa được tự tải lại vì hỏng mạng; hỏng lần nữa thì báo.
+    @ObservationIgnored private var repeated = ""
 
     /// Không có `browser` là thẻ ẩn của `LinkFinder`: câm, không hỏi, không mở gì ra ngoài.
     init(browser: BrowserModel?, url: String = "", title: String = "") {
@@ -190,6 +195,7 @@ final class BrowserTab: NSObject, Identifiable {
     private func load(_ address: URL) {
         failure = nil
         expected = true
+        repeated = ""
         web?.load(URLRequest(url: address))
     }
 
@@ -215,6 +221,7 @@ final class BrowserTab: NSObject, Identifiable {
     func reload() {
         expected = true
         failure = nil
+        repeated = ""
         if web?.url == nil, let address = URL(string: url) { load(address) } else { web?.reload() }
     }
 
@@ -573,6 +580,8 @@ extension BrowserTab: WKNavigationDelegate {
         }
         expected = true
         aim = address
+        aimedAt = Date()
+        canRepeat = action.request.httpMethod == "GET" && ![.backForward, .formResubmitted].contains(action.navigationType)
         applyRules(for: address)
         return (.allow, preferences)
     }
@@ -593,6 +602,8 @@ extension BrowserTab: WKNavigationDelegate {
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         expected = false
         failure = nil
+        repeated = ""
+        logPage("bắt đầu hiện")
         forgetPage()
         sync()
     }
@@ -611,10 +622,45 @@ extension BrowserTab: WKNavigationDelegate {
             failure = "Trang này nằm trong danh sách chặn quảng cáo."
             return
         }
-        failure = errorText(error) ?? e.localizedDescription
+        logPage("HỎNG: \(e.domain) \(e.code)")
+        if recover(e) { return }
+        failure = (errorText(error) ?? e.localizedDescription) + " (mã \(e.code))"
     }
 
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { reload() }
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        let e = error as NSError
+        if e.code != NSURLErrorCancelled { logPage("đứt giữa chừng: \(e.domain) \(e.code)") }
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        logPage("iOS tắt trang vì hết bộ nhớ, đang tải lại")
+        reload()
+    }
+
+    private func logPage(_ text: String) {
+        guard let host = URL(string: aim)?.host else { return }
+        NetLog.shared.add("TRANG \(host) \(text), sau \(Int(Date().timeIntervalSince(aimedAt) * 1000)) ms")
+    }
+
+    /// Hỏng vì đường nối thì kiểm lại cổng trong máy rồi tự tải lại đúng một lần.
+    private func recover(_ e: NSError) -> Bool {
+        guard canRepeat, !WebTunnel.shared.isOffline, let address = URL(string: aim), let host = address.host, repeated != aim else { return false }
+        let broken = [NSURLErrorCannotConnectToHost, NSURLErrorNetworkConnectionLost, NSURLErrorCannotFindHost, NSURLErrorDNSLookupFailed]
+        let forged = [NSURLErrorServerCertificateUntrusted, NSURLErrorServerCertificateHasUnknownRoot, NSURLErrorServerCertificateHasBadDate,
+                      NSURLErrorServerCertificateNotYetValid, NSURLErrorSecureConnectionFailed]
+        // 310: WebKit không nối được tới cổng trong máy.
+        guard broken.contains(e.code) || e.code == 310 || (forged.contains(e.code) && WebTunnel.shared.distrust(host)) else { return false }
+        let page = aim
+        repeated = page
+        Task { [weak self] in
+            await WebTunnel.shared.apply()
+            try? await Task.sleep(for: .milliseconds(300))
+            guard let self, let web = self.web, self.aim == page, !web.isLoading else { return }
+            self.expected = true
+            web.load(URLRequest(url: address))
+        }
+        return true
+    }
 }
 
 extension BrowserTab: WKUIDelegate {
