@@ -55,6 +55,8 @@ final class WebTunnel: @unchecked Sendable {
     private var known: [String: (addresses: [String], until: Date)] = [:]
     /// DNS vừa hỏi không được: cho đứng cuối hàng một phút, khỏi mỗi tên miền lại chờ một lần.
     private var resting: [String: Date] = [:]
+    /// Tăng mỗi lần đổi cài đặt.
+    private var era = 0
     private var entry: LocalPort!
     private var lines = 0
     let routes = RouteMemory()
@@ -92,6 +94,7 @@ final class WebTunnel: @unchecked Sendable {
         current = new
         known = [:]
         resting = [:]
+        era += 1
         // Kết nối cũ đi theo cài đặt cũ: việc mới thì mở phiên mới, việc đang tải vẫn chạy nốt.
         webSession = nil
         lock.unlock()
@@ -424,7 +427,7 @@ final class WebTunnel: @unchecked Sendable {
         #endif
         let key = dns.id + "|" + host
         if let had = remembered(key) { return had.isEmpty ? .nothing : .places(had) }
-        let start = Date()
+        let start = Date(), era = lock.withLock { self.era }
         var answer = await ask(dns, host)
         if answer == nil && Date().timeIntervalSince(start) < 3 && !isOffline {
             // Hỏng ngay thường là kết nối giữ từ trước đã chết; câu hỏi gửi bằng POST nên iOS không tự gửi lại.
@@ -432,7 +435,7 @@ final class WebTunnel: @unchecked Sendable {
             answer = await ask(dns, host)
         }
         guard let answer else {
-            rest(dns.id)
+            rest(dns.id, era)
             return .unreachable
         }
         remember(key, answer)
@@ -445,9 +448,10 @@ final class WebTunnel: @unchecked Sendable {
     }
 
     /// Mất mạng thì mọi DNS đều im, không phải lỗi của DNS nào.
-    private func rest(_ id: String) {
+    private func rest(_ id: String, _ asked: Int) {
         lock.lock()
-        if !offline { resting[id] = Date().addingTimeInterval(60) }
+        // Câu hỏi gửi từ trước lúc đổi cài đặt thì bị chính app cắt, không phải DNS hỏng.
+        if !offline && asked == era { resting[id] = Date().addingTimeInterval(60) }
         lock.unlock()
         // Kết nối tới DNS có thể đã chết: lần sau mở cái mới.
         dropDNSSession()
