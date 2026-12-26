@@ -93,7 +93,6 @@ final class WebTunnel: @unchecked Sendable {
         known = [:]
         resting = [:]
         // Kết nối cũ đi theo cài đặt cũ: việc mới thì mở phiên mới, việc đang tải vẫn chạy nốt.
-        webSession?.session.finishTasksAndInvalidate()
         webSession = nil
         lock.unlock()
         routes.clear()
@@ -261,10 +260,9 @@ final class WebTunnel: @unchecked Sendable {
 
     private func dropDNSSession() {
         lock.lock()
-        let old = dnsSession?.session
+        // Chỉ bỏ đi, không huỷ: nơi khác có thể đang cầm phiên này, mở việc mới trên phiên đã huỷ là app văng.
         dnsSession = nil
         lock.unlock()
-        old?.finishTasksAndInvalidate()
     }
 
     // Bốn hàm dưới chạy trên `entry.queue`.
@@ -313,7 +311,6 @@ final class WebTunnel: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         if let webSession, webSession.port == port { return webSession.session }
-        webSession?.session.finishTasksAndInvalidate()
         let config = DownloadNet.configuration()
         if let proxy = proxy(port) { config.proxyConfigurations = [proxy] }
         let made = URLSession(configuration: config)
