@@ -5,7 +5,7 @@ Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ gh
 
 ## 0. Trạng thái
 - **Bản mới nhất: Bản 12** (25/12 01:10, thẻ `ban-12`, commit `d985d2e`, CFBundleVersion 12, 55 MB; đã mở gói kiểm, đủ thư viện; Sơn 24/12 23:31: "Xong rồi build luôn nhé, rồi sáng mai a test"). Gồm chặn quảng cáo ngang Android (mục 31) và bốn phần xem phim: chữ sớm muộn, cỡ và vị trí chữ, tự sang tập kế, bảng tên riêng (mục 32). **ĐANG CHỜ SƠN THỬ.** Releases giữ Bản 10, 11, 12. Muốn dựng Bản 13 phải chờ Sơn nói "build".
-- **Sơn báo 26/12 12:00: trình duyệt Bản 12 "vào mạng rất thất thường".** Đã so với Android, tìm ra bốn chỗ yếu trong `Net/` và app chưa có nhật ký mạng nào: mục 33. **Chưa sửa mã, đang chờ Sơn đồng ý cách sửa.**
+- **Sơn báo 26/12 12:00: trình duyệt Bản 12 "vào mạng rất thất thường"** (nguyên nhân nghi: mục 33). Sơn 12:06: "Sửa đi". **Đã viết xong mã sửa và nhật ký mạng (mục 34), nằm trên `main`, CHƯA DỰNG.** Bản 13 phải chờ Sơn nói "build". Khi có bản mới: nhờ Sơn dùng bình thường, lúc trang không vào thì vào Cài đặt → Duyệt web → Mạng và DNS → Xem và sao chép nhật ký, gửi lại.
 - **Mã Bản 12 đã nằm trên `main`** (25/12, đi thẳng từ `4b7405c`). Từ giờ làm thẳng trên `main`, không tách nhánh riêng. Commit chưa dựng phải có `[skip ci]` ở commit cuối cùng của lần đẩy, không thì máy tự dựng thêm bản. Nhánh cũ `claude/ios-adblock-yjd8lw` để nguyên, không dùng nữa.
 - **Bản 11** (24/12 12:19, thẻ `ban-11`, commit `200e5a2`, CFBundleVersion 11, 55 MB; đã mở gói kiểm; Sơn 11:30: "Em viết rồi build luôn đi, a test 1 thể"). Gồm mục 28, 29. Đã đạt bài thử giả lập (lượt 51510087356, 51513002186). **ĐANG CHỜ SƠN THỬ:** Cohere Nano trên iPhone thật (mục 27), dịch bằng khoá thật, chọn Gemini hoặc Groq.
 - **Bản 10** (24/12 11:20, thẻ `ban-10`, commit `e64d8f0`, CFBundleVersion 10, 55 MB; đã mở gói kiểm). Gồm mục 27. Bài thử nghe và bộ dịch đạt trên cả hai loại máy giả lập (lượt 51499403340, 51499407038). **ĐANG CHỜ SƠN THỬ:** Cohere Nano trên iPhone thật (RAM, nóng máy, độ đúng trên phim thật), Gemini dịch trước với khoá thật.
@@ -444,7 +444,7 @@ Sơn không chọn hai câu hỏi ở mục 30 nên làm theo đề xuất: đ�
 - Bài thử mới cần `research/tieng/phu-de.mkv`: mỗi giây một câu, vì VLC không hiện câu đã bắt đầu trước lúc chọn rãnh.
 
 ## 33. Trình duyệt vào mạng thất thường (26/12, Sơn 12:00: "đối chiếu với bên readerPM của android... kiểm tra thêm check log xem vấn đề nằm ở đâu")
-Mới đọc mã hai bên (Android nhánh `claude/project-thread-4u05yu`), **chưa sửa gì, chưa có log từ máy Sơn.** Kiểu tách gói, chỗ cắt tên trang, danh sách DNS hai bên giống nhau. Khác ở cách chịu lỗi:
+Đọc mã hai bên (Android nhánh `claude/project-thread-4u05yu`), **chưa có log từ máy Sơn. Đã sửa ở mục 34**; bảng dưới là Bản 12. Kiểu tách gói, chỗ cắt tên trang, danh sách DNS hai bên giống nhau. Khác ở cách chịu lỗi:
 
 | Việc | Android | iPhone (Bản 12) |
 |---|---|---|
@@ -464,3 +464,18 @@ Mới đọc mã hai bên (Android nhánh `claude/project-thread-4u05yu`), **ch�
 **Đề xuất sửa (chờ Sơn):** (a) nhớ trang bị chặn như Android, hỏi AdGuard rồi Cloudflare, sửa thời gian chờ; (b) `NWPathMonitor` + quay lại app thì đóng đường nối cũ, chờ mạng lên một chút thay vì báo lỗi ngay; (c) cổng cũ không mở được thì lấy cổng mới và trỏ lại trình duyệt; (d) bị cắt trước byte trả lời đầu tiên thì tự nối lại với kiểu tách khác, DNS khác, trang không hay biết; (e) **Nhật ký mạng** ở Cài đặt → Duyệt web → Mạng và DNS, nút "Sao chép nhật ký": giờ, tên máy chủ, cách hỏi DNS, thời gian nối, lý do hỏng, lúc đổi mạng, lúc mở lại cổng. Không ghi đường dẫn trang, cookie, nội dung; chỉ giữ trên máy.
 
 **Thử được ngay trên Bản 12, không cần dựng:** chọn DNS AdGuard cho trình duyệt (né chỗ 1); lúc trang không vào thì tắt hẳn app mở lại, vào được ngay thì nghi chỗ 2 hoặc 3.
+
+## 34. Sửa mạng của trình duyệt và nhật ký mạng (26/12, Sơn 12:06: "Sửa đi"; chưa dựng)
+**File:** `Net/WebTunnel.swift` (cài đặt, cổng, mạng đổi, thứ tự thử), `Net/TunnelLine.swift` (một kết nối, tách khỏi WebTunnel), `Net/RouteMemory.swift` (trang nào nhớ đường nào), `Net/LocalPort.swift` (viết lại), `Net/NetLog.swift`, `Settings/NetworkSettings.swift` (`NetLogScreen`), `Browser/BrowserTab.swift` (`recover`).
+
+1. **Tự đổi đường và nhớ.** `attempts(for:)`: DNS đang chọn → AdGuard → Cloudflare (→ Google nếu trùng), rồi tới tách kiểu `many`, `tcp`. Gói chào TLS được giữ lại: máy chủ chưa trả byte nào mà bị cắt, im 10 giây, hoặc chê gói chào (byte 0x15) thì thử lần sau trên cùng kết nối của trình duyệt. Vào được bằng cách nào thì nhớ theo tên miền gốc 14 ngày (`net.routes`); đổi cài đặt mạng hoặc xoá lịch sử thì quên. Cùng địa chỉ + cùng kiểu tách thì không thử lại. DNS hỏi không được thì đứng cuối hàng 60 giây. Địa chỉ của máy chủ DNS chờ 3 giây mỗi cái (trước là 9, lâu hơn cả lượt hỏi 8 giây).
+2. **Trang trả chứng chỉ sai** khi đang dùng DNS của máy: coi là địa chỉ giả, nhớ hỏi AdGuard rồi tải lại một lần (`distrust`). Không bao giờ bỏ qua lỗi chứng chỉ.
+3. **Kết nối cũ:** `NWPathMonitor` thấy đổi mạng thì đóng kết nối im từ 3 giây; rời app quá 20 giây rồi quay lại thì đóng kết nối im từ 20 giây; im 5 phút thì đóng (như Android); `connectionDropTime` 15 giây; mất đường mạng 4 giây thì đóng. Đang mất mạng thì chờ mạng lên chứ không báo lỗi ngay.
+4. **Cổng trong máy:** mỗi lần quay lại app thì tự nối vào thử; chết thì mở lại, cổng cũ không mở được thì lấy cổng khác và trỏ lại trình duyệt. Hai nơi cùng gọi `apply()` thì chung một lượt mở (trước đây lượt gọi đầu bị bỏ rơi 3 giây rồi gỡ proxy).
+5. **Trang hỏng vì đường nối** thì tự tải lại đúng một lần (chỉ lượt mở thường, không phải gửi biểu mẫu, lùi, tiến). Lời báo lỗi có thêm mã.
+6. **Nhật ký** (`Application Support/nhat-ky-mang.txt`, tối đa 400 KB, chép ra 100 KB cuối): `#số máy-chủ cách-hỏi-DNS địa-chỉ · nối, trả lời ms · trước đó: ...`, dòng `HỎNG`, `ĐỔI MẠNG`, `rời app`, `TRANG`. Chỉ tên máy chủ, không đường dẫn. Tắt được; xoá lịch sử thì xoá luôn.
+
+**Bài thử:** nhóm "mạng:" trong `SelfTest` (máy giả cắt kết nối, máy giả im lặng, địa chỉ không tới được, cổng bị chiếm, trang tự tải lại, dọn kết nối, nhật ký không lộ đường dẫn). Đạt cả 8 bài ở lượt 51905112312 (chip Apple), kèm xem và tải phim web, tự lấy link mới, Telegram, qBittorrent; lượt 51902699129 đạt thêm chặn quảng cáo, yt-dlp, tải nhiều khúc.
+- **Bẫy đã gặp:** trong `LocalPort.bind`, khối `fail` giữ chặt `NWListener`; để nó trong `stateUpdateHandler` sau khi cổng đã mở thì cổng không bao giờ đóng, máy chủ đã bỏ vẫn nhận kết nối mà không trả lời, tải phim treo 40 giây mỗi lần (bài "HLS đứt giữa chừng" bắt được). Nay thay khối ngay khi cổng mở.
+
+**Giả lập không thử được:** đổi Wi-Fi sang 4G thật, app ngủ thật, bộ lọc của nhà mạng thật. Phải chờ Sơn thử và nhật ký từ máy Sơn.
