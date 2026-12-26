@@ -64,10 +64,11 @@ jobs:
           cp "$log" ra/ || true
           xcrun simctl terminate "$sim" $id || true
           dan() { sips -s format jpeg -s formatOptions 60 -Z 1100 "ra/$1.png" --out "ra/$1.jpg" >/dev/null && echo "ANH $1 $(base64 -i "ra/$1.jpg" | tr -d '\n')"; }
-          if [ -z "$BAI" ] || [[ "$BAI" == *bam-chat* ]]; then
+          if [ -z "$BAI" ] || [[ "$BAI" == *bam-* ]]; then
+            chi=""; [[ "$BAI" == *bam-chat* ]] && chi="-only-testing:readerPMUITests/ChatTests"; [[ "$BAI" == *bam-cai-dat* ]] && chi="-only-testing:readerPMUITests/SettingsTests"
             TEST_RUNNER_OUT="$PWD/ra" xcodebuild test-without-building -project readerPM.xcodeproj -scheme readerPM -destination "id=$sim" \
-              -derivedDataPath build > bam.log 2>&1 || true
-            grep -E "Test Case|error:|failed" bam.log | sort -u | head -30 | sed 's/^/BAM /'
+              -derivedDataPath build $chi > bam.log 2>&1 || true
+            grep -E "Test Case|error:|failed" bam.log | sort -u | cut -c1-400 | head -40 | sed 's/^/BAM /'
             for f in ra/bam-*.png; do [ -f "$f" ] && dan "$(basename "$f" .png)"; done
           fi
           chup() { # tên, thời gian chờ, tham số mở app

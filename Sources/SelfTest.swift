@@ -205,6 +205,7 @@ private final class SelfTest {
         WebTunnel.shared.change(.init())
         await test("trình duyệt đi qua proxy") { try await self.browser() }
         await networkTests()
+        await connectionTests()
         await settingsTests()
         await test("bộ lọc quảng cáo", seconds: 240) {
             let blocker = AdBlocker()
@@ -591,6 +592,76 @@ private final class SelfTest {
             return "\(text.count) chữ, mạng \(tunnel.networkName)"
         }
         await fresh()
+    }
+
+    // MARK: - Mọi đường nối của trình duyệt (Sơn 26/12: "kiểm tra cái kết nối của trình duyệt luôn nhé")
+
+    /// Mở trang thật bằng WebKit, đúng một lần, không có phần tự tải lại của `BrowserTab` che lỗi đi.
+    private func opens(_ address: String, within limit: Double = 25) async throws -> Double {
+        let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 700), configuration: WKWebViewConfiguration())
+        let watch = PageWatch()
+        web.navigationDelegate = watch
+        guard let url = URL(string: address) else { return 0 }
+        let start = Date()
+        web.load(URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData))
+        while !watch.text.contains("hiện") {
+            try await Task.sleep(for: .milliseconds(50))
+            let took = Date().timeIntervalSince(start)
+            guard !watch.text.contains("hỏng"), took < limit else {
+                throw Wrong(text: "\(url.host ?? ""):\(watch.text), sau \(String(format: "%.1f", took)) giây")
+            }
+        }
+        web.stopLoading()
+        return Date().timeIntervalSince(start)
+    }
+
+    private func connectionTests() async {
+        typealias Setting = WebTunnel.Setting
+        let tunnel = WebTunnel.shared
+        var cases: [(String, Setting)] = [
+            ("đi thẳng, tắt hết", Setting(cuts: false, rescues: false)),
+            ("có sẵn khi mới cài", Setting()),
+            ("không tách gói, tự vượt chặn", Setting(cuts: false)),
+        ]
+        cases += ClientHello.Cut.allCases.map { ("tách \($0.rawValue), DNS của máy", Setting(cut: $0, rescues: false)) }
+        cases += SecureDNS.all.map { ("DNS \($0.id), tách gói", Setting(dns: $0.id, rescues: false)) }
+        cases += [
+            ("DNS adguard, không tách gói", Setting(cuts: false, dns: "adguard", rescues: false)),
+            ("DNS adguard, tự vượt chặn, như máy Sơn", Setting(dns: "adguard")),
+            ("DNS mullvad không trả lời, tự vượt chặn", Setting(dns: "mullvad")),
+            ("DNS adguard chỉ cho trang bị chặn", Setting(dns: "adguard", everywhere: false)),
+        ]
+        for (name, setting) in cases {
+            await test("kết nối: \(name)", seconds: 100) {
+                tunnel.change(setting)
+                tunnel.detours = [:]
+                await tunnel.apply()
+                let before = tunnel.served
+                var times: [String] = []
+                var problems: [String] = []
+                for page in ["https://www.google.com/", "https://example.com/", "https://vnexpress.net/", "https://www.wikipedia.org/"] {
+                    do { times.append(String(format: "%.1f", try await self.opens(page))) } catch { problems.append((error as? Wrong)?.text ?? "\(error)") }
+                }
+                guard problems.isEmpty else {
+                    await NetLog.shared.text().split(whereSeparator: \.isNewline).suffix(14).forEach { self.write("  " + $0) }
+                    throw Wrong(text: problems.joined(separator: "; "))
+                }
+                guard (tunnel.served > before) == setting.isOn else { throw Wrong(text: "đi sai đường: cổng nhận \(tunnel.served - before)") }
+                return "4 trang, " + times.joined(separator: " · ") + " giây" + (setting.isOn ? ", qua cổng" : ", đi thẳng")
+            }
+        }
+        // Đổi qua lại nhiều lần khi trang đang mở: chỗ hay kẹt nhất.
+        await test("kết nối: đổi cài đặt liên tục mười lượt", seconds: 120) {
+            var worst = 0.0
+            for turn in 0..<10 {
+                tunnel.change(turn % 2 == 0 ? Setting(dns: "adguard") : turn % 4 == 1 ? Setting(cuts: false, rescues: false) : Setting(dns: "cloudflare"))
+                await tunnel.apply()
+                do { worst = max(worst, try await self.opens("https://www.google.com/")) } catch { throw Wrong(text: "lượt \(turn + 1): \((error as? Wrong)?.text ?? "\(error)")") }
+            }
+            return String(format: "lượt lâu nhất %.1f giây", worst)
+        }
+        tunnel.change(.init())
+        await tunnel.apply()
     }
 
     // MARK: - Cài đặt (HANDOFF 35, 36)
