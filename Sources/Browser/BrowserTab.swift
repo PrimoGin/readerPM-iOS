@@ -96,6 +96,9 @@ final class BrowserTab: NSObject, Identifiable {
     @ObservationIgnored private(set) var protocolUsed = ""
     /// Trang chính chưa hiện gì.
     @ObservationIgnored private var isWaiting = false
+    @ObservationIgnored private var shownAt = Date.distantPast
+    /// Trang đã được tự tải lại vì một máy chủ phụ vừa đổi đường.
+    @ObservationIgnored private var helped = ""
     /// Máy chủ của khung con → còn đang chờ.
     @ObservationIgnored private var frames: [String: Bool] = [:]
     /// Số kết nối cổng trong máy đã nhận lúc bắt đầu mở trang.
@@ -128,6 +131,7 @@ final class BrowserTab: NSObject, Identifiable {
         config.userContentController.add(ScriptRelay(self), contentWorld: PagePlayerScript.world, name: "film")
         config.userContentController.add(ScriptRelay(self), contentWorld: AdPageScript.world, name: "picker")
         config.userContentController.add(ScriptRelay(self), contentWorld: AdPageScript.world, name: "ads")
+        config.userContentController.add(ScriptRelay(self), contentWorld: AdPageScript.world, name: "lost")
 
         let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 700), configuration: config)
         web.navigationDelegate = self
@@ -163,6 +167,8 @@ final class BrowserTab: NSObject, Identifiable {
         controller.addUserScript(
             WKUserScript(source: PagePlayerScript.source, injectionTime: .atDocumentStart, forMainFrameOnly: false,
                          in: PagePlayerScript.world))
+        controller.addUserScript(
+            WKUserScript(source: LostFileScript.source, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: AdPageScript.world))
         if browser == nil {
             controller.addUserScript(
                 WKUserScript(source: PagePlayerScript.starter, injectionTime: .atDocumentEnd, forMainFrameOnly: false))
@@ -563,6 +569,7 @@ private final class ScriptRelay: NSObject, WKScriptMessageHandler {
         case "picker": tab?.picked(message.body)
         case "film": tab?.filmMoved(message)
         case "ads": tab?.hid(message.body)
+        case "lost": tab?.fileLost(message.body)
         default: tab?.received(message.body)
         }
     }
@@ -638,6 +645,7 @@ extension BrowserTab: WKNavigationDelegate {
         isWaiting = false
         failure = nil
         repeated = ""
+        shownAt = Date()
         logPage("bắt đầu hiện")
         forgetPage()
         sync()
@@ -793,9 +801,27 @@ extension BrowserTab: WKNavigationDelegate {
     }
 
     private func rescue(_ host: String) async {
-        let page = url
-        guard await WebTunnel.shared.rescue(host), url == page else { return }
-        browser?.notice = BrowserModel.Notice(text: "Mạng này chặn \(host), app đã đổi sang đường vượt chặn. Bấm để tải lại trang.") { [weak self] in self?.reload() }
+        let page = url, start = Date()
+        switch await WebTunnel.shared.help(host) {
+        case .none: return
+        case .quic:
+            guard await QuicHint.give(host) else { return }
+            NetLog.shared.add("\(host): mạng cắt TCP, đã báo trình duyệt dùng HTTP/3")
+        case .bypass: break
+        }
+        guard url == page else { return }
+        // Trang vừa mở, chưa ai đọc gì thì tải lại luôn; mỗi trang một lần.
+        if helped != page && Date().timeIntervalSince(shownAt) < 12 && Date().timeIntervalSince(start) < 10 {
+            helped = page
+            return reload()
+        }
+        browser?.notice = BrowserModel.Notice(text: "Mạng này chặn \(host), app đã đổi đường. Bấm để tải lại trang.") { [weak self] in self?.reload() }
+    }
+
+    /// Chỉ xét máy chủ cùng tên miền gốc với trang: file của nơi khác hỏng thường là quảng cáo đã bị chặn.
+    fileprivate func fileLost(_ body: Any) {
+        guard let host = body as? String, WebAddress.site("https://" + host) == site else { return }
+        Task { await rescue(host) }
     }
 }
 

@@ -924,6 +924,25 @@ private final class SelfTest {
             guard tunnel.leads("www.debian.org"), !tunnel.leads("example.com") else { throw Wrong(text: "đổi nhầm trang") }
             return String(format: "sau %.1f giây", Date().timeIntervalSince(start))
         }
+        await test("đi thẳng: máy chủ phụ chỉ vào được bằng HTTP/3", seconds: 80) {
+            await begin()
+            guard await tunnel.help("cloudflare-quic.com") == .quic else { throw Wrong(text: "đo sai") }
+            guard await tunnel.help("www.wikipedia.org") == .none else { throw Wrong(text: "trang tốt mà đòi đổi đường") }
+            func plain() async throws -> String {
+                guard let url = URL(string: "https://cloudflare-quic.com/cdn-cgi/trace?\(UUID().uuidString)") else { return "" }
+                let web = WKWebView(frame: .zero)
+                web.load(URLRequest(url: url))
+                let start = Date()
+                while web.isLoading && Date().timeIntervalSince(start) < 15 { try await Task.sleep(for: .milliseconds(50)) }
+                let text = try? await web.evaluateJavaScript("document.body.innerText") as? String
+                return (text ?? "").split(separator: "\n").first { $0.hasPrefix("http=") }.map(String.init) ?? "hỏng"
+            }
+            let before = try await plain()
+            guard await QuicHint.give("cloudflare-quic.com") else { throw Wrong(text: "không mở ngầm được") }
+            let after = try await plain()
+            guard after == "http=http/3" else { throw Wrong(text: "trước: \(before), sau: \(after)") }
+            return "trước khi báo: \(before), sau: \(after)"
+        }
         await test("đi thẳng: tải phim qua cổng hỏng thì đi thẳng bằng HTTP/3", seconds: 80) {
             await begin()
             guard let url = URL(string: "https://cloudflare-quic.com/") else { return "" }

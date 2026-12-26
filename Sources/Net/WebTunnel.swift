@@ -292,12 +292,12 @@ final class WebTunnel: @unchecked Sendable {
         point(to: port)
     }
 
-    private static let bare: URLSession = {
+    private static func bare() -> URLSession {
         let c = URLSessionConfiguration.ephemeral
         c.httpShouldSetCookies = false
         c.urlCache = nil
         return URLSession(configuration: c)
-    }()
+    }
 
     /// Máy chủ có trả lời không, trả lời gì cũng được.
     private static func answers(_ host: String, _ session: URLSession, quic: Bool, within seconds: Double) async -> Bool {
@@ -325,25 +325,36 @@ final class WebTunnel: @unchecked Sendable {
         guard port == .https, routes.path(host) != .direct, mayMeasure(host, 30) else { return }
         let home = routes.network
         Task {
-            guard await Self.answers(host, Self.bare, quic: true, within: 8), home == routes.network else { return }
+            guard await Self.answers(host, Self.bare(), quic: true, within: 8), home == routes.network else { return }
             routes.mark(host, .direct)
             NetLog.shared.add("\(host): đi thẳng thì được, từ nay để đi thẳng trên \(home)")
             await refresh()
         }
     }
 
-    /// Máy chủ phụ của trang (khung phim, link phim) mà trình duyệt đi thẳng không tới được thì cho qua cổng.
-    /// WebKit không báo lỗi của khung con nên phải tự đo. `true` là vừa đổi đường.
-    func rescue(_ host: String) async -> Bool {
+    /// Máy chủ phụ của trang mà trình duyệt đi thẳng không tới được thì cần gì.
+    enum Help {
+        /// Không cần, hoặc không cách nào được.
+        case none
+        /// Chỉ HTTP/3 tới được: phải cho WebKit biết trước.
+        case quic
+        /// Đã cho qua cổng.
+        case bypass
+    }
+
+    /// Đo thử máy chủ phụ (khung phim, link phim, ảnh). WebKit không báo lỗi của chúng cho app nên phải tự đo.
+    func help(_ host: String) async -> Help {
         let host = host.lowercased()
-        guard setting.rescues, !leads(host), port != nil, mayMeasure(host, 600) else { return false }
+        guard setting.rescues, !leads(host), port != nil, mayMeasure(host, 600) else { return .none }
         let home = routes.network
-        if await Self.answers(host, Self.bare, quic: true, within: 8) { return false }
-        guard !isOffline, let through = askingSession(), await Self.answers(host, through, quic: false, within: 25), home == routes.network else { return false }
+        // Mỗi lần đo một phiên mới, không thì phiên nhớ HTTP/3 từ lần trước.
+        if await Self.answers(host, Self.bare(), quic: false, within: 8) { return .none }
+        if await Self.answers(host, Self.bare(), quic: true, within: 8) { return isOffline || home != routes.network ? .none : .quic }
+        guard !isOffline, let through = askingSession(), await Self.answers(host, through, quic: false, within: 25), home == routes.network else { return .none }
         routes.mark(host, .bypass)
         NetLog.shared.add("\(host): đi thẳng không tới được, qua cổng thì được, từ nay cho qua cổng trên \(home)")
         await refresh()
-        return true
+        return .bypass
     }
 
     // MARK: - Mạng đổi, kết nối cũ
