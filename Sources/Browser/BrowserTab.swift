@@ -225,7 +225,9 @@ final class BrowserTab: NSObject, Identifiable {
     private func go(_ address: URL) {
         let page = address.absoluteString, host = address.host ?? "", tunnel = WebTunnel.shared
         aim = page
-        guard address.scheme == "https", tunnel.setting.isOn, !tunnel.isSettled(host), tunnel.road(host) != .direct else {
+        // Trang trước đã gỡ cổng để dùng HTTP/3 thì phải nối lại cổng trước đã, không thì trang này đi thẳng dù đã chọn DNS riêng.
+        let isReady = tunnel.isSettled(host) || tunnel.road(host) == .direct
+        guard address.scheme == "https", tunnel.setting.isOn, !isReady || tunnel.wentBare else {
             web?.load(request(address))
             return
         }
@@ -808,7 +810,12 @@ extension BrowserTab: WKNavigationDelegate {
     private func pickRoad(_ host: String, asked: Bool) async {
         let tunnel = WebTunnel.shared
         guard tunnel.setting.isOn, !WebTunnel.isLocal(host) else { return }
-        guard !tunnel.isSettled(host) else { return tunnel.setBare(false) }
+        guard !tunnel.isSettled(host) else {
+            guard tunnel.wentBare else { return }
+            tunnel.setBare(false)
+            try? await Task.sleep(for: .milliseconds(100))
+            return
+        }
         switch await tunnel.scout(host) {
         case .direct, .none: tunnel.setBare(false)
         case .quic:

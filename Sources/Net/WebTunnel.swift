@@ -286,6 +286,8 @@ final class WebTunnel: @unchecked Sendable {
         return only.isEmpty ? nil : Guide(port: port, only: only, except: out)
     }
 
+    var wentBare: Bool { lock.withLock { isBare } }
+
     @MainActor
     func setBare(_ on: Bool) {
         guard lock.withLock({ isBare }) != on else { return }
