@@ -427,13 +427,24 @@ final class WebTunnel: @unchecked Sendable {
         #endif
         let key = dns.id + "|" + host
         if let had = remembered(key) { return had.isEmpty ? .nothing : .places(had) }
-        guard let session = askingSession() else { return .unreachable }
-        guard let answer = try? await dns.lookup(host, profile: setting.nextId, session: session) else {
+        let start = Date()
+        var answer = await ask(dns, host)
+        if answer == nil && Date().timeIntervalSince(start) < 3 && !isOffline {
+            // Hỏng ngay thường là kết nối giữ từ trước đã chết; câu hỏi gửi bằng POST nên iOS không tự gửi lại.
+            dropDNSSession()
+            answer = await ask(dns, host)
+        }
+        guard let answer else {
             rest(dns.id)
             return .unreachable
         }
         remember(key, answer)
         return answer.addresses.isEmpty ? .nothing : .places(answer.addresses)
+    }
+
+    private func ask(_ dns: SecureDNS, _ host: String) async -> SecureDNS.Answer? {
+        guard let session = askingSession() else { return nil }
+        return try? await dns.lookup(host, profile: setting.nextId, session: session)
     }
 
     /// Mất mạng thì mọi DNS đều im, không phải lỗi của DNS nào.
