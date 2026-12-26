@@ -52,6 +52,9 @@ final class WebTunnel: @unchecked Sendable {
     private var webSession: (guide: Guide?, session: URLSession)?
     /// Trình duyệt đang theo chỉ dẫn này; trống là mọi trang đi thẳng.
     private var guide: Guide?
+    /// Trang đang mở chỉ vào được bằng HTTP/3: tạm gỡ cổng, vì còn khai một proxy nào, dù cho trang khác, là WebKit thôi
+    /// dùng HTTP/3 ở mọi trang.
+    private var isBare = false
     /// Máy chủ cổng không vào được vừa được đo thử, khỏi đo lại liên tục.
     private var measured: [String: Date] = [:]
     /// "máy chủ|loại mạng" → đường đã dò ra.
@@ -105,6 +108,7 @@ final class WebTunnel: @unchecked Sendable {
         webSession = nil
         measured = [:]
         scouted = [:]
+        isBare = false
         lock.unlock()
         routes.clear()
         NetLog.shared.add("đổi cài đặt mạng")
@@ -226,7 +230,7 @@ final class WebTunnel: @unchecked Sendable {
 
     @MainActor
     private func point(to found: UInt16?, again: Bool = false) {
-        let new = found.flatMap { browserGuide($0) }
+        let new = lock.withLock({ isBare }) ? nil : found.flatMap { browserGuide($0) }
         lock.lock()
         let changed = guide != new
         openPort = found
@@ -280,6 +284,25 @@ final class WebTunnel: @unchecked Sendable {
         guard setting.rescues else { return Guide(port: port, except: out) }
         let only = routes.domains(.bypass)
         return only.isEmpty ? nil : Guide(port: port, only: only, except: out)
+    }
+
+    @MainActor
+    func setBare(_ on: Bool) {
+        guard lock.withLock({ isBare }) != on else { return }
+        lock.withLock { isBare = on }
+        refresh()
+    }
+
+    /// Đường đã dò ra trong nửa giờ qua.
+    func road(_ host: String) -> Road? {
+        let key = host.lowercased() + "|" + routes.network
+        return lock.withLock { scouted[key].flatMap { Date().timeIntervalSince($0.at) < 1800 ? $0.road : nil } }
+    }
+
+    /// Trang này đi qua cổng theo danh sách đã nhớ, khỏi dò.
+    func isSettled(_ host: String) -> Bool {
+        let path = routes.path(host)
+        return setting.rescues ? path == .bypass : path != .direct
     }
 
     /// Mạng vừa đổi hoặc trang hỏng: dò lại.
@@ -367,8 +390,8 @@ final class WebTunnel: @unchecked Sendable {
     /// nào thông trước thì lấy.
     func scout(_ host: String) async -> Road {
         let host = host.lowercased(), home = routes.network, key = host + "|" + home
-        guard setting.rescues, !Self.isLocal(host), SecureDNS.fixed[host] == nil, !isOffline else { return .none }
-        if let had = lock.withLock({ scouted[key] }), Date().timeIntervalSince(had.at) < 1800 { return had.road }
+        guard setting.isOn, !Self.isLocal(host), SecureDNS.fixed[host] == nil, !isOffline else { return .none }
+        if let had = self.road(host) { return had }
         let start = Date()
         let gone = Gone()
         let road = await withTaskGroup(of: Road?.self) { group in

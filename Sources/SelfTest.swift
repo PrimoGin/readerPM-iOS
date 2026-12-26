@@ -876,6 +876,16 @@ private final class SelfTest {
             guard tunnel.served == before, tunnel.routes.path("www.wikipedia.org") == nil else { throw Wrong(text: "vẫn qua cổng") }
             return String(format: "%.1f giây, \(used)", took)
         }
+        await test("đi thẳng: dò đường mất bao lâu") {
+            await begin()
+            var out: [String] = []
+            for host in ["vnexpress.net", "www.google.com", "github.com", "www.apple.com", "www.mozilla.org"] {
+                let start = Date(), road = await tunnel.scout(host)
+                guard road == .direct else { throw Wrong(text: "\(host): \(road)") }
+                out.append("\(Int(Date().timeIntervalSince(start) * 1000))")
+            }
+            return out.joined(separator: " · ") + " mili giây"
+        }
         await test("đi thẳng: mạng cắt TCP thì vào bằng HTTP/3", seconds: 80) {
             await begin()
             let (took, used, tab) = try await open("https://cloudflare-quic.com/", within: 70)

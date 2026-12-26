@@ -91,6 +91,7 @@ final class BrowserTab: NSObject, Identifiable {
     @ObservationIgnored private var asksQuic = false
     @ObservationIgnored private var willAskQuic = false
     @ObservationIgnored private var needsQuic = false
+    @ObservationIgnored private var isScouting = false
     /// h3, h2…: cách trang gần nhất đã vào.
     @ObservationIgnored private(set) var protocolUsed = ""
     @ObservationIgnored private var shownAt = Date.distantPast
@@ -191,7 +192,8 @@ final class BrowserTab: NSObject, Identifiable {
     private func sync() {
         guard let web else { return }
         if progress != web.estimatedProgress { progress = web.estimatedProgress }
-        if isLoading != web.isLoading { isLoading = web.isLoading }
+        let loads = web.isLoading || isScouting
+        if isLoading != loads { isLoading = loads }
         if canGoBack != web.canGoBack { canGoBack = web.canGoBack }
         if canGoForward != web.canGoForward { canGoForward = web.canGoForward }
         if let name = web.title, !name.isEmpty, name != title { title = name }
@@ -216,7 +218,27 @@ final class BrowserTab: NSObject, Identifiable {
         failure = nil
         expected = true
         repeated = ""
-        web?.load(request(address))
+        go(address)
+    }
+
+    /// Dò đường xong mới đưa địa chỉ cho WebKit: vừa nhận địa chỉ là nó nối trước, nối vào chỗ im lặng thì kẹt cả phút.
+    private func go(_ address: URL) {
+        let page = address.absoluteString, host = address.host ?? "", tunnel = WebTunnel.shared
+        aim = page
+        guard address.scheme == "https", tunnel.setting.isOn, !tunnel.isSettled(host), tunnel.road(host) != .direct else {
+            web?.load(request(address))
+            return
+        }
+        isScouting = true
+        sync()
+        Task {
+            await pickRoad(host, asked: false)
+            isScouting = false
+            defer { sync() }
+            guard aim == page, let web else { return }
+            expected = true
+            web.load(request(address))
+        }
     }
 
     func back() {
@@ -726,13 +748,16 @@ extension BrowserTab: WKNavigationDelegate {
             }
             guard tried.insert(.direct).inserted else { return giveUp() }
             tunnel.routes.mark(WebAddress.site(aim), .direct)
+            tunnel.forgetRoad(host)
             NetLog.shared.add("\(host): qua cổng không vào được, thử đi thẳng")
             again(address) { await tunnel.apply() }
             return true
         }
 
         tried.insert(.direct)
-        if !asksQuic && e.code != NSURLErrorTimedOut && address.scheme == "https" {
+        if !asksQuic && !tunnel.routes.wasLost(host, since: aimedAt) && e.code != NSURLErrorTimedOut && address.scheme == "https" {
+            // Đường dò được lúc trước không còn đúng.
+            tunnel.forgetRoad(host)
             needsQuic = true
             again(address) {}
             return true
@@ -764,7 +789,7 @@ extension BrowserTab: WKNavigationDelegate {
             try? await Task.sleep(for: .milliseconds(300))
             guard let self, let web = self.web, self.aim == page, !web.isLoading else { return }
             self.expected = true
-            web.load(self.request(address))
+            self.go(address)
         }
     }
 
@@ -782,13 +807,16 @@ extension BrowserTab: WKNavigationDelegate {
     /// Chọn đường cho trang chính trước khi WebKit nối.
     private func pickRoad(_ host: String, asked: Bool) async {
         let tunnel = WebTunnel.shared
-        guard !tunnel.leads(host) else { return }
+        guard tunnel.setting.isOn, !WebTunnel.isLocal(host) else { return }
+        guard !tunnel.isSettled(host) else { return tunnel.setBare(false) }
         switch await tunnel.scout(host) {
-        case .direct, .none: break
+        case .direct, .none: tunnel.setBare(false)
         case .quic:
+            tunnel.setBare(true)
             if !asked && !QuicHint.knows(host) { _ = await QuicHint.give(host) }
         case .bypass:
-            tunnel.routes.mark(WebAddress.site("https://" + host), .bypass)
+            tunnel.routes.mark(WebAddress.site("https://" + host), tunnel.setting.rescues ? .bypass : nil)
+            tunnel.setBare(false)
             await tunnel.apply()
             try? await Task.sleep(for: .milliseconds(100))
         }
@@ -813,7 +841,9 @@ extension BrowserTab: WKNavigationDelegate {
         switch await WebTunnel.shared.scout(host) {
         case .direct, .none: return
         case .quic:
-            guard !QuicHint.knows(host), await QuicHint.give(host) else { return }
+            guard !QuicHint.knows(host) else { return }
+            if !WebTunnel.shared.leads(URL(string: url)?.host ?? "") { WebTunnel.shared.setBare(true) }
+            guard await QuicHint.give(host) else { return }
         case .bypass:
             WebTunnel.shared.routes.mark(host, .bypass)
             await WebTunnel.shared.apply()
