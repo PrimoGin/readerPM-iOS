@@ -897,9 +897,14 @@ private final class SelfTest {
             await begin(Setting(dns: "cloudflare", rescues: false))
             let (took, used, tab) = try await open("https://www.cloudflare.com/robots.txt", within: 90)
             tab.sleep()
-            guard used == "h3", tunnel.routes.path("www.cloudflare.com") == .direct, tunnel.leads("example.com") else { throw Wrong(text: "\(used), \(tunnel.routes.domains(.direct))") }
+            guard used == "h3", tunnel.routes.path("www.cloudflare.com") == .direct else { throw Wrong(text: "\(used), \(tunnel.routes.domains(.direct))") }
             let (again, _, second) = try await open("https://www.cloudflare.com/robots.txt?lan=2", within: 30)
             second.sleep()
+            // Sang trang khác thì lại qua cổng như đã chọn.
+            let before = tunnel.served
+            let (_, _, other) = try await open("https://www.example.com/?lan=\(Int(Date().timeIntervalSince1970))", within: 40)
+            other.sleep()
+            guard tunnel.leads("www.example.com"), tunnel.served > before else { throw Wrong(text: "trang khác không về cổng") }
             return String(format: "lần đầu %.1f giây, lần hai %.1f giây", took, again)
         }
         await test("đi thẳng: nhớ nhầm là phải qua cổng thì tự sửa", seconds: 100) {
@@ -916,7 +921,7 @@ private final class SelfTest {
             await begin()
             tunnel.routes.mark("a.vn", .bypass)
             await tunnel.apply()
-            let (took, used, tab) = try await open("https://developers.cloudflare.com/robots.txt", within: 50)
+            let (took, used, tab) = try await open("https://developers.cloudflare.com/cdn-cgi/trace", within: 50)
             tab.sleep()
             guard used == "h3" else { throw Wrong(text: used) }
             return String(format: "%.1f giây", took)

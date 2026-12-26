@@ -63,7 +63,7 @@ struct NetworkSettings: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                 }
-                if !setting.dns.isEmpty { Toggle("Dùng DNS này cho mọi trang", isOn: $choice.setting.everywhere) }
+                if !setting.dns.isEmpty && !setting.rescues { Toggle("Dùng DNS này cho mọi trang", isOn: $choice.setting.everywhere) }
                 Toggle("Tự vượt chặn của nhà mạng", isOn: $choice.setting.rescues)
                 if detours > 0 {
                     HStack {
@@ -79,7 +79,7 @@ struct NetworkSettings: View {
                 }
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
-                if !setting.dns.isEmpty && !setting.everywhere {
+                if !setting.dns.isEmpty && !setting.everywhere && !setting.rescues {
                     Text("Tắt “cho mọi trang”: app hỏi DNS của máy trước, trang nào nối không được mới hỏi DNS đã chọn.")
                 }
                 Text("Tự vượt chặn: trang nào cũng đi thẳng trước như Safari, không vào được mới dùng DNS riêng và tách gói. App nhớ cách vào được cho lần sau, riêng cho Wi-Fi và 4G. Muốn mọi trang đều qua DNS riêng và tách gói thì tắt mục này; trang nào hỏng thì app vẫn cho đi thẳng. Các mục này chỉ dùng cho trình duyệt và phim tải từ web; PikPak và NAS vẫn nối thẳng.")
