@@ -5,9 +5,10 @@ Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ gh
 
 ## 0. Trạng thái
 - **Bản mới nhất: Bản 12** (25/12 01:10, thẻ `ban-12`, commit `d985d2e`, CFBundleVersion 12, 55 MB; đã mở gói kiểm, đủ thư viện; Sơn 24/12 23:31: "Xong rồi build luôn nhé, rồi sáng mai a test"). Gồm chặn quảng cáo ngang Android (mục 31) và bốn phần xem phim: chữ sớm muộn, cỡ và vị trí chữ, tự sang tập kế, bảng tên riêng (mục 32). **ĐANG CHỜ SƠN THỬ.** Releases giữ Bản 10, 11, 12. Muốn dựng Bản 13 phải chờ Sơn nói "build".
-- **Sơn hỏi 26/12 13:09: mục Cài đặt có làm chi tiết như Android được không.** Đã so (mục 35), chia ba nhóm, **chưa viết mã, đang chờ Sơn chọn nhóm.**
+- **ĐÃ VIẾT, CHƯA DỰNG (26/12, nằm trên `main`), chờ Sơn nói "build" cho Bản 13:** mạng của trình duyệt và nhật ký mạng (mục 34, 37); mục Cài đặt nhóm 1 và 2 (mục 36, Sơn 13:19: "Làm nhóm 1 và 2"). Nhóm 3 ở mục 35 chưa được chọn.
+- **Sơn gửi video lỗi mạng 26/12 13:33** (Bản 12): google.com không mở được trên cả Wi-Fi và 5G; màn DNS hiện lại lựa chọn cũ. Phân tích và phần sửa: mục 37.
 - **Sơn báo 26/12 12:00: trình duyệt Bản 12 "vào mạng rất thất thường"** (nguyên nhân nghi: mục 33). Sơn 12:06: "Sửa đi". **Đã viết xong mã sửa và nhật ký mạng (mục 34), nằm trên `main`, CHƯA DỰNG.** Bản 13 phải chờ Sơn nói "build". Khi có bản mới: nhờ Sơn dùng bình thường, lúc trang không vào thì vào Cài đặt → Duyệt web → Mạng và DNS → Xem và sao chép nhật ký, gửi lại.
-- **Mã Bản 12 đã nằm trên `main`** (25/12, đi thẳng từ `4b7405c`). Từ giờ làm thẳng trên `main`, không tách nhánh riêng. Commit chưa dựng phải có `[skip ci]` ở commit cuối cùng của lần đẩy, không thì máy tự dựng thêm bản. Nhánh cũ `claude/ios-adblock-yjd8lw` để nguyên, không dùng nữa.
+- **Mã Bản 12 đã nằm trên `main`** (25/12, đi thẳng từ `4b7405c`). Từ giờ làm thẳng trên `main`, không tách nhánh riêng. Commit chưa dựng phải có `[skip ci]` ở commit cuối cùng của lần đẩy, không thì máy tự dựng thêm bản. Nhánh `claude/ios-adblock-yjd8lw` chỉ dùng để đẩy bản nháp cho máy Mac dịch thử, xong thì đưa lên `main` bằng commit gọn.
 - **Bản 11** (24/12 12:19, thẻ `ban-11`, commit `200e5a2`, CFBundleVersion 11, 55 MB; đã mở gói kiểm; Sơn 11:30: "Em viết rồi build luôn đi, a test 1 thể"). Gồm mục 28, 29. Đã đạt bài thử giả lập (lượt 51510087356, 51513002186). **ĐANG CHỜ SƠN THỬ:** Cohere Nano trên iPhone thật (mục 27), dịch bằng khoá thật, chọn Gemini hoặc Groq.
 - **Bản 10** (24/12 11:20, thẻ `ban-10`, commit `e64d8f0`, CFBundleVersion 10, 55 MB; đã mở gói kiểm). Gồm mục 27. Bài thử nghe và bộ dịch đạt trên cả hai loại máy giả lập (lượt 51499403340, 51499407038). **ĐANG CHỜ SƠN THỬ:** Cohere Nano trên iPhone thật (RAM, nóng máy, độ đúng trên phim thật), Gemini dịch trước với khoá thật.
 - **Bản 9** (23/12 18:29, thẻ `ban-9`, commit `823950d`, CFBundleVersion 9, 55 MB; đã mở gói kiểm, đủ thư viện). Gồm mục 22, 23, 24. **ĐANG CHỜ SƠN THỬ.**
@@ -501,3 +502,55 @@ So `SettingsActivity.java` (nhánh `claude/project-thread-4u05yu`, `35e4c31`) v�
 **Nhóm 3, việc lớn (làm được, tốn công):** chế độ Sáng / Theo máy và ba bộ màu kèm icon (`Palette` đang là hằng số, dùng ở hơn 480 chỗ); độ trong của kính, giao diện Fragma; xuất, nhập file đăng nhập `.pkcred`; quét cả PikPak; chọn thư mục tải; giới hạn bộ nhớ tạm; TorBox (iPhone chưa có chức năng này).
 
 **iPhone không làm được như Android:** cho chạy nền lâu (rời app khoảng nửa phút là iOS dừng tải); báo PikPak, qBittorrent tải xong đúng giờ khi app đóng; tự cài bản mới trong app; ExoPlayer; cửa sổ nhỏ cho mọi loại phim (chỉ MP4, MOV, HLS). Torrent và dịch trên máy: Sơn đã bỏ (mục 16).
+
+## 36. Mục Cài đặt nhóm 1 và 2 (26/12, Sơn 13:19: "Làm nhóm 1 và 2"; chưa dựng)
+**File mới trong `Sources/Settings/`:** `Options` (khoá UserDefaults và giá trị có sẵn, phần chạy đọc ở đây), `SettingsRows` (`SettingsPage`, `SettingsGroup`, `SettingLink`, `SettingToggle`, `SettingButton`, `SettingChoice`), `SubtitleSettings` (trang Phụ đề, trang Dịch phụ đề), `About` (thẻ phiên bản, hỏi bản mới, Giới thiệu), `CrashLog` + `crashlog.c`. `SettingsView` viết lại; `BrowserModel` nay nằm ở `RootView`, đưa xuống qua environment; `BlockerScreen(browser:tab:)` dùng chung cho nút khiên (`tab` có) và Cài đặt (`tab` nil).
+
+| Mục | Khoá | Có sẵn | Ghi chú |
+|---|---|---|---|
+| Bộ đệm khi xem | `player.buffer` 0/1/2 | 3 giây | 3, 20, 60 giây như Android; chỉ VLC |
+| Số luồng mỗi file | `dl.connections` | 6 | 1, 2, 4, 6, 8. Phần tự lấy link mới giảm còn tối đa 3 |
+| Tải cùng lúc | `dl.parallel` | 2 | 1 đến 4 |
+| Hỏi khi trang đưa file | `dl.askWeb` | bật | |
+| Tìm bằng DuckDuckGo | `web.duck` | tắt | cả gợi ý khi gõ |
+| Dùng DNS cho mọi trang | `net.everywhere` | bật | tắt: DNS của máy trước, DNS đã chọn sau |
+| Danh sách DNS AdGuard | `adblock.picked` | tắt | 208.719 quy tắc, nạp 18 giây trên máy giả lập |
+| Mô hình Groq | `groq.model` | gpt-oss-120b | hoặc qwen3.8-27b (`reasoning_effort` none) |
+| Nghe trước phim web | `ai.webAhead` | bật | tắt: chỉ nghe trước 2 phút |
+| Tra thông tin phim, dịch, tên miền JavBus | `movies.lookUp`, `movies.translate`, `movies.javbus` | bật, bật, gốc | |
+| Phim không tìm thấy | file `movies/khong-co.list` | | mỗi mã tra lại sau một ngày |
+| Giấu phim xem dở | `privacy.recent` | tắt | chỉ giấu thẻ |
+
+- **Hỏi bản mới** chỉ chạy khi bấm: đọc `releases/latest` của repo, so `ban-N` với CFBundleVersion, rồi mở trang Releases bằng Safari. Không tự cài (Sơn đã bỏ).
+- **Log lỗi:** `crashlog.c` bắt SIGABRT, SIGILL, SIGTRAP, SIGSEGV, SIGBUS, SIGFPE, ghi thẳng vào `Application Support/loi-gan-nhat.txt`; lỗi Objective-C có thêm lời giải thích; MetricKit bổ sung ở lần mở sau. Bài thử `--vang`, `--vang-objc` cố ý làm app văng, màn hình hiện đúng cả hai.
+- **Bài thử:** nhóm "cài đặt:"; ảnh chụp `--screen phu-de|dich|chan|gioi-thieu|tai-khoan|khong-co|loi`, `-tab 3 -cuon web|phim|app`.
+- **Chưa thử được:** khoá Groq thật với Qwen, phim VLC trên mạng yếu với bộ đệm 20 và 60 giây.
+
+## 37. Video lỗi mạng của Sơn (26/12 13:33, Bản 12, 19 giây; chỉ xem ảnh tách ra)
+**Thấy gì:** google.com báo "Chưa mở được trang. Không có mạng hoặc máy chủ không trả lời". Bấm Tải lại vài lần trên Wi-Fi: trắng rồi hỏng lại sau chừng 0,2 giây. Tắt Wi-Fi, sang 5G Viettel: lần đầu khoảng 1 giây, lần sau 0,2 giây, vẫn hỏng. DNS đang là AdGuard, tách gói `both`, Tự vượt chặn bật. Vào Mạng và DNS chọn Cloudflare, quay ra thì Cài đặt vẫn ghi AdGuard, mở lại trang cũng thấy AdGuard; làm hai lần đều vậy.
+
+**Lỗi chắc chắn:** `NavigationLink` dựng sẵn trang con lúc trang mẹ hiện, `@State setting = WebTunnel.shared.setting` nên giữ bản chép cũ. Theo mã thì lựa chọn mới vẫn được lưu và dùng, chỉ màn hình hiện sai, và gạt thêm mục khác ở lần mở sau thì ghi đè lại DNS cũ. Đã sửa: `NetChoice` (`@Observable`) là chỗ duy nhất giữ cài đặt mạng cho màn hình. **Quy tắc:** trang con không khởi tạo `@State` từ kho không quan sát được; đọc trong `onAppear`.
+
+**Vì sao trang hỏng (suy ra, Bản 12 không có log nên chưa chắc cái nào):** hỏng quá nhanh nên không phải chờ hết giờ. Ba khả năng: (a) cổng trong máy đã chết mà app tưởng còn mở; (b) nhà mạng cắt cả hai DNS ngoài; (c) kết nối bị cắt ngay sau gói đầu. Mục 34 đã chữa (a) và phần lớn (c). Bổ sung:
+- (b), (c) `lastResort`: mọi đường vòng đều hỏng, hoặc đã thử quá 25 giây, thì đi đúng như Safari: DNS của máy, gửi nguyên gói. Chỉ khi Tự vượt chặn bật; DNS đã chọn cố ý chặn trang thì không đi.
+- (c) trước đó có thêm một lần gửi nguyên gói qua DNS dự phòng, phòng khi chính cách tách bị cắt.
+- (a) trình duyệt không tới được cổng (`served` không tăng) thì tải lại tối đa ba lần: đưa lại cổng, mở cổng mới (`rescueBrowser`), rồi đi thẳng. Android cũng cho đi thẳng khi proxy hỏng (`addDirect`).
+- Tải lại sau khi hỏng thì mở đúng trang vừa hỏng (`aim`), trước đây WebKit có thể tải lại trang đứng trước.
+- Trang lỗi có nút "Sao chép nhật ký mạng".
+
+**Khi Sơn có Bản 13:** nếu vẫn hỏng, nhờ bấm nút đó rồi dán gửi; dòng `HỎNG` cho biết là (a), (b) hay (c).
+
+**Sơn báo thêm 26/12 13:59:** đổi tách gói và DNS phải vài lần mới lưu; cùng lúc đó Safari vào được; hỏi phần duyệt web đã thay đổi gì từ trước tới nay. Đã xem lại toàn bộ lịch sử git:
+
+| Bản | Thay đổi ở phần duyệt web | Ảnh hưởng tới việc vào mạng |
+|---|---|---|
+| 3, 4 | trình duyệt đầu tiên, tải về, bắt video | đi thẳng như Safari, chưa có đường riêng |
+| **5** | **Mạng và DNS: cổng trong máy, tách gói, DNS riêng, tự vượt chặn; tách gói bật sẵn cho mọi người** | **mọi trang đi qua đường riêng này. Lỗi mạng và lỗi hiện lại lựa chọn cũ đều có từ đây** |
+| 6 | chọn phần tử để ẩn, điều khiển phim của trang, cửa sổ nhỏ | không đụng tới mạng |
+| 7, 8, 9 | tự lấy link mới, link PikPak mở ngay trong app | không đụng tới mạng |
+| 10, 11 | chỉ sửa máy chủ thử cho bài kiểm tra | không |
+| 12 | chặn quảng cáo mới, nạp luật trước khi mở trang | không đổi đường mạng; trang bị luật chặn thì báo câu khác |
+
+`WebTunnel`, `LocalPort`, `NetworkSettings` giống hệt nhau từng byte từ `670c981` (22/12 21:36) tới Bản 12. Safari vào được còn app thì không, khớp với việc lỗi nằm ở đường riêng.
+
+**Cách dùng tạm với Bản 12:** vào Mạng và DNS, trong một lần mở: tắt Tách gói, chọn DNS của máy, tắt Tự vượt chặn; tắt hẳn app rồi mở lại. Tắt cả ba thì proxy bị gỡ (`isOn` = false), trình duyệt đi thẳng như Safari.
