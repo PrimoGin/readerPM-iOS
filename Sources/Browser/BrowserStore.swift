@@ -49,6 +49,7 @@ final class BrowserStore {
         // Nhật ký mạng và danh sách trang phải đi vòng cũng ghi tên trang đã mở.
         NetLog.shared.clear()
         WebTunnel.shared.routes.clear()
+        Task { @MainActor in WebTunnel.shared.refresh() }
         history = []
         Self.save(history, "browser.history")
     }

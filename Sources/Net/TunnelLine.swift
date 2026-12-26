@@ -170,7 +170,7 @@ final class TunnelLine: @unchecked Sendable {
                     self.connect(Array(places.prefix(3)), step)
                 case .nothing:
                     self.notes.append("\(step.way.name): không có trang này hoặc DNS chặn")
-                    self.giveUp()
+                    self.giveUp(isRefused: true)
                 case .unreachable:
                     self.failed(step, "hỏi không được")
                 }
@@ -190,9 +190,14 @@ final class TunnelLine: @unchecked Sendable {
         next()
     }
 
-    private func giveUp() {
+    /// `isRefused`: DNS đã chọn cố ý chặn trang này, đừng cho đi thẳng.
+    private func giveUp(isRefused: Bool = false) {
         log("HỎNG sau \(Self.ms(began)) ms · " + notes.joined(separator: " | "))
-        if hasFailed { tunnel.routes.forget(host) }
+        if isRefused { tunnel.routes.markRefused(host) }
+        if hasFailed {
+            tunnel.routes.forget(host)
+            if !isRefused { tunnel.lost(host, port) }
+        }
         if isAccepted { close() } else { refuse("502 Bad Gateway") }
     }
 
@@ -369,8 +374,12 @@ final class TunnelLine: @unchecked Sendable {
     /// Kết nối hỏng khi bắt tay chưa xong: kiểu tách này không qua được trên mạng này, lần sau thử kiểu khác.
     private func judge(_ why: String) {
         guard !isProven, !isJudged, !hello.isEmpty, got > 0, let step, !WebTunnel.isLocal(host), SecureDNS.fixed[host] == nil,
-              !tunnel.isOffline, tunnel.setting.rescues, home == tunnel.routes.network else { return }
+              !tunnel.isOffline, home == tunnel.routes.network else { return }
         isJudged = true
+        guard tunnel.setting.rescues else {
+            log("HỎNG giữa lúc bắt tay, nhận \(Self.size(got)) rồi \(why)")
+            return tunnel.lost(host, port)
+        }
         let cut = step.cut?.rawValue ?? RouteMemory.plain
         tunnel.routes.markBad(host, cut)
         log("HỎNG giữa lúc bắt tay, tách \(cut), nhận \(Self.size(got)) rồi \(why): lần sau trên \(home) thử kiểu khác")

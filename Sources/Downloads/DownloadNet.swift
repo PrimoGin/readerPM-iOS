@@ -23,7 +23,8 @@ enum DownloadNet {
         let host = (url.host ?? "").lowercased()
         let straight = headers["Authorization"] != nil || host.hasSuffix("mypikpak.com") || host.hasSuffix("mypikpak.net")
             || WebTunnel.isLocal(host)
-        return straight ? direct : WebTunnel.shared.session()
+        // Cổng trong máy đã chịu thua máy chủ này: phiên có proxy thì iOS không dùng HTTP/3, nên phải là phiên trần.
+        return straight || WebTunnel.shared.routes.path(host) == .direct ? direct : WebTunnel.shared.session()
     }
 
     private static let direct = URLSession(configuration: configuration())
@@ -46,6 +47,7 @@ enum DownloadNet {
         }
         // Bản nén thì số byte không khớp với khúc đã hỏi.
         if range != nil { r.setValue("identity", forHTTPHeaderField: "Accept-Encoding") }
+        if let host = url.host, WebTunnel.shared.routes.path(host) == .direct { r.assumesHTTP3Capable = true }
         if let range { r.setValue("bytes=\(range.lowerBound)-\(range.upperBound)", forHTTPHeaderField: "Range") }
         return r
     }
