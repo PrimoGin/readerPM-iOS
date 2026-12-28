@@ -673,3 +673,26 @@ Cùng bộ máy WebKit nên trang vẽ ra như nhau. Khác ở phần app phải
 **Không làm được với bản tự cài bằng Apple ID miễn phí (theo hiểu biết chung, chưa thử):** passkey, đồng bộ iCloud (dấu trang, lịch sử, mật khẩu mới), tiện ích mở rộng của Safari cài từ App Store.
 **App hơn Safari:** bắt video, tải phim, chặn quảng cáo, chọn phần tử để ẩn, DNS riêng.
 Đã có sẵn, khỏi làm: vuốt mép để lùi, tìm trong trang, trang cho máy tính, hộp hỏi của trang, giữ tay vào link, toàn màn hình, tự tải lại khi iOS tắt trang.
+
+## 44. Bản 15: viết hết mục 1–27 (28/12, Sơn 08:14: "Em viết hết từ 1 đến 27 luôn, build rồi test sửa sau")
+| # | Đã làm | File |
+|---|---|---|
+| 1 | Mã của app không chạy trong khung kiểm tra của Cloudflare, bộ chặn cũng chừa các khung đó. Người dùng tự bấm ô, app không giải hộ | `Browser/CheckFrame.swift` |
+| 2 | SubtitleCat: có tiếng Việt lên đầu, trùng tên không đè nhau, báo khi trang đổi kiểu, "Dịch bằng … khi xem" | `Subtitles/SubtitleCat`, `SubtitleSearchSheet` |
+| 3 | Kiểu chữ: màu, phông, đậm, viền, bóng, nền; chữ rời app tự vẽ, chữ trong phim đưa cho VLC (`freetype-*`) | `Subtitles/SubtitleLook.swift`, `Sources/Fonts` |
+| 4, 5 | Bỏ chữ Nhật lặp, bỏ dòng chỉ có tiếng thở (tắt được), phim Nhật mỗi câu tối đa 4 giây | `Speech/HeardWords.swift`, `SpeechEngine` |
+| 6 | Mẩu bị 404/410 để dành, hết lượt đầu hỏi lại theo vòng 10, 20, 40, 60, 90, 120 giây (còn lấy thêm được thì tối đa 12 vòng), thử cả không Referer. Thiếu quá 5% mới báo hỏng. Bảy mẩu liền bị từ chối thì hỏi lại danh sách, danh sách còn thì đi tiếp | `HLSDownload.Book.postpone`, `askAgain` |
+| 7 | Xem ngay tải trước 5 mẩu | `HLSProxy.aheadCount` |
+| 8, 15–27 | Trình duyệt: nguyên bản, khiên, kéo tải lại, camera/micro, hộp mật khẩu, tải `blob:`, cửa sổ con thật, tên đúng đời iOS, riêng tư, cỡ chữ, mở lại thẻ, thanh tự thu, dịch trang (Google), chế độ đọc (Readability của Mozilla) | `BrowserTab`, `PrivateStore`, `WebDownloads`, `PageTranslator`, `ReaderMode` |
+| 9 | Xem ảnh (vuốt, phóng to), file chữ, PDF/Office (QuickLook) | `Library/FileViewer.swift` |
+| 10 | Đã xem (tự đánh dấu khi quá 90% và còn dưới 2 phút, hoặc hết phim), Danh sách của tôi | `Library/MyFilms.swift` |
+| 11 | Lưới ảnh bìa, gom bản cùng mã (bấm thì hỏi), lấy thông tin cả thư mục | `Library/FilmGroups.swift`, `Movies/MovieBatch.swift` |
+| 12 | Phụ đề AI của PikPak (WebSocket) | `Speech/PikPakEar.swift` |
+| 13 | Vạch chương trên thanh tua, nút Chương (khi phim có từ 2 chương) | `PlayerModel.readChapters`, `PlayerView.chapterMarks` |
+| 14 | "Xem gì hôm nay?", phim thu nhỏ trong app, file đăng nhập `.pkcred` dùng chung với Android (không có khoá Gemini, Groq) | `Library/PickDeck.swift`, `Player/MiniPlayer.swift`, `Settings/LoginFile.swift` |
+
+- Lưới, gom bản, lấy thông tin: trong menu xếp thứ tự của thư mục. File đăng nhập: Cài đặt → Tài khoản. Thu nhỏ: menu ⋯ của trình phát.
+- **Bài học:** `overlay` và `fullScreenCover` gắn ngoài `.environment(...)` thì không nhận được đối tượng, phải truyền lại. Thiếu `playback` ở `PlayerView` làm mở phim là văng; bài bấm thử bắt được trước khi phát hành.
+- Bài thử mới: `bam-thu-vien` (`UITests/LibraryTests`), `bam-web` (`UITests/BrowserTests`), "file đăng nhập", "gom bản", "HLS đứt" thêm mẩu 404 lúc có lúc không.
+- **Đã đạt trên iPhone giả lập:** khiên, kéo tải lại, thanh tự thu, chế độ đọc, dịch trang bằng Google, thẻ riêng tư; trang thử của Cloudflare hiện "Success!" (trang đó dùng khoá thử luôn cho qua, nên **chưa chứng minh** ô thật chạy được); xem ảnh, chữ, gom bản, danh sách, đã xem.
+- **Chưa thử được, phải nhờ máy thật:** ô Cloudflare thật, phụ đề AI của PikPak (cần tài khoản Premium), camera và micro, cửa sổ đăng nhập, hộp mật khẩu trang, ảnh bìa và lấy thông tin cả thư mục trên kho thật, kho phim 404 thật.

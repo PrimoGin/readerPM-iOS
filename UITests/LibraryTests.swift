@@ -33,6 +33,16 @@ final class LibraryTests: XCTestCase {
         XCTAssertTrue(any("chuong").waitForExistence(timeout: 10), "không mở được thư mục mẫu")
     }
 
+    /// Nút của trình phát tự ẩn sau 4 giây: chưa thấy thì chạm màn hình cho hiện lại rồi bấm.
+    private func press(_ words: String, at spot: CGVector = CGVector(dx: 0.5, dy: 0.35)) {
+        for _ in 0..<6 {
+            if button(words).exists { return button(words).tap() }
+            app.coordinate(withNormalizedOffset: spot).tap()
+            if button(words).waitForExistence(timeout: 1.5) { return button(words).tap() }
+        }
+        XCTFail("không thấy nút \(words)")
+    }
+
     func testViewers() {
         continueAfterFailure = true
         start()
@@ -80,7 +90,7 @@ final class LibraryTests: XCTestCase {
         shoot("bam-tv-10-bo-qua")
     }
 
-    func testSmallPlayer() {
+    func testZSmallPlayer() {
         continueAfterFailure = true
         start(["-library.grid", "YES"])
         shoot("bam-nho-1-luoi")
@@ -89,21 +99,19 @@ final class LibraryTests: XCTestCase {
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)).tap()
         sleep(1)
         shoot("bam-nho-2-phim")
-        if !button("Chương").exists { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)).tap() }
-        tap("Chương", 4)
+        press("Chương")
+        sleep(1)
         shoot("bam-nho-3-chuong")
         tap("Đoạn giữa", 4)
         sleep(1)
-        if !button("Thêm").exists { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)).tap() }
-        tap("Thêm", 4)
+        press("Thêm")
         tap("Thu nhỏ trong app", 4)
         sleep(2)
         shoot("bam-nho-4-thu-nho")
         app.tabBars.buttons.element(boundBy: 3).tap()
         sleep(1)
         shoot("bam-nho-5-tab-khac")
-        if !button("toàn màn hình").exists { app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.8)).tap() }
-        tap("toàn màn hình", 4)
+        press("toàn màn hình", at: CGVector(dx: 0.7, dy: 0.83))
         sleep(2)
         shoot("bam-nho-6-to-lai")
     }
