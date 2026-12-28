@@ -163,9 +163,7 @@ struct RootView: View {
             } else if let link = try LinkedFiles.shared.add(url) {
                 item = LinkedFiles.shared.item(for: link)
             } else {
-                let root = LocalFiles.root.resolvingSymlinksInPath().path
-                let path = String(url.resolvingSymlinksInPath().path.dropFirst(root.count + 1))
-                item = PlayItem(source: .local, fileId: path, folderId: NasPath.parent(path), name: url.lastPathComponent)
+                item = LocalFiles.item(url)
             }
             playback.play(item)
         } catch { message = errorText(error) }

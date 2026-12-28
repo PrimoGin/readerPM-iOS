@@ -52,8 +52,11 @@ enum LocalFiles {
         return to
     }
 
-    /// Phim nằm ngay trong thư mục readerPM.
-    static func item(_ file: URL) -> PlayItem { PlayItem(source: .local, fileId: file.lastPathComponent, folderId: "", name: file.lastPathComponent) }
+    /// Phim nằm trong thư mục readerPM, ở gốc hay thư mục con đều được.
+    static func item(_ file: URL) -> PlayItem {
+        let path = String(file.resolvingSymlinksInPath().path.dropFirst(root.resolvingSymlinksInPath().path.count + 1))
+        return PlayItem(source: .local, fileId: path, folderId: NasPath.parent(path), name: file.lastPathComponent)
+    }
 
     /// Tên chưa ai dùng: "phim.mp4", "phim 2.mp4"...
     static func freeSpot(_ name: String) -> URL {

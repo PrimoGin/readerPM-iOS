@@ -744,4 +744,4 @@ Bài thử: "PikPak dịch", `bam-tim` (`LibraryTests/testSearch`), "cầm dọc
    - **Đừng dùng lại `.fileImporter`.**
    - Cách khác không cần sửa mã: ký lại cho bundle ID trùng với profile, nhưng app thành app mới, mất đăng nhập và dữ liệu cũ.
    - Bài thử: "mở phim từ app Tệp", `bam-mo-file` (`-chi-chep YES` giả lập máy bị lệch).
-
+   - **Kết quả (lượt 52307674495, iPhone giả lập):** kiểu nhận bản chép đạt trọn: chọn file trong bảng, bấm Open, phim phát, có vạch chương. Kiểu mở thẳng thì bảng trả file đúng, nhưng phim nằm sẵn trong thư mục readerPM nên app chỉ báo chứ không phát; đã sửa cho phát luôn, **chưa biên dịch lại**: chạy `bam-mo-file` trước khi dựng Bản 17.

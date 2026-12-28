@@ -177,11 +177,17 @@ struct LocalView: View {
         do {
             var added: [LinkedFiles.Link] = []
             for file in files { if let link = try outside.add(file) { added.append(link) } }
-            if added.isEmpty { error = "File này đã nằm trong thư mục readerPM, có sẵn ở danh sách dưới." }
-            if added.count == 1, let one = added.first, !one.isFolder {
+            var film: PlayItem?
+            if added.isEmpty {
+                // Vốn nằm sẵn trong thư mục readerPM: một phim thì phát luôn.
+                if files.count == 1, let one = files.first, PikPakFile.videoExtensions.contains(one.pathExtension.lowercased()) { film = LocalFiles.item(one) } else {
+                    error = "File này đã nằm trong thư mục readerPM, có sẵn ở danh sách dưới."
+                }
+            } else if added.count == 1, let one = added.first, !one.isFolder { film = outside.item(for: one) }
+            if let film {
                 Task {
                     try? await Task.sleep(for: .seconds(0.6)) // chờ bảng chọn file đóng hẳn
-                    playback.play(outside.item(for: one), folder: [])
+                    playback.play(film, folder: [])
                 }
             }
         } catch { self.error = errorText(error) }
