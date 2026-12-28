@@ -42,6 +42,7 @@ struct RootView: View {
         .tint(Palette.tabActive)
         .onChange(of: scenePhase, initial: true) {
             if scenePhase == .active {
+                LocalFiles.keepVisible()
                 Task { await WebTunnel.shared.apply() }
                 downloads.appBecameActive()
             }

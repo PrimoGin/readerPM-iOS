@@ -6,6 +6,14 @@ import UniformTypeIdentifiers
 enum LocalFiles {
     static var root: URL { URL.documentsDirectory }
 
+    /// App Tệp giấu thư mục của app khi trong đó chưa có gì, anh sẽ không có chỗ để dời phim vào. Nên lúc nào cũng có sẵn "Phu de".
+    static func keepVisible() {
+        let note = SavedSubtitles.folder.appending(path: "Doc truoc.txt")
+        guard !FileManager.default.fileExists(atPath: note.path(percentEncoded: false)) else { return }
+        try? FileManager.default.createDirectory(at: SavedSubtitles.folder, withIntermediateDirectories: true)
+        try? Data("Chép file phụ đề (.srt, .ass, .ssa, .vtt) vào thư mục này. Tên file có mã phim hoặc trùng tên phim thì app tự nhận.\nPhim thì để ở thư mục readerPM, bên ngoài thư mục này.\n".utf8).write(to: note)
+    }
+
     static func url(_ path: String) -> URL {
         path.isEmpty ? root : root.appending(path: path)
     }

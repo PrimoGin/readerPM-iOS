@@ -74,6 +74,7 @@ jobs:
             chi=""; [[ "$BAI" == *bam-chat* ]] && chi="-only-testing:readerPMUITests/ChatTests"; [[ "$BAI" == *bam-cai-dat* ]] && chi="-only-testing:readerPMUITests/SettingsTests"
             [[ "$BAI" == *bam-thu-vien* ]] && chi="-only-testing:readerPMUITests/LibraryTests"
             [[ "$BAI" == *bam-mo-file* ]] && chi="-only-testing:readerPMUITests/LibraryTests/testOpenFile"
+            [[ "$BAI" == *bam-tep* ]] && chi="-only-testing:readerPMUITests/LibraryTests/testFilesApp"
             [[ "$BAI" == *bam-tim* ]] && chi="-only-testing:readerPMUITests/LibraryTests/testSearch"
             [[ "$BAI" == *bam-web* ]] && chi="-only-testing:readerPMUITests/BrowserTests"
             mau="$(xcrun simctl get_app_container "$sim" $id data)/Documents/mau"; mkdir -p "$mau"
@@ -82,9 +83,10 @@ jobs:
             xcrun simctl io "$sim" screenshot --type=jpeg "$mau/anh-2.jpg" >/dev/null 2>&1
             for n in 1 2 3 4; do cp research/tieng/chirp.ts "$mau/phim-lon-$n.ts"; head -c 32000000 /dev/zero >> "$mau/phim-lon-$n.ts"; done
             for i in $(seq 1 60); do echo "Dòng $i: ghi chú tiếng Việt có dấu, ăn ở uống ngủ."; done > "$mau/ghi-chu.txt"
+            if [[ "$BAI" == *bam-tep* ]]; then rm -rf "$(dirname "$mau")"/*; fi # thư mục của app phải trống như lúc mới cài
             TEST_RUNNER_OUT="$PWD/ra" xcodebuild test-without-building -project readerPM.xcodeproj -scheme readerPM -destination "id=$sim" \
               -derivedDataPath build $chi > bam.log 2>&1 || true
-            grep -E "Test Case|error:|failed" bam.log | sort -u | cut -c1-400 | head -40 | sed 's/^/BAM /'
+            grep -E "Test Case|error:|failed|BAM-TEP" bam.log | sort -u | cut -c1-400 | head -40 | sed 's/^/BAM /'
             for f in ra/bam-*.png; do [ -f "$f" ] && dan "$(basename "$f" .png)"; done
           fi
           chup() { # tên, thời gian chờ, tham số mở app

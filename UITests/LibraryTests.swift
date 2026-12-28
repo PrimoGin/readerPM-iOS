@@ -90,6 +90,33 @@ final class LibraryTests: XCTestCase {
         shoot("bam-tv-10-bo-qua")
     }
 
+    /// App Tệp có hiện thư mục readerPM để dời phim vào không: trước và sau khi app tạo sẵn "Phu de".
+    func testFilesApp() {
+        continueAfterFailure = true
+        let files = XCUIApplication(bundleIdentifier: "com.apple.DocumentsApp")
+        func look(_ name: String) -> Bool {
+            files.terminate()
+            files.launch()
+            sleep(4)
+            for word in ["Continue", "Browse", "Browse"] {
+                let it = files.buttons[word].firstMatch
+                if it.waitForExistence(timeout: 8) && it.isHittable { it.tap() }
+                sleep(2)
+            }
+            let phone = files.cells.matching(NSPredicate(format: "label CONTAINS 'On My iPhone'")).firstMatch
+            if phone.waitForExistence(timeout: 8) { phone.tap() }
+            sleep(3)
+            shoot("bam-tep-" + name)
+            return files.cells.matching(NSPredicate(format: "label CONTAINS 'readerPM'")).firstMatch.exists
+        }
+        print("BAM-TEP truoc khi mo app:", look("1"))
+        app.launchArguments = ["-tab", "0", "-library.source", "Trên máy"]
+        app.launch()
+        sleep(5)
+        shoot("bam-tep-2")
+        XCTAssertTrue(look("3"), "app Tệp không hiện thư mục readerPM")
+    }
+
     private func cell(_ word: String) -> XCUIElement { app.cells.matching(NSPredicate(format: "label CONTAINS %@", word)).firstMatch }
 
     /// Bấm "Mở file" rồi chọn phim trong bảng của hệ thống, theo cả hai cách: mở thẳng file gốc và nhận bản chép.
