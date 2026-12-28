@@ -1,7 +1,7 @@
 import Foundation
 
-/// Ghép lời gốc với bản dịch khi PikPak vừa nghe vừa dịch. Máy chủ gửi từng khúc: chữ gốc kèm giờ, rồi tới bản dịch của
-/// đúng khúc đó (không có giờ riêng). Khúc sau bắt đầu thì khúc trước đã xong; khúc đang mở thì hiện tạm bằng `draft`.
+/// Ghép chữ khi PikPak vừa nghe vừa dịch. Máy chủ thật (số đo 29/12) chỉ gửi bản dịch, mỗi tin một câu có giờ sẵn. Phần
+/// ghép với lời gốc để phòng khi nó gửi kiểu Soniox: chữ gốc kèm giờ, rồi tới bản dịch của đúng khúc đó (không có giờ riêng). Khúc sau bắt đầu thì khúc trước đã xong; khúc đang mở thì hiện tạm bằng `draft`.
 struct PairedLines {
     private var parts: [(start: Int64, end: Int64, text: String)] = []
     private var vi = ""
@@ -10,6 +10,8 @@ struct PairedLines {
 
     var start: Int64? { parts.first?.start }
     var end: Int64? { parts.last?.end }
+    /// Đang có câu dịch mà không kèm lời gốc.
+    var isAlone: Bool { !parts.isEmpty && parts.allSatisfy { $0.text.isEmpty } }
     var isTranslated: Bool { !vi.isEmpty }
     /// Bản dịch đã trọn câu.
     var isSettled: Bool { Self.endsSentence(vi) }
@@ -31,10 +33,12 @@ struct PairedLines {
     @discardableResult
     mutating func translate(_ text: String, at: Int64, until: Int64? = nil) -> [Cue] {
         var out: [Cue] = []
-        let isAlone = parts.allSatisfy { $0.text.isEmpty }
-        if isAlone, !parts.isEmpty, let first = text.first,
-           isSettled ? first.isWhitespace || first.isLetter : vi.count > (first.isWhitespace ? 80 : 160) { out = cut() }
-        if parts.isEmpty { parts = [(max(at, lastEnd), max(at, lastEnd) + 1500, "")] }
+        if isAlone, let first = text.first, let last = parts.last,
+           until != nil && at - last.end > 1200 || (isSettled ? first.isWhitespace || first.isLetter : vi.count > (first.isWhitespace ? 80 : 160)) { out = cut() }
+        if parts.isEmpty {
+            let from = until == nil ? max(at, lastEnd) : at
+            parts = [(from, max(from + 800, until ?? from + 1500), "")]
+        }
         vi += text
         if isAlone { parts[0].end = max(parts[0].end, until ?? parts[0].start + min(6000, Int64(vi.count) * 60)) }
         return out

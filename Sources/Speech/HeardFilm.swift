@@ -205,6 +205,7 @@ final class HeardFilm {
     func follow(_ place: Int64, of length: Int64) {
         position = place
         if length > 0 { duration = length }
+        hearer?.follow(place)
         sound?.check(duration: duration)
         if dirty && Date().timeIntervalSince(lastSave) > 20 { save() }
         guard problem == nil, opening == nil, Date() >= retryAt else { return }
@@ -319,6 +320,7 @@ final class HeardFilm {
                         Task { @MainActor in if self?.ear == own { self?.received(event) } }
                     }
                 }
+                if kind.isPikPak { PikPakTrace.shared.start(kind.ear, at: place) }
                 hearer?.hear(reader, run: mine, from: max(0, place - 300))
             } catch {
                 guard !Task.isCancelled, mine == run else { return }
@@ -416,7 +418,13 @@ final class HeardFilm {
             lines.remove(at: i)
         }
         if i < lines.count && covers(lines[i]) { lines.remove(at: i) }
-        lines.insert(Line(id: nextId, start: cue.start, end: cue.end, text: cue.text, vi: cue.vi), at: i)
+        var end = cue.end
+        if kind.isPikPak {
+            // Máy chủ kéo câu ngắn cho đủ một giây, không để ý câu sau: cắt cho khỏi chồng.
+            if i > 0, lines[i - 1].end > cue.start { lines[i - 1].end = max(cue.start, lines[i - 1].start + 1) }
+            if i < lines.count, end > lines[i].start { end = max(cue.start + 1, lines[i].start) }
+        }
+        lines.insert(Line(id: nextId, start: cue.start, end: end, text: cue.text, vi: cue.vi), at: i)
         nextId += 1
     }
 
@@ -510,6 +518,8 @@ final class HeardFilm {
             language = saved.language
             isFixed = isFixed || saved.fixed == true
         }
+        // Bản 17, 18 cất nhầm bản dịch thành lời gốc, dồn dòng dài và lệch giờ: nghe lại.
+        if kind == .pikpakVi, saved.language == "vi" { return }
         lines = saved.lines
         done = saved.done.compactMap { $0.count == 2 && $0[0] < $0[1] ? $0[0]...$0[1] : nil }
         nextId = (lines.map(\.id).max() ?? -1) + 1

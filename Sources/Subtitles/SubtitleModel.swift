@@ -120,6 +120,9 @@ final class SubtitleModel {
     /// Giờ của phim, và giờ tính theo phụ đề (đã trừ phần lệch).
     @ObservationIgnored private var filmTime: Int64 = 0
     @ObservationIgnored private var position: Int64 = 0
+    /// Câu PikPak dịch xong khi phim vừa đi qua: giữ lại tới giờ này.
+    @ObservationIgnored private var late: [Int: Int64] = [:]
+    @ObservationIgnored private var seenId = -1
     @ObservationIgnored private var shown: [Int] = []
     @ObservationIgnored private var secondCues: [Cue] = []
     @ObservationIgnored private var secondOffset: Int64 = 0
@@ -324,6 +327,8 @@ final class SubtitleModel {
         let new = HeardFilm(kind, film: film, track: track, language: language, fixed: fixed, voice: pikPakVoice, source: soundSource)
         new.onChange = { [weak self] in self?.heardMore() }
         heard = new
+        late = [:]
+        seenId = new.lines.map(\.id).max() ?? -1
         restoreOffset()
         for line in new.lines { if let text = line.vi { done[line.id] = text } }
         heardMore()
@@ -378,11 +383,17 @@ final class SubtitleModel {
         if isTranslatedByPikPak { for line in lines { if let text = line.vi { done[line.id] = text } } }
         ids = lines.map(\.id)
         // Chữ ở lại thêm một chút sau khi nói xong, nhưng không đè câu sau.
+        let newest = lines.map(\.id).max() ?? -1
+        for line in lines where isTranslatedByPikPak && line.id > seenId && line.end + 800 < position + 1500 && line.start > position - 8000 {
+            late[line.id] = position + 1500
+        }
+        seenId = max(seenId, newest)
         cues = lines.indices.map { i in
             let next = i + 1 < lines.count ? lines[i + 1].start : Int64.max
             var end = max(lines[i].end, min(lines[i].end + 800, next))
             // Bản dịch vừa tới mà phim đã đi qua câu đó một chút: vẫn cho hiện một lúc, như Android.
             if lines[i].id < 0, next > position, lines[i].start > position - 8000 { end = max(end, min(position + 1500, next)) }
+            if let until = late[lines[i].id] { end = max(end, min(until, next)) }
             return Cue(start: lines[i].start, end: end, text: lines[i].text)
         }
         render()
@@ -437,10 +448,10 @@ final class SubtitleModel {
         // Chỉ hiện bản dịch khi đủ mọi câu đang chồng nhau, khỏi lẫn hai tiếng.
         let ready = (translates || isTranslatedByPikPak) && canTranslate && !shown.isEmpty && shown.allSatisfy { !(done[ids[$0]] ?? "").isEmpty }
         var target = ready ? shown.compactMap { done[ids[$0]] }.joined(separator: "\n") : ""
+        if isTranslatedByPikPak && !target.isEmpty { PikPakTrace.shared.mark(.shown) }
         if target == source { target = "" } // máy chủ không gửi chữ gốc: khỏi hiện hai dòng giống nhau
         if original != source { original = source }
         if translated != target { translated = target }
-        if isTranslatedByPikPak && !target.isEmpty { PikPakTrace.shared.mark(.shown) }
         if !source.isEmpty { lastSeen = (source, target) }
     }
 

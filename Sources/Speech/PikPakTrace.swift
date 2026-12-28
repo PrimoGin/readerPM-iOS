@@ -15,7 +15,8 @@ final class PikPakTrace: @unchecked Sendable {
     private var began = Date()
     private var marks: [Step: Double] = [:]
     private var spoken = 0, vi = 0, viDraft = 0, viTimed = 0, lines = 0
-    private var lags: [Double] = []
+    private var lags: [Double] = [], lates: [Double] = []
+    private var kind = "", from: Int64 = 0, firstAt: Int64?, messages = 0
     private var kinds: Set<String> = []
     private var shift: Int64?
 
@@ -24,6 +25,21 @@ final class PikPakTrace: @unchecked Sendable {
             began = Date()
             marks = [:]
             (spoken, vi, viDraft, viTimed, lines, lags, kinds, shift) = (0, 0, 0, 0, 0, [], [], nil)
+            (lates, firstAt, messages) = ([], nil, 0)
+        }
+    }
+
+    func start(_ kind: String, at place: Int64) { lock.withLock { (self.kind, from) = (kind, place) } }
+
+    /// Một tin chữ vừa về. `sent`: tiếng đã gửi quá đầu câu bao nhiêu; `film`: phim đã qua đầu câu bao nhiêu (mili giây).
+    func line(sent: Int64?, film: Int64?, at: Int64?) {
+        lock.withLock {
+            messages += 1
+            if firstAt == nil { firstAt = at }
+            if let sent, let film, lags.count < 5000 {
+                lags.append(Double(sent) / 1000)
+                lates.append(Double(film) / 1000)
+            }
         }
     }
 
@@ -31,15 +47,13 @@ final class PikPakTrace: @unchecked Sendable {
         lock.withLock { if marks[step] == nil { marks[step] = Date().timeIntervalSince(began) } }
     }
 
-    /// Một mảnh chữ vừa về. `lag`: tiếng đã gửi đi trước mảnh này bao nhiêu mili giây.
-    func token(isVi: Bool, isFinal: Bool, isTimed: Bool, lag: Int64?) {
+    func token(isVi: Bool, isFinal: Bool, isTimed: Bool) {
         mark(isVi ? (isFinal ? .vi : .viDraft) : (isFinal ? .spoken : .draft))
         lock.withLock {
             if isVi && isTimed { viTimed += 1 }
             if isVi && !isFinal { viDraft += 1 }
             if isVi && isFinal { vi += 1 }
             if !isVi && isFinal { spoken += 1 }
-            if let lag, lags.count < 5000 { lags.append(Double(lag) / 1000) }
         }
     }
 
@@ -50,11 +64,13 @@ final class PikPakTrace: @unchecked Sendable {
     func text() -> String {
         lock.withLock {
             func n(_ x: Double) -> String { String(format: "%.1f", x) }
-            var out = ["PikPak nghe · Bản \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?")"]
+            var out = ["\(kind.isEmpty ? "PikPak" : kind) · Bản \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?")"]
+            out.append("bắt đầu ở giây \(from / 1000) của phim, câu đầu tiên ở giây " + (firstAt.map { String($0 / 1000) } ?? "?"))
             out += Step.allCases.map { "\($0.rawValue): " + (marks[$0].map { n($0) + " giây" } ?? "chưa có") }
-            out.append("mảnh chốt: gốc \(spoken), dịch \(vi) (có giờ \(viTimed), nháp \(viDraft)); \(lines) dòng xong")
-            let sorted = lags.sorted()
-            if !sorted.isEmpty { out.append("tiếng gửi trước chữ: giữa \(n(sorted[sorted.count / 2])) giây, nhiều nhất \(n(sorted[sorted.count - 1])) giây") }
+            out.append("mảnh chốt: gốc \(spoken), dịch \(vi) (có giờ \(viTimed), nháp \(viDraft)); \(messages) tin, \(lines) dòng xong")
+            for (name, list) in [("chữ về sau khi gửi đầu câu", lags.sorted()), ("chữ về so với phim (số âm là sớm hơn lời nói)", lates.sorted())] where !list.isEmpty {
+                out.append("\(name): giữa \(n(list[list.count / 2])) giây, chậm nhất \(n(list[list.count - 1])) giây")
+            }
             out.append("đồng hồ máy chủ: " + (shift.map { $0 == 0 ? "theo giờ phim" : "đếm riêng" } ?? "chưa rõ") + "; loại tin: " + kinds.sorted().joined(separator: ", "))
             return out.joined(separator: "\n")
         }

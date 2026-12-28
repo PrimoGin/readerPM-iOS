@@ -467,9 +467,9 @@ final class PlayerModel: NSObject, Identifiable {
             return stopWaiting(plays: true)
         }
         // Máy chủ PikPak trả chữ theo giờ thật, đợi đủ một phút thì lâu. PikPak dịch luôn thì chữ chạy ra theo phim, chỉ cần
-        // đi trước vài giây; quá 10 giây chưa có thì cứ phát, chữ tới sau vẫn hiện.
+        // đi trước vài giây; quá 6 giây chưa có thì cứ phát, chữ tới sau vẫn hiện.
         let kind = subtitles.heard?.kind
-        if kind == .pikpakVi, waiting != nil, let waitingSince, Date().timeIntervalSince(waitingSince) > 10 { return stopWaiting(plays: true) }
+        if kind == .pikpakVi, waiting != nil, let waitingSince, Date().timeIntervalSince(waitingSince) > 6 { return stopWaiting(plays: true) }
         let most: Int64 = kind == .pikpakVi ? 2500 : kind == .pikpak ? 12_000 : 60_000
         let need = duration > 0 ? min(most, max(0, duration - position - 5000)) : most
         let ready = min(need, subtitles.ready(from: position))

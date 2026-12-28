@@ -6,6 +6,12 @@ protocol FilmEar: AnyObject {
     func hear(_ sound: SoundReader, run id: Int, from: Int64)
     func pause()
     func close()
+    /// Phim đang ở đâu, để không gửi tiếng đi quá xa.
+    func follow(_ place: Int64)
+}
+
+extension FilmEar {
+    func follow(_ place: Int64) {}
 }
 
 extension Hearer: FilmEar {}
@@ -48,8 +54,10 @@ final class PikPakEar: FilmEar, @unchecked Sendable {
         told = quota
     }
 
-    /// Mạng không báo "đang bận", nên chỗ gọi tự tính giờ chờ.
-    var isWorking: Bool { false }
+    /// Đang đợi phim chạy tới thì im lặng là bình thường. Còn mạng không báo "đang bận", nên chỗ gọi tự tính giờ chờ.
+    var isWorking: Bool { lock.withLock { session }?.isHolding ?? false }
+
+    func follow(_ place: Int64) { lock.withLock { session }?.follow(place) }
 
     func hear(_ sound: SoundReader, run id: Int, from: Int64) {
         pause()
@@ -102,6 +110,8 @@ final class PikPakEar: FilmEar, @unchecked Sendable {
         private let lock = NSLock()
         private var stopped = false
         private var waiting = 0
+        private var place: Int64
+        private var holds = false
         private var first: Int64 = -1
         private var sentTo: Int64 = -1
         /// Cộng vào giờ máy chủ trả về, khi nó đếm từ lúc mở kết nối chứ không theo giờ phim.
@@ -109,6 +119,7 @@ final class PikPakEar: FilmEar, @unchecked Sendable {
         private var line: (start: Int64, end: Int64, text: String)?
         /// Có khi máy chủ dịch luôn: dùng thay cho `line`.
         private var pairs: PairedLines?
+        private let translates: Bool
         /// Chữ dịch chưa chốt và giờ của nó: hiện luôn như Android, tin sau tới thì thay.
         private var pendingVi = ""
         private var pendingAt: Int64 = 0
@@ -126,8 +137,10 @@ final class PikPakEar: FilmEar, @unchecked Sendable {
             self.sound = sound
             self.run = run
             self.from = from
+            place = from
             self.report = report
             pairs = translates ? PairedLines() : nil
+            self.translates = translates
             var request = URLRequest(url: voice.socket, timeoutInterval: 20)
             request.setValue("Bearer " + voice.token, forHTTPHeaderField: "Authorization")
             link = URLSession.shared.webSocketTask(with: request)
@@ -165,6 +178,8 @@ final class PikPakEar: FilmEar, @unchecked Sendable {
         }
 
         private var isStopped: Bool { lock.withLock { stopped } }
+        var isHolding: Bool { lock.withLock { holds } }
+        func follow(_ now: Int64) { lock.withLock { place = now } }
 
         // MARK: - Gửi tiếng
 
@@ -176,6 +191,16 @@ final class PikPakEar: FilmEar, @unchecked Sendable {
                 guard Date().timeIntervalSince(alive) > 5 else { return }
                 alive = Date()
                 link.send(.string("{\"type\":\"keepalive\"}")) { _ in }
+            }
+            var budget = Double(from), clock = Date(), lastAudio = Date()
+            /// Được gửi tới đâu. Có dịch: đi trước phim tối đa 15 giây, đầy dần gấp đôi tốc độ phim chứ không dồn một cục, vì
+            /// có lúc máy chủ tính giờ câu theo lượng tiếng nhận được, dồn cục thì chữ lệch giờ.
+            func limit() -> Double {
+                guard translates else { return Double(max(first, 0)) + Date().timeIntervalSince(began) * 1500 + 15_000 }
+                let now = Date(), film = Double(lock.withLock { place })
+                budget = min(max(budget + now.timeIntervalSince(clock) * 2000, film), film + 15_000)
+                clock = now
+                return budget
             }
             while !isStopped {
                 let (count, at) = sound.read(&buffer)
@@ -189,11 +214,16 @@ final class PikPakEar: FilmEar, @unchecked Sendable {
                 if end < from { continue }
                 if first < 0 { lock.withLock { first = at; reported = at } }
                 // Máy chủ nghe theo giờ thật: chỉ gửi trước 15 giây, rồi giữ gấp rưỡi tốc độ phim.
-                while !isStopped, lock.withLock({ waiting }) > 40 || Double(at - first) > Date().timeIntervalSince(began) * 1500 + 15_000 {
+                while !isStopped, lock.withLock({ waiting }) > 40 || Double(at) > limit() {
+                    lock.withLock { holds = translates && at > place + 14_000 }
                     Thread.sleep(forTimeInterval: 0.1)
                     keepAlive()
                     tell()
                 }
+                lock.withLock { holds = false }
+                // Im quá 30 giây thì máy chủ tự tạm dừng, phải gọi lại nó mới nhận tiếng.
+                if Date().timeIntervalSince(lastAudio) > 25 { link.send(.string("{\"type\":\"resume\"}")) { _ in } }
+                lastAudio = Date()
                 let head = Data("{\"position_ms\":\(max(0, at))}".utf8)
                 var frame = Data([UInt8(head.count >> 8), UInt8(head.count & 255)]) + head
                 buffer.withUnsafeBufferPointer { frame.append(contentsOf: UnsafeRawBufferPointer(rebasing: UnsafeRawBufferPointer($0)[0..<(count * 2)])) }
@@ -211,6 +241,7 @@ final class PikPakEar: FilmEar, @unchecked Sendable {
 
         /// Hết tiếng: chờ máy chủ trả nốt mấy câu cuối.
         private func finish() {
+            link.send(.string("{\"type\":\"finalize\"}")) { _ in }
             let until = Date().addingTimeInterval(6)
             while !isStopped, Date() < until, lock.withLock({ hasMore || Date().timeIntervalSince(lastWord) < 3 }) { Thread.sleep(forTimeInterval: 0.2) }
             guard take() else { return }
@@ -261,14 +292,20 @@ final class PikPakEar: FilmEar, @unchecked Sendable {
             lock.withLock {
                 hasMore = false
                 pendingVi = ""
+                var count = 0, saidAt: Int64?
                 for token in body.list("tokens") {
                     let text = token.text("text")
-                    let isDone = token.text("translation_status") == "translation"
+                    // Xin dịch thì máy chủ gửi thẳng bản dịch, thường không ghi `translation_status`. Chỉ mảnh ghi rõ "original"
+                    // mới là lời gốc; coi ngược lại là ngồi chờ bản dịch mãi (lỗi của Bản 17, 18).
+                    let status = token.text("translation_status"), isDone = translates ? status != "original" : status == "translation"
                     if text.isEmpty || text == "<fin>" || text == "<end>" || (isDone && pairs == nil) { continue }
                     lastWord = Date()
                     let isFinal = token.flag("is_final"), isTimed = token["start_ms"] != nil
-                    PikPakTrace.shared.token(isVi: isDone, isFinal: isFinal, isTimed: isTimed,
-                                             lag: isTimed && isFinal && shift != nil ? sentTo - token.number("start_ms") - (shift ?? 0) : nil)
+                    PikPakTrace.shared.token(isVi: isDone, isFinal: isFinal, isTimed: isTimed)
+                    if isFinal {
+                        count += 1
+                        if isTimed && saidAt == nil { saidAt = time(token).start }
+                    }
                     guard isFinal else {
                         hasMore = true
                         if isDone {
@@ -288,6 +325,9 @@ final class PikPakEar: FilmEar, @unchecked Sendable {
                     if !spoken.isEmpty { votes[spoken, default: 0] += 1 }
                     cues += add(text, token)
                 }
+                // Mỗi tin là một câu trọn. Tin chỉ một hai mảnh mà chưa hết câu thì để ghép thêm, trong lúc đó vẫn hiện.
+                if let now = pairs, now.isAlone, !hasMore, count >= 3 || now.isSettled { cues += cut() }
+                if count > 0 { PikPakTrace.shared.line(sent: saidAt.map { sentTo - $0 }, film: saidAt.map { place - $0 }, at: saidAt) }
                 let all = votes.values.reduce(0, +)
                 if all >= 12, let top = votes.max(by: { $0.value < $1.value }), top.value * 10 >= all * 7, top.key != language {
                     language = top.key
@@ -363,6 +403,8 @@ final class PikPakEar: FilmEar, @unchecked Sendable {
                 if open == nil && !hasMore && Date().timeIntervalSince(lastWord) > 4 { sure = max(sure, sentTo - 6000) }
                 // Chữ gốc về đúng thứ tự, nên trước khúc đang mở là đã nghe hết.
                 if let open { sure = pairs != nil ? max(reported, open) : min(max(sure, reported), max(reported, open)) }
+                // Phim đã có người nghe rồi thì máy chủ trả luôn câu của mấy phút tới; phần chưa gửi tiếng thì chưa chắc đủ câu.
+                sure = min(sure, max(reported, sentTo))
                 guard !cues.isEmpty || sure > reported + 1500 else { return (nil, news) }
                 let start = reported
                 reported = max(reported, sure)
