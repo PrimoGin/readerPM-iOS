@@ -1,0 +1,110 @@
+import XCTest
+
+/// Bấm thử Thư viện của Bản 15 với file mẫu do `thu.yml` chép sẵn vào máy: xem ảnh, đọc chữ, lưới, gom bản, danh sách, phim thu nhỏ, chương.
+final class LibraryTests: XCTestCase {
+    private let app = XCUIApplication()
+
+    private func shoot(_ name: String) {
+        let folder = ProcessInfo.processInfo.environment["OUT"] ?? "/tmp"
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: folder).appendingPathComponent(name + ".png"))
+    }
+
+    private func any(_ words: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
+    }
+
+    private func button(_ words: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
+    }
+
+    private func tap(_ words: String, _ wait: Double = 10) {
+        let it = button(words)
+        XCTAssertTrue(it.waitForExistence(timeout: wait), "không thấy nút \(words)")
+        if it.exists { it.tap() }
+        sleep(1)
+    }
+
+    private func start(_ extra: [String] = []) {
+        app.terminate()
+        app.launchArguments = ["-tab", "0", "-library.source", "Trên máy", "-movies.lookUp", "NO"] + extra
+        app.launch()
+        XCTAssertTrue(button("mau").waitForExistence(timeout: 20), "không thấy thư mục mẫu")
+        button("mau").tap()
+        XCTAssertTrue(any("chuong").waitForExistence(timeout: 10), "không mở được thư mục mẫu")
+    }
+
+    func testViewers() {
+        continueAfterFailure = true
+        start()
+        shoot("bam-tv-1-thu-muc")
+        tap("anh-1")
+        sleep(2)
+        shoot("bam-tv-2-anh")
+        app.swipeLeft()
+        sleep(2)
+        XCTAssertTrue(app.navigationBars.matching(NSPredicate(format: "identifier CONTAINS '2/2'")).firstMatch.exists, "vuốt không sang ảnh 2")
+        tap("Xong")
+        tap("ghi-chu")
+        XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 5), "không đọc được file chữ")
+        shoot("bam-tv-3-chu")
+        tap("Xong")
+
+        // Hai bản cùng mã nằm chung một dòng, bấm vào thì hỏi.
+        XCTAssertTrue(any("2 bản").exists, "không gom hai bản cùng mã")
+        tap("ZZZQ-001")
+        sleep(1)
+        shoot("bam-tv-4-hai-ban")
+        tap("Huỷ", 3)
+
+        // Danh sách của tôi, đánh dấu đã xem.
+        button("chuong").press(forDuration: 1.3)
+        sleep(1)
+        shoot("bam-tv-5-menu")
+        tap("Thêm vào Danh sách")
+        button("chuong").press(forDuration: 1.3)
+        sleep(1)
+        tap("Đánh dấu đã xem")
+        shoot("bam-tv-6-da-xem")
+        app.navigationBars.buttons.firstMatch.tap()
+        sleep(1)
+        shoot("bam-tv-7-thu-vien")
+        tap("Danh sách của tôi")
+        XCTAssertTrue(any("chuong").waitForExistence(timeout: 5), "phim không vào danh sách")
+        shoot("bam-tv-8-danh-sach")
+        app.navigationBars.buttons.firstMatch.tap()
+        sleep(1)
+        tap("Xem gì hôm nay")
+        sleep(2)
+        shoot("bam-tv-9-xem-gi")
+        tap("Bỏ qua")
+        shoot("bam-tv-10-bo-qua")
+    }
+
+    func testSmallPlayer() {
+        continueAfterFailure = true
+        start(["-library.grid", "YES"])
+        shoot("bam-nho-1-luoi")
+        tap("chuong")
+        sleep(5)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)).tap()
+        sleep(1)
+        shoot("bam-nho-2-phim")
+        if !button("Chương").exists { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)).tap() }
+        tap("Chương", 4)
+        shoot("bam-nho-3-chuong")
+        tap("Đoạn giữa", 4)
+        sleep(1)
+        if !button("Thêm").exists { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)).tap() }
+        tap("Thêm", 4)
+        tap("Thu nhỏ trong app", 4)
+        sleep(2)
+        shoot("bam-nho-4-thu-nho")
+        app.tabBars.buttons.element(boundBy: 3).tap()
+        sleep(1)
+        shoot("bam-nho-5-tab-khac")
+        if !button("toàn màn hình").exists { app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.8)).tap() }
+        tap("toàn màn hình", 4)
+        sleep(2)
+        shoot("bam-nho-6-to-lai")
+    }
+}

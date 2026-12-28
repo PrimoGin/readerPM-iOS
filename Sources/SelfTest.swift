@@ -234,6 +234,8 @@ private final class SelfTest {
         await test("đọc trước tiếng phim đúng mốc giờ", seconds: 200) { try await self.soundTimes() }
         await test("file đang tải phát qua máy chủ trong máy") { try await self.streaming() }
         await test("chỉnh chữ nghe được") { try self.speechText() }
+        await test("file đăng nhập của Android") { try self.loginFile() }
+        await test("gom bản cùng mã") { try self.versions() }
         await test("chọn bộ dịch") { try await self.translatorChoice() }
         await test("trình phát: phụ đề sớm muộn", seconds: 60) { try await self.subtitleOffset() }
         await test("trình phát: cỡ và chỗ phụ đề trong phim", seconds: 120) { try await self.insideSubtitle() }
@@ -1643,6 +1645,28 @@ private final class SelfTest {
             throw Wrong(text: "phim \(seconds) giây, rãnh \(tracks)")
         }
         return String(format: "%.1f giây, ", seconds) + tracks.joined(separator: "+")
+    }
+
+    /// File mẫu khoá theo đúng cách bản Android làm (số liệu bịa), rồi tự khoá và mở lại.
+    private func loginFile() throws -> String {
+        let sample = Data("PKCRED1\nAAECAwQFBgcICQoLDA0ODwABAgMEBQYHCAkKCxB8Fsq3/i5b7IoFjklpne55MTxPNaEBRvFlYJmsezm/cmO/s9vpKG6HcES/Tva1lEXTmpJu0k8cpoPJpLJYbhp0L1OhD2ysObHWxtfiZvdfEijgbROI5Or+cPyEM5ras94OsEFoFaHzIacJaQ13Q9yc7M/iGjY0ZHSpsDEFrwdY8+T4niLPKjZu0dKE0KOtxezCJE5wq8Iyz4rywM6UPwHtXwjcFxDM2KG4tVD4APiWtZZGzKc/utFhPrRahkLB1fUaQQttwI/Anj6NE+xRueQL2ntyMwgXp2gWlEBjzgE4EnksJ4h7dwVmX9wnmoXReKVW0slSAJaEzw==".utf8)
+        let nas = try LoginFile.read(sample, "mật khẩu").list("nas")
+        guard nas.first?.text("name") == "Nhà", nas.first?.number("port") == 2121, nas.first?.flag("qb") == true else { throw Wrong(text: "đọc file Android sai") }
+        do {
+            _ = try LoginFile.read(sample, "sai")
+            throw Wrong(text: "sai mật khẩu mà vẫn mở")
+        } catch is LoginFile.WrongPassword {}
+        let mine = try LoginFile.lock(["pikpak": ["username": "thử"]], "abc123")
+        guard LoginFile.isLocked(mine), try LoginFile.read(mine, "abc123").object("pikpak")?.text("username") == "thử" else { throw Wrong(text: "tự khoá rồi không mở được") }
+        return "đọc được file Android, sai mật khẩu thì báo, tự khoá mở lại đúng"
+    }
+
+    private func versions() throws -> String {
+        func film(_ name: String, _ size: Int64) -> LibraryEntry { LibraryEntry(NasFile(name: name, path: name, isFolder: false, size: size, modified: nil), server: nil) }
+        let files = [film("ZZZQ-001.mp4", 10), film("phim nha.mp4", 5), film("zzzq-001 4K.mkv", 90), film("ZZZQ-002.mp4", 7)]
+        let all = FilmGroup.make(files, groups: true)
+        guard all.map(\.versions.count) == [2, 1, 1], all[0].main.size == 90, FilmGroup.make(files, groups: false).count == 4 else { throw Wrong(text: "gom sai: \(all.map(\.versions.count))") }
+        return "gom 2 bản, bản nặng đứng trước"
     }
 
     /// Máy chủ giả: mỗi vé tải được một số mẩu rồi trả 404, xin lại danh sách thì có vé mới.
