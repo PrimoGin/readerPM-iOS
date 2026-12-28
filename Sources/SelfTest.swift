@@ -3,6 +3,7 @@ import AVFoundation
 import CryptoKit
 import Network
 import SwiftUI
+import UniformTypeIdentifiers
 import VLCKitSPM
 import WebKit
 
@@ -239,6 +240,18 @@ private final class SelfTest {
         await test("SubtitleCat: đọc trang, thứ tự phim Nhật") { try self.catPages() }
         await test("SubtitleCat: trang thật", seconds: 90) { try await self.catLive() }
         await test("thư mục phụ đề: cất, tìm, đổi tên, xoá") { try self.subtitleFolder() }
+        await test("mở phim từ app Tệp: iOS biết loại file") {
+            let mine = (Bundle.main.infoDictionary?["CFBundleDocumentTypes"] as? [JSONMap])?.first?["LSItemContentTypes"] as? [String] ?? []
+            var seen: [String] = [], bad: [String] = []
+            for ext in ["mp4", "mkv", "webm", "avi", "ts", "mov", "wmv", "flv", "rmvb"] {
+                let type = UTType(filenameExtension: ext)
+                seen.append("\(ext) \(type?.identifier ?? "?")")
+                if let type, mine.contains(where: { UTType($0).map(type.conforms) ?? false }) { continue }
+                bad.append(seen.last ?? ext)
+            }
+            guard bad.isEmpty else { throw Wrong(text: "app không nhận: " + bad.joined(separator: ", ")) }
+            return seen.joined(separator: ", ")
+        }
         await test("PikPak dịch: ghép lời gốc với bản dịch") { try self.pairedLines() }
         await test("so sánh hai phụ đề") { try await self.compareSubtitles() }
         await test("kiểu chữ: câu không mất dòng") {

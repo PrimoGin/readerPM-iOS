@@ -56,7 +56,29 @@ targets:
           - CFBundleTypeName: Video
             CFBundleTypeRole: Viewer
             LSHandlerRank: Alternate
-            LSItemContentTypes: [public.movie, public.video, public.mpeg-4, public.mpeg-2-transport-stream, org.matroska.mkv, public.avi]
+            LSItemContentTypes: [public.movie, public.video, public.mpeg-4, public.mpeg-2-transport-stream, public.avi, org.matroska.mkv, org.webmproject.webm, com.microsoft.windows-media-wmv, com.adobe.flash.video, com.real.realmedia-vbr]
+        # iOS không tự biết các loại này: thiếu thì nút Chia sẻ và app Tệp không hiện readerPM cho file .mkv.
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: org.matroska.mkv
+            UTTypeDescription: Phim MKV
+            UTTypeConformsTo: [public.movie]
+            UTTypeTagSpecification: { public.filename-extension: [mkv], public.mime-type: [video/x-matroska] }
+          - UTTypeIdentifier: org.webmproject.webm
+            UTTypeDescription: Phim WebM
+            UTTypeConformsTo: [public.movie]
+            UTTypeTagSpecification: { public.filename-extension: [webm], public.mime-type: [video/webm] }
+          - UTTypeIdentifier: com.microsoft.windows-media-wmv
+            UTTypeDescription: Phim WMV
+            UTTypeConformsTo: [public.movie]
+            UTTypeTagSpecification: { public.filename-extension: [wmv], public.mime-type: [video/x-ms-wmv] }
+          - UTTypeIdentifier: com.adobe.flash.video
+            UTTypeDescription: Phim FLV
+            UTTypeConformsTo: [public.movie]
+            UTTypeTagSpecification: { public.filename-extension: [flv], public.mime-type: [video/x-flv] }
+          - UTTypeIdentifier: com.real.realmedia-vbr
+            UTTypeDescription: Phim RMVB
+            UTTypeConformsTo: [public.movie]
+            UTTypeTagSpecification: { public.filename-extension: [rmvb, rm], public.mime-type: [application/vnd.rn-realmedia-vbr] }
         NSLocalNetworkUsageDescription: readerPM cần vào mạng nhà để mở phim trên NAS.
         NSCameraUsageDescription: Trang web anh đang mở muốn dùng máy ảnh.
         NSMicrophoneUsageDescription: Trang web anh đang mở muốn dùng micro.
