@@ -4,6 +4,7 @@ Bàn giao cho phiên làm app iPhone. Viết 22/12/2026 11:30. **Đọc mục 0 
 Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ ghi tên secret.
 
 ## 0. Trạng thái
+- **Đang bàn cho Bản 15 (28/12, chưa viết mã, chưa được phép dựng):** mục 42, chờ Sơn chọn.
 - **Bản mới nhất: Bản 14** (26/12 21:54, thẻ `ban-14`, commit `20a3815`, CFBundleVersion 14, 55,7 MB; đã mở gói kiểm, đủ thư viện; Sơn 21:34: "Build"). Gồm mục 41: trình duyệt đi thẳng trước, xin HTTP/3 khi mạng cắt TCP, hỏng mới qua cổng trong máy, cổng hỏng thì quay về đi thẳng. Releases còn 12, 13, 14. **ĐANG CHỜ SƠN THỬ** trên Wi-Fi nhà: bật Tự vượt chặn, mở lại trang hỏng hôm 26/12, còn hỏng thì gửi nhật ký mạng (Cài đặt → Duyệt web → Mạng và DNS). Phim của trang đó nhiều khả năng vẫn cần 4G (mục 40).
 - **Bản 13** (26/12 18:14, thẻ `ban-13`, commit `5698aec`, CFBundleVersion 13, 55,7 MB; đã mở gói kiểm, đủ thư viện; Sơn 17:58: "build"). Gồm: mạng của trình duyệt và nhật ký mạng (mục 34, 37, 38), ba chỗ mạng theo Android mới nhất (mục 39), mục Cài đặt nhóm 1 và 2 (mục 36). **ĐANG CHỜ SƠN THỬ:** vào google.com và trang hay hỏng trên cả Wi-Fi lẫn 4G; đổi Wi-Fi sang 4G lúc đang xem trang; để app nằm nền vài phút rồi quay lại; đổi DNS và cách tách gói xem có lưu ngay không. Trang vẫn không vào thì Sơn bấm chép nhật ký mạng (trang lỗi, hoặc Cài đặt → Duyệt web → Mạng và DNS) gửi lại. Nhóm 3 ở mục 35 chưa được chọn. Releases giữ Bản 11, 12, 13. Muốn dựng Bản 14 phải chờ Sơn nói "build".
 - **Sơn thử Bản 13 trên iPhone thật (26/12 18:39, iOS 27.0.1, Wi-Fi): "Anh vào được bình thường với ios".** Nhật ký: trang hiện sau 0,2–0,9 giây, app nằm nền 134 giây rồi quay lại vẫn vào được. **Nhưng lần này đang tắt tách gói, dùng DNS của máy và tắt Tự vượt chặn**, tức là đi thẳng như Safari, không qua cổng trong máy. Đường vượt chặn (mục 34, 37, 39), 4G và đổi mạng giữa chừng **chưa thử trên máy thật**; đã nhờ Sơn bật Tự vượt chặn, hỏng thì gửi nhật ký.
@@ -622,3 +623,17 @@ Cùng một trang (sau Cloudflare), cùng Wi-Fi: đi thẳng hiện sau 0,3–0,
 - Mạng cắt TCP: trang vào bằng HTTP/3 sau 2,8 giây. DNS sai: vào qua cổng sau 1,9 giây, lần sau 0,6 giây. Máy chủ im lặng: 10 giây. Khung con bị chặn: tự đổi đường sau 8,5 giây. Tải phim qua cổng hỏng: lần hai đi thẳng bằng HTTP/3, 1,3 giây. Trang không có thật: báo lỗi sau 1,3 giây.
 - **Đừng dùng `macos-15-intel` cho các bài HTTP/3:** ở máy đó file lớn tải bằng HTTP/3 đứng giữa chừng, cả khi dùng `URLSession` trần, còn trang nhỏ vẫn được. Mã y hệt chạy trên `macos-15` thì đạt.
 **Chưa thử:** Wi-Fi và 4G thật của Sơn, đổi mạng giữa chừng. Phim của trang bị chặn trên Wi-Fi nhà nhiều khả năng vẫn không phát (mục 40).
+
+## 42. Đối chiếu với bản Android ngày 28/12 (`docs/HANDOFF-iOS-28-12.md` ở nhánh Android `claude/project-thread-4u05yu`; chỉ đọc mã, chưa sửa)
+| # | Việc | iPhone hiện nay |
+|---|---|---|
+| 1 | Ô kiểm tra Cloudflare | **Thiếu, dễ bị y như Android.** `CaptureScript` thay `fetch`, `XMLHttpRequest.open`, `Worker`, `createObjectURL` ở mọi khung, không chừa `challenges.cloudflare.com` hay `/cdn-cgi/challenge-platform/`. `PagePlayerScript`, `AdPageScript`, `Scriptlets` cũng chạy mọi khung; quy tắc chặn mạng chưa chừa hai chỗ đó. Chưa mở `https://browser-compat.turnstile.workers.dev` để xác nhận |
+| 2 | SubtitleCat | Tìm, tải, bật ngay trong trình phát: có. Link không có `/` đầu: mẫu lọc đã nhận. Thiếu: báo riêng "có kết quả mà không đọc được", đọc trước 8 bản để đưa bản có tiếng Việt lên đầu, số trang trong tên file. **Lỗi chắc theo mã:** tên lưu chỉ gồm tiếng + tên bản, hai bản cùng tên thì file sau đè file trước (`SavedSubtitles.save`) |
+| 3 | Kiểu chữ | Có cỡ và vị trí. Thiếu màu, phông, nét, viền, đổ bóng, nền. Tên tuỳ chọn `--freetype-…` trong VLCKit chưa kiểm |
+| 4 | Dọn chữ Nhật lặp, bỏ dòng rên thở | Thiếu. `SpeechText.isNoise` chỉ bỏ "The.", "I", một chữ lẻ |
+| 5 | Câu Nhật tối đa 4 giây | Thiếu. `max_speech_duration` = 15 cho mọi tiếng |
+| 6 | Bảng tên cho Hy-MT3 | Không cần, iPhone không có Hy-MT3 |
+| 7 | Tự sang tập kế | Có từ Bản 12 |
+
+- Đề xuất: Bản 15 làm 1, 2, 4, 5 và 3 (mục 3 vẽ minh hoạ cho Sơn duyệt trước).
+- Sơn từng báo iPhone không tải được một mô hình (nghi DPDFNet). Kiểm 28/12: file trên máy chủ còn, đúng cỡ và SHA-256 khai trong app. Chưa biết nguyên nhân, cần dòng chữ báo lỗi trên máy.
