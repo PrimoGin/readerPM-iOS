@@ -387,7 +387,7 @@ final class BrowserTab: NSObject, Identifiable {
     private func applyZoom() {
         let kept = (UserDefaults.standard.dictionary(forKey: Self.zoomKey) as? [String: Double])?[site] ?? 1
         if zoom != kept { zoom = kept }
-        if web?.pageZoom != kept { web?.pageZoom = kept }
+        if let web, Double(web.pageZoom) != kept { web.pageZoom = kept }
     }
 
     // MARK: - Dịch trang, chế độ đọc
