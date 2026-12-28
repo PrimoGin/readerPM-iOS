@@ -40,13 +40,6 @@ struct RootView: View {
                 .tabChrome("Cài đặt", icon: "slider.horizontal.3").tag(3)
         }
         .tint(Palette.tabActive)
-        .environment(pikpak)
-        .environment(nas)
-        .environment(catalog)
-        .environment(translators)
-        .environment(playback)
-        .environment(downloads)
-        .environment(browser)
         .onChange(of: scenePhase, initial: true) {
             if scenePhase == .active {
                 Task { await WebTunnel.shared.apply() }
@@ -63,7 +56,7 @@ struct RootView: View {
             if scenePhase != .inactive { PickedEar.inBackground(scenePhase == .background) }
         }
         .task { if let text = PickedEar.recover() { message = text } }
-        .overlay { if playback.isSmall, let film = playback.current { MiniPlayer(model: film).environment(playback).id(ObjectIdentifier(film)) } }
+        .overlay { if playback.isSmall, let film = playback.current { MiniPlayer(model: film).id(ObjectIdentifier(film)) } }
         .overlay { if Privacy.shared.isOn && scenePhase != .active { PrivacyCover() } }
         .onChange(of: downloads.pageToOpen) { if downloads.pageToOpen != nil { tab = 1 } }
         .onChange(of: pikpak.shareToOpen) { if pikpak.shareToOpen != nil { tab = 0 } }
@@ -129,7 +122,6 @@ struct RootView: View {
                 default: TorrentScreen(server: SelfTestData.ftp)
                 }
             }
-            .environment(pikpak).environment(nas).environment(downloads).environment(catalog).environment(playback).environment(translators).environment(browser)
         }
         #endif
         .alert("readerPM", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
@@ -144,9 +136,16 @@ struct RootView: View {
         .captchaSheet(pikpak, active: (playback.current == nil || playback.isSmall) && !pikpak.captchaInSheet)
         .fullScreenCover(item: Binding(get: { playback.isSmall ? nil : playback.current }, set: { _ in })) { player in
             PlayerView(model: player)
-                .environment(playback)
                 .captchaSheet(pikpak, active: true)
         }
+        // Phải đứng cuối cùng: trình phát, khung thu nhỏ và mọi bảng mở ra ở trên mới nhận được. Màn nào thiếu một thứ là văng app.
+        .environment(pikpak)
+        .environment(nas)
+        .environment(catalog)
+        .environment(translators)
+        .environment(playback)
+        .environment(downloads)
+        .environment(browser)
     }
 
     /// Mở phim từ app Tệp hoặc nút Chia sẻ: phát thẳng file gốc, không chép.

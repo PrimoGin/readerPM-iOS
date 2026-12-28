@@ -69,9 +69,16 @@ struct PlayerView: View {
         .onAppear(perform: hideLater)
         #if DEBUG
         .task {
-            guard CommandLine.arguments.contains("--panel") else { return }
+            guard CommandLine.arguments.contains("--panel") || CommandLine.arguments.contains("--mo") else { return }
             try? await Task.sleep(for: .seconds(4))
-            panel = .subtitle
+            guard CommandLine.arguments.contains("--mo") else { return panel = .subtitle }
+            switch CommandLine.arguments.last {
+            case "tim": searchesSubtitles = true
+            case "thu-muc": opensFolder = true
+            case "ten": editsNames = true
+            case "am-thanh": panel = .audio
+            default: panel = .subtitle
+            }
         }
         #endif
         .onChange(of: model.isPlaying) { showControls() }

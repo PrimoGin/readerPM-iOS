@@ -100,6 +100,15 @@ jobs:
             for i in $(seq 1 16); do sleep 3; xcrun simctl io "$sim" screenshot "ra/nho-$i.png" >/dev/null 2>&1; dan "nho-$i"; done; xcrun simctl terminate "$sim" $id || true
             chup kieu-chu 15 --screen kieu-chu; chup dang-nhap 15 --screen dang-nhap
           fi
+          if [[ "$BAI" == *mở\ bảng* ]]; then
+            cp research/tieng/chuong.mkv "$(xcrun simctl get_app_container "$sim" $id data)/Documents/chuong.mkv"
+            for bang in phu-de tim thu-muc ten am-thanh; do
+              xcrun simctl launch "$sim" $id --so-sanh --mo $bang >/dev/null
+              for i in 1 2; do sleep 13; xcrun simctl io "$sim" screenshot "ra/mo-$bang-$i.png" >/dev/null 2>&1; dan "mo-$bang-$i"; done
+              if xcrun simctl spawn "$sim" launchctl list | grep -q "UIKitApplication:$id"; then echo "ĐẠT  mở bảng $bang: app còn chạy"; else echo "HỎNG mở bảng $bang: app văng"; fi
+              xcrun simctl terminate "$sim" $id || true
+            done
+          fi
           if [[ "$BAI" == *so\ sánh* ]]; then
             cp research/tieng/chuong.mkv "$(xcrun simctl get_app_container "$sim" $id data)/Documents/chuong.mkv"
             for cho in 12 22; do chup "so-sanh-$cho" $cho --so-sanh; chup "so-sanh-bang-$cho" $cho --so-sanh --panel; done
