@@ -4,8 +4,8 @@ Bàn giao cho phiên làm app iPhone. Viết 22/12/2026 11:30. **Đọc mục 0 
 Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ ghi tên secret.
 
 ## 0. Trạng thái
-- **Chờ Bản 18 (29/12, chưa dựng):** "Nhờ PikPak nghe và dịch" hiện chữ ngay, bớt chờ, thêm nút Chép số đo (mục 48). Đã đạt trên giả lập, chưa thử máy chủ PikPak thật. Chỉ dựng khi Sơn nói "build".
-- **Bản mới nhất: Bản 17** (28/12 21:57, thẻ `ban-17`, commit `f0c7efd`, CFBundleVersion 17, 56,4 MB, đã mở gói kiểm; Sơn 21:43: "build"). Gồm mục 46 (hết văng khi tìm SubtitleCat trong trình phát) và mục 47. Releases còn 15, 16, 17. **ĐANG CHỜ SƠN THỬ** danh sách cuối mục 47. Bản 18 phải chờ Sơn nói "build".
+- **Bản mới nhất: Bản 18** (29/12 05:38, thẻ `ban-18`, commit `63ec6a8`, CFBundleVersion 18, 56,5 MB, đã mở gói kiểm; Sơn 04:54: "BUILD"). Gồm mục 48: PikPak nghe và dịch hiện chữ ngay, bớt chờ, nút Chép số đo. Releases còn 16, 17, 18. **ĐANG CHỜ SƠN THỬ** với máy chủ PikPak thật. Bản 19 phải chờ Sơn nói "build".
+- **Bản 17** (28/12 21:57, thẻ `ban-17`, commit `f0c7efd`, CFBundleVersion 17, 56,4 MB, đã mở gói kiểm; Sơn 21:43: "build"). Gồm mục 46 (hết văng khi tìm SubtitleCat trong trình phát) và mục 47. **CÒN CHỜ SƠN THỬ** danh sách cuối mục 47.
 - **Bản 16** (28/12 16:16, thẻ `ban-16`, commit `de8f61f`, CFBundleVersion 16, đã mở gói kiểm; Sơn 15:03: "Dựng và build cả 4 đi em"). Gồm 4 việc ở mục 45. Kết quả thử ở mục 47.
 - **Bản 15** (28/12 12:13, thẻ `ban-15`, commit `f36e536`, CFBundleVersion 15, 56,4 MB; đã mở gói kiểm, đủ thư viện, phông, Readability; Sơn 08:14: "Em viết hết từ 1 đến 27 luôn, build rồi test sửa sau"). Gồm mọi mục 1–27, xem mục 44. Sơn chưa báo kết quả thử, danh sách ở cuối mục 44.
 - **Bản 14** (26/12 21:54, thẻ `ban-14`, commit `20a3815`, CFBundleVersion 14, 55,7 MB; đã mở gói kiểm, đủ thư viện; Sơn 21:34: "Build"). Gồm mục 41: trình duyệt đi thẳng trước, xin HTTP/3 khi mạng cắt TCP, hỏng mới qua cổng trong máy, cổng hỏng thì quay về đi thẳng. Releases còn 12, 13, 14. **ĐANG CHỜ SƠN THỬ** trên Wi-Fi nhà: bật Tự vượt chặn, mở lại trang hỏng hôm 26/12, còn hỏng thì gửi nhật ký mạng (Cài đặt → Duyệt web → Mạng và DNS). Phim của trang đó nhiều khả năng vẫn cần 4G (mục 40).
@@ -753,7 +753,7 @@ Bài thử: "PikPak dịch", `bam-tim` (`LibraryTests/testSearch`), "cầm dọc
 **Đã vào Bản 17** (dựng 28/12 21:57). Trước khi dựng rà lại mã, thêm: phim mở từ nút Chia sẻ chép ngoài luồng chính.
 **Sơn thử Bản 17 theo thứ tự:** (1) đang xem phim → Tìm trên SubtitleCat, tải một bản, câu dài đủ dòng; (2) Dịch bằng … khi xem; (3) phim PikPak → Nhờ PikPak nghe và dịch, xem dịch có khớp lời nói không; (4) Trên máy → Mở file, chụp dòng chữ cuối màn nếu có ghi mã ký; (5) So sánh hai bản; (6) Thư mục phụ đề; (7) kiểu chữ. Còn nợ từ trước: tải phim web hay 404, đăng nhập bằng cửa sổ, câu ngắn phim Nhật (nghe trên máy), file đăng nhập với máy Android.
 
-## 48. "Nhờ PikPak nghe và dịch" chậm (Sơn 29/12 01:23, thử Bản 17), đã sửa, CHƯA dựng
+## 48. "Nhờ PikPak nghe và dịch" chậm (Sơn 29/12 01:23, thử Bản 17), đã vào Bản 18
 Sơn: app PikPak dịch rất mượt; app mình để PikPak nghe rồi Gemini dịch thì ra chữ, chuyển sang PikPak nghe và dịch thì lâu. Đã đối chiếu với `AiSubtitle.java`.
 **Vì sao chậm (đọc từ mã, chưa đo trên máy chủ thật):**
 1. Android hiện mảnh dịch ngay khi tới, cả mảnh chưa chốt. Bản 17 giữ cả khúc tới khi khúc gốc sau bắt đầu, vì `hasMore` gần như luôn đúng lúc phim nói liên tục (tin nào cũng có chữ gốc chưa chốt).
@@ -766,3 +766,4 @@ Sơn: app PikPak dịch rất mượt; app mình để PikPak nghe rồi Gemini 
 - `Speech/PikPakTrace.swift`: số đo của lượt nghe (nối, chữ đầu, độ trễ, bản dịch có giờ hay không), không có lời phim hay tên phim. Nút "Chép số đo" ở bảng Phụ đề khi đang dùng PikPak.
 **Bài thử:** "PikPak dịch" có thêm máy chủ websocket giả (`FakeRelay`), nghe đúng tốc độ phim, luôn kèm chữ chưa chốt. Lượt 52358386275 (giả lập): chữ đầu và đủ để phát sau 3,8 giây; cả kiểu có chữ gốc lẫn chỉ có bản dịch đều ra đủ câu; năm bảng "mở bảng" đạt.
 **Chưa thử với máy chủ thật.** Bản 18 Sơn thử: phim PikPak, bật kiểu này, xem 2–3 phút, tua một lần; còn chậm hay lệch thì bấm Chép số đo gửi lại.
+- Rà lại trước khi dựng, sửa thêm (`63ec6a8`): `PairedLines.isBehind`, lời gốc tới trước vài câu mà bản dịch tới chậm thì chờ 4 giây mới cắt, để câu dịch tới sau không mất giờ. Lượt 52393738247 đạt.
