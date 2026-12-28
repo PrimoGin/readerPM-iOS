@@ -90,6 +90,31 @@ final class LibraryTests: XCTestCase {
         shoot("bam-tv-10-bo-qua")
     }
 
+    /// Tìm rồi mở một thư mục trong kết quả: ô tìm không được đè lên thanh tiêu đề, quay lại vẫn còn chữ đã gõ.
+    func testSearch() {
+        continueAfterFailure = true
+        app.launchArguments = ["-tab", "0", "-library.source", "Trên máy", "-movies.lookUp", "NO"]
+        app.launch()
+        tap("Tìm kiếm", 20)
+        let field = app.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 8), "không thấy ô tìm")
+        sleep(1)
+        shoot("bam-tim-1")
+        field.typeText("mau")
+        sleep(1)
+        shoot("bam-tim-2")
+        tap("mau")
+        sleep(2)
+        shoot("bam-tim-3")
+        XCTAssertTrue(app.navigationBars["mau"].exists, "không vào được thư mục")
+        XCTAssertFalse(app.textFields.firstMatch.exists, "ô tìm còn nằm trên thư mục")
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "bàn phím còn mở")
+        app.navigationBars.buttons.firstMatch.tap()
+        sleep(1)
+        XCTAssertEqual(app.textFields.firstMatch.value as? String, "mau", "quay lại mất chữ đã gõ")
+        shoot("bam-tim-4")
+    }
+
     func testZSmallPlayer() {
         continueAfterFailure = true
         start(["-library.grid", "YES"])

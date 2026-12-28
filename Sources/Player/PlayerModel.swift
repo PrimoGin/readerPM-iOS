@@ -466,7 +466,7 @@ final class PlayerModel: NSObject, Identifiable {
             return stopWaiting(plays: true)
         }
         // Máy chủ PikPak trả chữ theo giờ thật, đợi đủ một phút thì lâu.
-        let most: Int64 = subtitles.heard?.kind == .pikpak ? 12_000 : 60_000
+        let most: Int64 = subtitles.heard?.kind.isPikPak == true ? 12_000 : 60_000
         let need = duration > 0 ? min(most, max(0, duration - position - 5000)) : most
         let ready = min(need, subtitles.ready(from: position))
         if ready >= need { return stopWaiting(plays: true) }

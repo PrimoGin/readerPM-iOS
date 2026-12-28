@@ -239,6 +239,7 @@ private final class SelfTest {
         await test("SubtitleCat: đọc trang, thứ tự phim Nhật") { try self.catPages() }
         await test("SubtitleCat: trang thật", seconds: 90) { try await self.catLive() }
         await test("thư mục phụ đề: cất, tìm, đổi tên, xoá") { try self.subtitleFolder() }
+        await test("PikPak dịch: ghép lời gốc với bản dịch") { try self.pairedLines() }
         await test("so sánh hai phụ đề") { try await self.compareSubtitles() }
         await test("kiểu chữ: câu không mất dòng") {
             var count = 0
@@ -1754,6 +1755,42 @@ private final class SelfTest {
         SavedSubtitles.tie(renamed, to: other)
         guard SavedSubtitles.list(other) == [renamed] else { throw Wrong(text: "chọn file cho phim khác mà không nhớ") }
         return "dồn file của bản trước, cất, nhận theo phim và theo mã, đổi tên giữ phim và giờ, chọn cho phim khác, xoá"
+    }
+
+    /// Các mảnh chữ theo đúng thứ tự máy chủ gửi: khúc gốc có giờ, rồi bản dịch của khúc đó.
+    private func pairedLines() throws -> String {
+        var lines = PairedLines(), out: [Cue] = []
+        // Khúc 1: hai câu gốc, hai câu dịch.
+        out += lines.hear("こんにちは。", 1000, 2000)
+        out += lines.hear("元気ですか？", 2100, 3500)
+        lines.translate("Xin chào. ", at: 0)
+        guard lines.isTranslated, lines.isSettled else { throw Wrong(text: "chưa nhận bản dịch") }
+        lines.translate("Em khoẻ không?", at: 0)
+        // Khúc 2 bắt đầu thì khúc 1 xong. Hai câu gốc mà dịch gộp một câu.
+        out += lines.hear("そうだね。", 5000, 6000)
+        guard out.map(\.vi) == ["Xin chào.", "Em khoẻ không?"], out.map(\.start) == [1000, 2100] else { throw Wrong(text: "khúc 1 sai: \(out)") }
+        out += lines.hear("行こう。", 6100, 7000)
+        lines.translate("Ừ, mình đi thôi.", at: 0)
+        // Khúc 3: câu bị cắt đôi, dịch cũng tới làm hai lần.
+        out += lines.hear("今日は", 9000, 9600)
+        guard out.count == 3, out[2].vi == "Ừ, mình đi thôi.", out[2].start == 5000, out[2].end == 7000 else { throw Wrong(text: "khúc 2 sai: \(out)") }
+        lines.translate("Hôm nay ", at: 0)
+        out += lines.hear("天気がいい。", 9700, 10_800)
+        lines.translate("trời đẹp.", at: 0)
+        out += lines.cut()
+        guard out.count == 4, out[3].vi == "Hôm nay trời đẹp.", out[3].start == 9000, out[3].end == 10_800 else { throw Wrong(text: "khúc 3 sai: \(out)") }
+        // Không có bản dịch thì vẫn giữ lời gốc; không có lời gốc thì vẫn hiện bản dịch; câu quá dài thì chia.
+        out = lines.hear("ありがとうございます。", 20_000, 21_000) + lines.cut()
+        guard out.count == 1, out[0].vi == nil, lines.start == nil else { throw Wrong(text: "thiếu bản dịch thì sai: \(out)") }
+        lines.translate("Chỉ có bản dịch.", at: 30_000)
+        out = lines.cut()
+        guard out.first?.text == "Chỉ có bản dịch.", out.first?.start == 30_000 else { throw Wrong(text: "thiếu lời gốc thì sai: \(out)") }
+        _ = lines.hear(String(repeating: "長い話です、", count: 9), 40_000, 60_000)
+        let long = (1...40).map { "chữ\($0)" }.joined(separator: " ")
+        lines.translate(long, at: 0)
+        out = lines.cut()
+        guard out.count > 1, out.compactMap(\.vi).joined(separator: " ") == long, out.first?.start == 40_000, out.last?.end == 60_000 else { throw Wrong(text: "chia câu dài sai: \(out)") }
+        return "đúng câu đúng giờ, khúc bị cắt đôi ghép lại, câu dài chia \(out.count) dòng"
     }
 
     private func compareSubtitles() async throws -> String {

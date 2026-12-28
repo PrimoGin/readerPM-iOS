@@ -37,9 +37,12 @@ final class PikPakEar: FilmEar, @unchecked Sendable {
     private let lock = NSLock()
     private var current = -1
     private var session: Session?
+    /// Xin máy chủ dịch luôn sang tiếng Việt.
+    private let translates: Bool
 
-    init(ask: @escaping @Sendable () async throws -> PikPakVoice, quota: @escaping @Sendable (String) -> Void,
+    init(translates: Bool, ask: @escaping @Sendable () async throws -> PikPakVoice, quota: @escaping @Sendable (String) -> Void,
          report: @escaping @Sendable (Hearer.Event) -> Void) {
+        self.translates = translates
         self.ask = ask
         self.report = report
         told = quota
@@ -56,7 +59,7 @@ final class PikPakEar: FilmEar, @unchecked Sendable {
             do {
                 let voice = try await ask()
                 told(voice.quota)
-                let new = Session(voice, sound, run: id, from: from, report)
+                let new = Session(voice, sound, translates: translates, run: id, from: from, report)
                 let isMine = lock.withLock {
                     guard current == id else { return false }
                     session = new
@@ -103,18 +106,21 @@ final class PikPakEar: FilmEar, @unchecked Sendable {
         /// Cộng vào giờ máy chủ trả về, khi nó đếm từ lúc mở kết nối chứ không theo giờ phim.
         private var shift: Int64?
         private var line: (start: Int64, end: Int64, text: String)?
+        /// Có khi máy chủ dịch luôn: dùng thay cho `line`.
+        private var pairs: PairedLines?
         private var hasMore = false
         private var lastWord = Date()
         private var reported: Int64 = -1
         private var votes: [String: Int] = [:]
         private var language = ""
 
-        init(_ voice: PikPakVoice, _ sound: SoundReader, run: Int, from: Int64, _ report: @escaping @Sendable (Hearer.Event) -> Void) {
+        init(_ voice: PikPakVoice, _ sound: SoundReader, translates: Bool, run: Int, from: Int64, _ report: @escaping @Sendable (Hearer.Event) -> Void) {
             self.voice = voice
             self.sound = sound
             self.run = run
             self.from = from
             self.report = report
+            pairs = translates ? PairedLines() : nil
             var request = URLRequest(url: voice.socket, timeoutInterval: 20)
             request.setValue("Bearer " + voice.token, forHTTPHeaderField: "Authorization")
             link = URLSession.shared.webSocketTask(with: request)
@@ -123,12 +129,13 @@ final class PikPakEar: FilmEar, @unchecked Sendable {
         func start() {
             link.resume()
             let media = URLComponents(url: sound.address, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "g" }?.value ?? ""
-            let hello: JSONMap = [
+            var hello: JSONMap = [
                 "type": "start", "gcid": voice.gcid, "file_id": voice.fileId,
                 "media_id": media.wholeMatch(of: #/[0-9A-Fa-f]{40}/#) != nil ? media.uppercased() : voice.gcid,
                 "audio_format": "pcm_s16le", "sample_rate": 16_000, "num_channels": 1,
                 "enable_endpoint_detection": false, "enable_language_identification": true,
             ]
+            if pairs != nil { hello["target_language"] = "vi" }
             if let data = try? JSONSerialization.data(withJSONObject: hello) { link.send(.string(String(decoding: data, as: UTF8.self))) { _ in } }
             listen()
             let thread = Thread { [self] in pump() }
@@ -245,10 +252,15 @@ final class PikPakEar: FilmEar, @unchecked Sendable {
                 hasMore = false
                 for token in body.list("tokens") {
                     let text = token.text("text")
-                    if text.isEmpty || text == "<fin>" || text == "<end>" || token.text("translation_status") == "translation" { continue }
+                    let isDone = token.text("translation_status") == "translation"
+                    if text.isEmpty || text == "<fin>" || text == "<end>" || (isDone && pairs == nil) { continue }
                     lastWord = Date()
                     guard token.flag("is_final") else {
                         hasMore = true
+                        continue
+                    }
+                    if isDone {
+                        pairs?.translate(text, at: token["start_ms"] == nil ? max(reported, sentTo - 3000) : time(token).start)
                         continue
                     }
                     let spoken = String(token.text("language").lowercased().prefix(2))
@@ -265,10 +277,9 @@ final class PikPakEar: FilmEar, @unchecked Sendable {
             tell(cues)
         }
 
-        /// Ghép các mảnh chữ thành câu. Gọi khi đang giữ khoá.
-        private func add(_ text: String, _ token: JSONMap) -> [Cue] {
-            var out: [Cue] = []
-            var start = token["start_ms"] == nil ? line?.end ?? sentTo - 1500 : token.number("start_ms")
+        /// Giờ của một mảnh chữ, tính theo phim. Gọi khi đang giữ khoá.
+        private func time(_ token: JSONMap) -> (start: Int64, end: Int64) {
+            var start = token["start_ms"] == nil ? line?.end ?? pairs?.end ?? sentTo - 1500 : token.number("start_ms")
             var end = token["end_ms"] == nil ? start + 400 : token.number("end_ms")
             if token["start_ms"] != nil {
                 if shift == nil {
@@ -279,7 +290,15 @@ final class PikPakEar: FilmEar, @unchecked Sendable {
                 start += shift ?? 0
                 end += shift ?? 0
             }
-            if let had = line, start - had.end > 700 || had.text.count > 60 || Self.endsSentence(had.text) { out += cut() }
+            return (start, end)
+        }
+
+        /// Ghép các mảnh chữ thành câu. Gọi khi đang giữ khoá.
+        private func add(_ text: String, _ token: JSONMap) -> [Cue] {
+            let (start, end) = time(token)
+            if pairs != nil { return pairs?.hear(text, start, end) ?? [] }
+            var out: [Cue] = []
+            if let had = line, start - had.end > 700 || had.text.count > 60 || PairedLines.endsSentence(had.text) { out += cut() }
             if var had = line {
                 had.text += text
                 had.end = max(had.end, end)
@@ -291,13 +310,17 @@ final class PikPakEar: FilmEar, @unchecked Sendable {
         }
 
         private func cut() -> [Cue] {
+            if pairs != nil { return pairs?.cut() ?? [] }
             guard let had = line else { return [] }
             line = nil
             return SpeechText.cues(HeardWords.tidy(had.text), from: had.start, to: had.end)
         }
 
-        private static func endsSentence(_ text: String) -> Bool {
-            text.trimmingCharacters(in: .whitespaces).last.map { ".?!。？！…".contains($0) } ?? false
+        /// Câu đang ghép đã đủ chưa. Có dịch thì chờ bản dịch của nó tới, lâu quá mới thôi.
+        private var isReady: Bool {
+            let quiet = Date().timeIntervalSince(lastWord)
+            if let pairs { return pairs.start != nil && quiet > (pairs.isSettled ? 0.7 : pairs.isTranslated ? 2.5 : 6) }
+            return line.map { PairedLines.endsSentence($0.text) || quiet > 2 } ?? false
         }
 
         /// Báo phần đã chắc. Im lặng cũng là đã nghe: chữ về chậm nhất vài giây sau tiếng.
@@ -305,10 +328,11 @@ final class PikPakEar: FilmEar, @unchecked Sendable {
             let part = lock.withLock { () -> ([Cue], Int64, Int64)? in
                 guard reported >= 0 else { return nil }
                 var cues = ready
-                if let had = line, !hasMore, Self.endsSentence(had.text) || Date().timeIntervalSince(lastWord) > 2 { cues += cut() }
+                if !hasMore && isReady { cues += cut() }
                 var sure = cues.map(\.end).max() ?? reported
-                if line == nil && !hasMore && Date().timeIntervalSince(lastWord) > 4 { sure = max(sure, sentTo - 6000) }
-                if let had = line { sure = min(max(sure, reported), max(reported, had.start)) }
+                let open = line?.start ?? pairs?.start
+                if open == nil && !hasMore && Date().timeIntervalSince(lastWord) > 4 { sure = max(sure, sentTo - 6000) }
+                if let open { sure = min(max(sure, reported), max(reported, open)) }
                 guard !cues.isEmpty || sure > reported + 1500 else { return nil }
                 let start = reported
                 reported = max(reported, sure)

@@ -91,6 +91,9 @@ final class SubtitleModel {
         isRestoring = false
     }
 
+    /// Bản dịch do PikPak gửi kèm lời nghe được: không gọi Gemini hay Groq.
+    var isTranslatedByPikPak: Bool { heard?.kind == .pikpakVi }
+
     var canTranslate: Bool { (heard.map { !$0.isVietnamese } ?? false) || (selected != nil && !cues.isEmpty && language != "vi") }
 
     /// Trình phát cho biết lấy tiếng phim ở đâu; đặt trước khi mở phim.
@@ -371,6 +374,7 @@ final class SubtitleModel {
         }
         language = String(heard.language.prefix(2)) // "yue" thành "yu"
         let lines = heard.lines
+        if isTranslatedByPikPak { for line in lines { if let text = line.vi { done[line.id] = text } } }
         ids = lines.map(\.id)
         // Chữ ở lại thêm một chút sau khi nói xong, nhưng không đè câu sau.
         cues = lines.indices.map { i in
@@ -384,7 +388,7 @@ final class SubtitleModel {
     func ready(from place: Int64) -> Int64 {
         guard let heard else { return .max }
         var until = heard.end(from: place)
-        if translates && canTranslate && !gaveUp,
+        if translates && canTranslate && !gaveUp && !isTranslatedByPikPak,
            let i = cues.indices.first(where: { cues[$0].end > place && cues[$0].start < until && done[ids[$0]] == nil }) {
             until = max(place, cues[i].start)
         }
@@ -427,8 +431,9 @@ final class SubtitleModel {
     private func refreshText() {
         let source = shown.map { cues[$0].text }.joined(separator: "\n")
         // Chỉ hiện bản dịch khi đủ mọi câu đang chồng nhau, khỏi lẫn hai tiếng.
-        let ready = translates && canTranslate && !shown.isEmpty && shown.allSatisfy { !(done[ids[$0]] ?? "").isEmpty }
-        let target = ready ? shown.compactMap { done[ids[$0]] }.joined(separator: "\n") : ""
+        let ready = (translates || isTranslatedByPikPak) && canTranslate && !shown.isEmpty && shown.allSatisfy { !(done[ids[$0]] ?? "").isEmpty }
+        var target = ready ? shown.compactMap { done[ids[$0]] }.joined(separator: "\n") : ""
+        if target == source { target = "" } // máy chủ không gửi chữ gốc: khỏi hiện hai dòng giống nhau
         if original != source { original = source }
         if translated != target { translated = target }
         if !source.isEmpty { lastSeen = (source, target) }
@@ -446,6 +451,7 @@ final class SubtitleModel {
         }
         note = nil
         gaveUp = false
+        guard !isTranslatedByPikPak else { return engine = nil }
         working = Task { await translateLoop() }
     }
 

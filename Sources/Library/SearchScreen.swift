@@ -112,7 +112,8 @@ struct SearchScreen: View {
     @Environment(Catalog.self) private var catalog
     @Environment(Playback.self) private var playback
     @State private var text = ""
-    @State private var searching = true
+    /// Ô tìm tự vẽ: ô của hệ thống còn mở mà vào thư mục thì nằm đè lên thanh tiêu đề của thư mục.
+    @FocusState private var types: Bool
 
     var body: some View {
         let found = index.matches(text)
@@ -148,19 +149,48 @@ struct SearchScreen: View {
                         .padding(.top, 40)
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.vertical, 12)
         }
         .scrollDismissesKeyboard(.immediately)
+        .safeAreaInset(edge: .top, spacing: 0) { field }
         .background(Palette.background.ignoresSafeArea())
         .navigationTitle("Tìm trong \(source.rawValue)")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(Palette.background, for: .navigationBar)
-        .searchable(text: $text, isPresented: $searching, placement: .navigationBarDrawer(displayMode: .always),
-                    prompt: "Tên phim, gõ không dấu cũng được")
-        .autocorrectionDisabled()
-        .textInputAutocapitalization(.never)
         // Phim trên máy đọc rất nhanh nên lần nào cũng đọc lại, khỏi sót phim vừa chép vào.
-        .onAppear { index.build(source, catalog: catalog, again: source == .local) }
+        .onAppear {
+            index.build(source, catalog: catalog, again: source == .local)
+            if text.isEmpty { types = true }
+        }
+        .onDisappear { types = false }
+    }
+
+    private var field: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "magnifyingglass").foregroundStyle(Palette.textMuted)
+            TextField("", text: $text, prompt: Text("Tên phim, gõ không dấu cũng được").foregroundStyle(Palette.textMuted))
+                .focused($types)
+                .submitLabel(.done)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .foregroundStyle(Palette.text)
+                .frame(minHeight: 48)
+            if !text.isEmpty {
+                Button {
+                    text = ""
+                    types = true
+                } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Palette.textMuted).frame(width: 40, height: 48) }
+                    .accessibilityLabel("Xoá chữ")
+            }
+        }
+        .padding(.leading, 14)
+        .padding(.trailing, text.isEmpty ? 14 : 2)
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Palette.fieldBorder))
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .background(Palette.background)
     }
 
     private var status: String {

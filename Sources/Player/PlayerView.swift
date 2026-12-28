@@ -77,6 +77,9 @@ struct PlayerView: View {
             case "thu-muc": opensFolder = true
             case "ten": editsNames = true
             case "am-thanh": panel = .audio
+            case "doc":
+                model.rotate()
+                model.pause()
             default: panel = .subtitle
             }
         }
@@ -126,6 +129,8 @@ struct PlayerView: View {
     private var controls: some View {
         VStack(spacing: 0) {
             topBar
+            // Cầm dọc thì thanh trên không đủ chỗ: nhãn xuống dòng riêng, tên phim hiện được dài hơn.
+            if height != .compact { badgeButton.frame(maxWidth: .infinity, alignment: .trailing).padding(.trailing, 8) }
             Spacer(minLength: 0)
             HStack(spacing: 48) {
                 icon("gobackward.10", "Lùi 10 giây", size: 28, box: 56) { model.jump(-1); hideLater() }
@@ -161,6 +166,22 @@ struct PlayerView: View {
         }
     }
 
+    @ViewBuilder private var badgeButton: some View {
+        if let badge {
+            Button { panel = .subtitle } label: {
+                Text(badge)
+                    .font(.footnote.weight(.semibold))
+                    .lineLimit(1)
+                    .fixedSize()
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 34)
+                    .background(Palette.accentButton, in: Capsule())
+                    .frame(minHeight: 44)
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
     private var topBar: some View {
         HStack(spacing: 2) {
             icon("chevron.left", "Đóng", size: 20) { model.close() }
@@ -169,17 +190,7 @@ struct PlayerView: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            if let badge {
-                Button { panel = .subtitle } label: {
-                    Text(badge)
-                        .font(.footnote.weight(.semibold))
-                        .padding(.horizontal, 14)
-                        .frame(minHeight: 34)
-                        .background(Palette.accentButton, in: Capsule())
-                        .frame(minHeight: 44)
-                }
-                .buttonStyle(.plain)
-            }
+            if height == .compact { badgeButton }
             icon("rotate.right", "Xoay màn hình", size: 19) { model.rotate(); hideLater() }
             icon("captions.bubble", "Phụ đề", size: 19) { panel = .subtitle }
             icon("speaker.wave.2", "Âm thanh", size: 19) { panel = .audio }
@@ -200,8 +211,12 @@ struct PlayerView: View {
 
     /// "AI · Groq" (minh hoạ số 5), hoặc "Dịch · Groq" với file phụ đề rời.
     private var badge: String? {
+        #if DEBUG
+        if let sample = UserDefaults.standard.string(forKey: "nhan") { return sample }
+        #endif
         let subtitles = model.subtitles
         let engine = subtitles.translates ? subtitles.engine?.rawValue : nil
+        if subtitles.isTranslatedByPikPak { return "AI · PikPak" }
         if subtitles.heard != nil { return engine.map { "AI · " + $0 } ?? "Phụ đề AI" }
         return engine.map { "Dịch · " + $0 }
     }

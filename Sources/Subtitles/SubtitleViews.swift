@@ -134,7 +134,10 @@ struct SubtitlePanel: View {
                 }
 
                 header("Dịch")
-                if subtitles.canTranslate {
+                if subtitles.isTranslatedByPikPak {
+                    Text("PikPak đang dịch phim này.").font(.footnote).foregroundStyle(Palette.textMuted).padding(.vertical, 6)
+                    Toggle("Hiện cả tiếng gốc", isOn: $subtitles.showsOriginal).frame(minHeight: 48)
+                } else if subtitles.canTranslate {
                     Toggle("Dịch sang tiếng Việt", isOn: $subtitles.translates).frame(minHeight: 48)
                     if subtitles.translates {
                         Toggle("Hiện cả tiếng gốc", isOn: $subtitles.showsOriginal).frame(minHeight: 48)

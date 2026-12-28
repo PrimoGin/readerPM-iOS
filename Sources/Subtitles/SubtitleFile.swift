@@ -6,6 +6,8 @@ struct Cue: Hashable, Sendable {
     let start: Int64
     let end: Int64
     let text: String
+    /// Bản dịch có sẵn, khi PikPak vừa nghe vừa dịch.
+    var vi: String?
 }
 
 /// Đọc file SRT, WebVTT, ASS/SSA. Chuyển từ `SubFile.java`.
