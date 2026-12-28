@@ -76,6 +76,16 @@ struct RootView: View {
             playback.current?.hearFilm(.foreign)
         }
         .task {
+            // Mở phim, thu nhỏ rồi (tham số thứ hai là "to-lai") mở to lại.
+            guard CommandLine.arguments.contains("--nho") else { return }
+            playback.play(PlayItem(source: .local, fileId: "chuong.mkv", folderId: "", name: "chuong.mkv"), folder: [])
+            try? await Task.sleep(for: .seconds(6))
+            playback.shrink()
+            guard CommandLine.arguments.contains("to-lai") else { return }
+            try? await Task.sleep(for: .seconds(4))
+            playback.expand()
+        }
+        .task {
             // Tới lúc hết tập 1 của thư mục "thu" do bài thử để lại.
             guard CommandLine.arguments.contains("--next"), let list = try? await catalog.list(.local(path: "thu")), let first = list.first(where: \.isVideo) else { return }
             playback.play(first.playItem, folder: list)
@@ -95,6 +105,8 @@ struct RootView: View {
                 case "tai-khoan": PikPakAccount()
                 case "khong-co": MissingMovies()
                 case "loi": CrashLogScreen()
+                case "kieu-chu": SubtitleLookScreen()
+                case "dang-nhap": LoginFileScreen()
                 case "speed": SpeedScreen()
                 case "speech": SpeechScreen()
                 case "chat": TelegramChatScreen(sample: TelegramTalk(sample: SelfTestData.chat))

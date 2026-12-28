@@ -94,6 +94,10 @@ jobs:
           }
           if [[ "$BAI" == *chia*sẻ* ]]; then chup chia-se 6 --screen share; chup link-chia-se 5 --screen shares; fi
           if [[ "$BAI" == *trình\ phát* ]]; then chup bang-phu-de 12 --panel --player noi.mp4; chup nghe 5 --screen speech; fi
+          if [[ "$BAI" == *thu\ nhỏ* ]]; then
+            cp research/tieng/chuong.mkv "$(xcrun simctl get_app_container "$sim" $id data)/Documents/chuong.mkv"
+            chup nho-1 11 --nho; chup nho-2 11 -tab 3 --nho; chup nho-3 16 --nho to-lai; chup kieu-chu 6 --screen kieu-chu; chup dang-nhap 6 --screen dang-nhap
+          fi
           if [[ "$BAI" == *mạng* ]]; then chup mang 5 --screen mang; chup nhat-ky 5 --screen nhat-ky; fi
           if [[ "$BAI" == *cài\ đặt* ]]; then
             chup cai-dat 5 -tab 3; chup cai-dat-web 5 -tab 3 -cuon web; chup cai-dat-phim 5 -tab 3 -cuon phim; chup cai-dat-app 5 -tab 3 -cuon app

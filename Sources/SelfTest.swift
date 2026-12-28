@@ -202,7 +202,7 @@ private final class SelfTest {
             } catch let error as URLError { return errorText(error) ?? "mã \(error.code.rawValue)" }
             throw Wrong(text: "vẫn trả lời")
         }
-        WebTunnel.shared.change(.init())
+        WebTunnel.shared.change(.init(rescues: false)) // để trình duyệt đi qua cổng
         await test("trình duyệt đi qua proxy") { try await self.browser() }
         await networkTests()
         await directTests()
@@ -1188,7 +1188,8 @@ private final class SelfTest {
         web.navigationDelegate = watch
         guard let url = URL(string: "https://www.example.com/") else { return "" }
         let start = Date()
-        web.load(URLRequest(url: url))
+        // Bài khác vừa mở trang này thì WebKit lấy từ bộ nhớ, không gọi mạng, trông như không qua cổng.
+        web.load(URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData))
         while web.title?.isEmpty != false {
             try await Task.sleep(for: .milliseconds(200))
             if watch.text.contains("hỏng") || Date().timeIntervalSince(start) > 50 {
