@@ -8,6 +8,8 @@ struct SubtitleSearchSheet: View {
     @Environment(Translators.self) private var translators
     @State private var text = ""
     @State private var results: [SubtitleCat.Result]?
+    /// Vừa tìm theo mã phim Nhật: bản từ tiếng Nhật đứng đầu.
+    @State private var isJapanese = false
     @State private var opened: SubtitleCat.Result?
     @State private var languages: [SubtitleCat.Language] = []
     @State private var busy = false
@@ -66,6 +68,9 @@ struct SubtitleSearchSheet: View {
         VStack(alignment: .leading, spacing: 8) {
             Button { open(result) } label: {
                 VStack(alignment: .leading, spacing: 3) {
+                    if isJapanese, result.id == results?.first?.id, result.place < 2 {
+                        Text("Nên chọn để dịch").font(.footnote.weight(.semibold)).foregroundStyle(Palette.accent2)
+                    }
                     Text(result.title).multilineTextAlignment(.leading)
                     if result.languages != nil {
                         Text(result.hasVietnamese ? "Có tiếng Việt" : "Chưa có tiếng Việt")
@@ -115,10 +120,13 @@ struct SubtitleSearchSheet: View {
         guard !words.isEmpty else { return }
         opened = nil
         run {
-            let found = try await SubtitleCat.search(words)
+            let japanese = MovieCode.find(words) != nil
+            var found = try await SubtitleCat.search(words)
+            if japanese { found = SubtitleCat.fromJapaneseFirst(found) }
+            isJapanese = japanese
             results = found
-            // Danh sách hiện ngay, xem xong bản nào có tiếng Việt thì xếp lại.
-            let sorted = await SubtitleCat.withLanguages(found)
+            // Danh sách hiện ngay, xem xong bản nào có tiếng Việt thì ghi thêm.
+            let sorted = await SubtitleCat.withLanguages(found, japanese: japanese)
             if !Task.isCancelled && opened == nil { results = sorted }
         }
     }
@@ -145,7 +153,9 @@ struct SubtitleSearchSheet: View {
         run {
             let data = try await SubtitleCat.download(language)
             guard model.item == item else { return } // đã sang tập khác
-            try model.subtitles.add(data, name: [language.label, result.number, result.title].filter { !$0.isEmpty }.joined(separator: " · "), for: item)
+            // Tên file như bản Android; số của trang để hai bản cùng phim không đè nhau.
+            let film = MovieCode.find(item.name) ?? MovieCode.find(result.title) ?? String(result.title.prefix(40)).replacingOccurrences(of: " · ", with: " ")
+            try model.subtitles.add(data, name: "\(film) · SubtitleCat \(result.number) · \(language.label)", for: item, asMain: translates)
             if translates { model.subtitles.translates = true }
             dismiss()
         }

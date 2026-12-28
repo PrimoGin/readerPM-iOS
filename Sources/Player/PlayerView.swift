@@ -15,6 +15,7 @@ struct PlayerView: View {
     @State private var panel: Panel?
     @State private var scrub: Double?
     @State private var searchesSubtitles = false
+    @State private var opensFolder = false
     @State private var editsNames = false
     @State private var resumesAfterSearch = false
     @State private var hideTask: Task<Void, Never>?
@@ -54,6 +55,11 @@ struct PlayerView: View {
             if resumesAfterSearch && !model.isPlaying { model.togglePlay() }
         } content: {
             SubtitleSearchSheet(model: model)
+        }
+        .sheet(isPresented: $opensFolder) {
+            if resumesAfterSearch && !model.isPlaying { model.togglePlay() }
+        } content: {
+            SubtitleFolderSheet(model: model)
         }
         .sheet(isPresented: $editsNames) {
             if resumesAfterSearch && !model.isPlaying { model.togglePlay() }
@@ -463,6 +469,11 @@ struct PlayerView: View {
                         resumesAfterSearch = model.isPlaying
                         model.pause()
                         searchesSubtitles = true
+                    }, folder: {
+                        self.panel = nil
+                        resumesAfterSearch = model.isPlaying
+                        model.pause()
+                        opensFolder = true
                     }, names: {
                         self.panel = nil
                         resumesAfterSearch = model.isPlaying

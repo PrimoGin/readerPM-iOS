@@ -19,6 +19,8 @@ final class SubtitleModel {
         let source: Source
         /// Tên khớp với phim, không phải chỉ nằm cùng thư mục.
         let belongs: Bool
+        /// Dòng nhỏ dưới tên: phụ đề lấy từ đâu.
+        var detail = ""
 
         var savedFile: URL? { if case let .saved(file) = source { return file } else { return nil } }
 
@@ -31,7 +33,7 @@ final class SubtitleModel {
 
         init(saved file: URL) {
             id = "saved:" + file.lastPathComponent
-            name = file.deletingPathExtension().lastPathComponent
+            (name, detail) = SavedSubtitles.label(file.lastPathComponent)
             source = .saved(file)
             belongs = true
         }
@@ -49,6 +51,12 @@ final class SubtitleModel {
     /// Câu đang hiện.
     private(set) var original = ""
     private(set) var translated = ""
+    /// Bản B khi so sánh hai phụ đề, và câu đang hiện của nó.
+    private(set) var second: String?
+    private(set) var secondText = ""
+    var isComparing: Bool { second != nil }
+    /// Có ít nhất một file nữa để đặt cạnh bản đang bật.
+    var canCompare: Bool { choices.count > 1 || (heard != nil && !choices.isEmpty) }
     /// Bảng tên riêng của thư mục phim này.
     private(set) var names: [FixedName] = []
     /// Câu gần nhất đã hiện, để chép tên từ đó.
@@ -110,6 +118,9 @@ final class SubtitleModel {
     @ObservationIgnored private var filmTime: Int64 = 0
     @ObservationIgnored private var position: Int64 = 0
     @ObservationIgnored private var shown: [Int] = []
+    @ObservationIgnored private var secondCues: [Cue] = []
+    @ObservationIgnored private var secondOffset: Int64 = 0
+    @ObservationIgnored private var secondLoading: Task<Void, Never>?
     @ObservationIgnored private var loading: Task<Void, Never>?
     @ObservationIgnored private var working: Task<Void, Never>?
     @ObservationIgnored private var cacheFile: URL?
@@ -146,19 +157,95 @@ final class SubtitleModel {
         }
     }
 
-    /// Phụ đề vừa tải: cất cho phim này rồi bật luôn.
-    func add(_ data: Data, name: String, for item: PlayItem) throws {
-        let choice = Choice(saved: try SavedSubtitles.save(data, name: name, for: item))
-        choices.removeAll { $0.id == choice.id }
-        choices.insert(choice, at: 0)
-        select(choice.id)
+    /// Phụ đề vừa tải: cất cho phim này rồi bật luôn. `asMain`: để dịch khi xem, nên phải là bản A.
+    func add(_ data: Data, name: String, ext: String = "srt", for item: PlayItem, asMain: Bool = false) throws {
+        bring(try SavedSubtitles.save(data, name: name, ext: ext, for: item), asMain: asMain)
+    }
+
+    /// Anh chọn một file trong thư mục phụ đề cho phim này.
+    func use(_ file: URL, for item: PlayItem) {
+        SavedSubtitles.tie(file, to: item)
+        bring(file)
+    }
+
+    private func bring(_ file: URL, asMain: Bool = false) {
+        let choice = Choice(saved: file)
+        if let at = choices.firstIndex(where: { $0.id == choice.id }) { choices[at] = choice } else { choices.insert(choice, at: 0) }
+        // Đang so sánh thì bản mới đứng vào chỗ B, giữ bản A.
+        if isComparing && !asMain && choice.id != selected { compare(with: choice.id) } else { select(choice.id) }
     }
 
     func removeSaved(_ choice: Choice) {
         guard let file = choice.savedFile else { return }
-        SavedSubtitles.remove(file)
-        if selected == choice.id { select(nil) }
-        choices.removeAll { $0.id == choice.id }
+        do {
+            try SavedSubtitles.remove(file)
+            forget(file)
+        } catch { note = "Chưa xoá được: " + (errorText(error) ?? "bị ngắt") }
+    }
+
+    /// File vừa bị xoá khỏi thư mục phụ đề.
+    func forget(_ file: URL) {
+        let id = Choice(saved: file).id
+        if second == id { compare(with: nil) }
+        if selected == id { select(nil) }
+        choices.removeAll { $0.id == id }
+    }
+
+    /// File vừa đổi tên: đang hiện thì vẫn hiện tiếp.
+    func renamed(_ old: URL, _ new: URL) {
+        let was = Choice(saved: old).id, now = Choice(saved: new)
+        guard let at = choices.firstIndex(where: { $0.id == was }) else { return }
+        choices[at] = now
+        if selected == was { selected = now.id }
+        if second == was { second = now.id }
+    }
+
+    // MARK: - So sánh hai bản
+
+    /// Bật: giữ bản đang xem làm A, lấy file kế tiếp làm B. Tắt: còn lại bản A.
+    func toggleCompare() {
+        if isComparing { return compare(with: nil) }
+        if selected == nil && heard == nil { select(choices.first?.id) }
+        compare(with: choices.first { $0.id != selected }?.id)
+    }
+
+    /// Bấm một file trong bảng Phụ đề.
+    func choose(_ id: String) {
+        guard isComparing else { return select(id) }
+        if id == selected { swap() } else { compare(with: id) }
+    }
+
+    func swap() {
+        guard let a = selected, let b = second else { return }
+        select(b)
+        compare(with: a)
+    }
+
+    private func compare(with id: String?) {
+        secondLoading?.cancel()
+        second = id
+        secondCues = []
+        secondText = ""
+        guard let id, let source = choices.first(where: { $0.id == id })?.source else { return second = nil }
+        secondOffset = SubtitleOffset.load(film + "|" + id)
+        secondLoading = Task {
+            do {
+                let (read, _) = await SubtitleFile.read(try await load(source))
+                guard !Task.isCancelled else { return }
+                if read.isEmpty { note = "File của bản B trống hoặc không đọc được." }
+                secondCues = read
+                render()
+            } catch {
+                if !Task.isCancelled { note = "Chưa tải được bản B: " + (errorText(error) ?? "bị ngắt") }
+            }
+        }
+    }
+
+    private func load(_ source: Choice.Source) async throws -> Data {
+        switch source {
+        case let .entry(entry): return try await catalog.data(of: entry, limit: SubtitleFile.maxBytes)
+        case let .saved(file): return try Data(contentsOf: file)
+        }
     }
 
     func close() {
@@ -177,6 +264,7 @@ final class SubtitleModel {
     }
 
     func select(_ id: String?) {
+        compare(with: nil)
         loading?.cancel()
         working?.cancel()
         heard?.close()
@@ -200,12 +288,7 @@ final class SubtitleModel {
         isLoading = true
         loading = Task {
             do {
-                let data: Data
-                switch source {
-                case let .entry(entry): data = try await catalog.data(of: entry, limit: SubtitleFile.maxBytes)
-                case let .saved(file): data = try Data(contentsOf: file)
-                }
-                let (read, spoken) = await SubtitleFile.read(data)
+                let (read, spoken) = await SubtitleFile.read(try await load(source))
                 guard !Task.isCancelled else { return }
                 isLoading = false
                 if read.isEmpty {
@@ -230,7 +313,10 @@ final class SubtitleModel {
 
     /// Bật máy nghe cho phim này.
     func hear(_ kind: HeardFilm.Kind, language: String = "", fixed: Bool = false) {
+        // Đang so sánh thì phụ đề AI đứng vào chỗ A, giữ bản B.
+        let beside = second
         select(nil)
+        defer { if let beside, heard != nil { compare(with: beside) } }
         guard let soundSource, !film.isEmpty else { return }
         let new = HeardFilm(kind, film: film, track: track, language: language, fixed: fixed, voice: pikPakVoice, source: soundSource)
         new.onChange = { [weak self] in self?.heardMore() }
@@ -313,7 +399,20 @@ final class SubtitleModel {
         render()
     }
 
+    /// Những câu đang hiện ở giờ `time`; `cues` xếp theo giờ bắt đầu.
+    static func shown(_ cues: [Cue], at time: Int64) -> [Int] {
+        // Câu cuối cùng đã bắt đầu, rồi lùi vài câu để bắt những câu chồng nhau.
+        var low = 0, high = cues.count
+        while low < high {
+            let mid = (low + high) / 2
+            if cues[mid].start <= time { low = mid + 1 } else { high = mid }
+        }
+        return (max(0, low - 6)..<low).filter { cues[$0].end > time }
+    }
+
     private func render() {
+        let other = secondCues.isEmpty ? "" : Self.shown(secondCues, at: filmTime - secondOffset).map { secondCues[$0].text }.joined(separator: "\n")
+        if secondText != other { secondText = other }
         let time = filmTime - offset
         position = time
         guard !cues.isEmpty else {
@@ -321,13 +420,7 @@ final class SubtitleModel {
             if !translated.isEmpty { translated = "" }
             return
         }
-        // Câu cuối cùng đã bắt đầu, rồi lùi vài câu để bắt những câu chồng nhau.
-        var low = 0, high = cues.count
-        while low < high {
-            let mid = (low + high) / 2
-            if cues[mid].start <= time { low = mid + 1 } else { high = mid }
-        }
-        shown = (max(0, low - 6)..<low).filter { cues[$0].end > time }
+        shown = Self.shown(cues, at: time)
         refreshText()
     }
 

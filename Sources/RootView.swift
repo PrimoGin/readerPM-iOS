@@ -76,6 +76,17 @@ struct RootView: View {
             playback.current?.hearFilm(.foreign)
         }
         .task {
+            // Mở phim có hai phụ đề rồi bật so sánh; thêm `--panel` thì mở cả bảng Phụ đề.
+            guard CommandLine.arguments.contains("--so-sanh") else { return }
+            let film = PlayItem(source: .local, fileId: "chuong.mkv", folderId: "", name: "chuong.mkv")
+            for (name, text) in [("SubtitleCat 889 · Tiếng Nhật", "今日はとても天気がいいですね、散歩に行きましょう。"), ("SubtitleCat 912 · Tiếng Việt", "Hôm nay trời đẹp quá, mình đi dạo nhé!")] {
+                _ = try? SavedSubtitles.save(Data("1\n00:00:00,000 --> 00:02:00,000\n\(text)\n".utf8), name: "ZZZQ-001 · " + name, for: film)
+            }
+            playback.play(film, folder: [])
+            try? await Task.sleep(for: .seconds(2))
+            playback.current?.subtitles.toggleCompare()
+        }
+        .task {
             // Mở phim, thu nhỏ rồi (tham số thứ hai là "to-lai") mở to lại.
             guard CommandLine.arguments.contains("--nho") else { return }
             playback.play(PlayItem(source: .local, fileId: "chuong.mkv", folderId: "", name: "chuong.mkv"), folder: [])
@@ -106,6 +117,7 @@ struct RootView: View {
                 case "khong-co": MissingMovies()
                 case "loi": CrashLogScreen()
                 case "kieu-chu": SubtitleLookScreen()
+                case "thu-muc-phu-de": SubtitleFolderScreen()
                 case "dang-nhap": LoginFileScreen()
                 case "speed": SpeedScreen()
                 case "speech": SpeechScreen()

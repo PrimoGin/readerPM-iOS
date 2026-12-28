@@ -236,6 +236,10 @@ private final class SelfTest {
         await test("chỉnh chữ nghe được") { try self.speechText() }
         await test("file đăng nhập của Android") { try self.loginFile() }
         await test("gom bản cùng mã") { try self.versions() }
+        await test("SubtitleCat: đọc trang, thứ tự phim Nhật") { try self.catPages() }
+        await test("SubtitleCat: trang thật", seconds: 90) { try await self.catLive() }
+        await test("thư mục phụ đề: cất, tìm, đổi tên, xoá") { try self.subtitleFolder() }
+        await test("so sánh hai phụ đề") { try await self.compareSubtitles() }
         await test("kiểu chữ: câu không mất dòng") {
             var count = 0
             for text in ["Hôm nay trời đẹp quá,\nmình đi dạo nhé!", "Ừ.", "Anh nói với em là chiều nay tàu cập bến muộn hai tiếng, nên cứ thong thả mà ăn cơm đã.", "今日はとても天気がいいですね"] {
@@ -1680,6 +1684,106 @@ private final class SelfTest {
         let mine = try LoginFile.lock(["pikpak": ["username": "thử"]], "abc123")
         guard LoginFile.isLocked(mine), try LoginFile.read(mine, "abc123").object("pikpak")?.text("username") == "thử" else { throw Wrong(text: "tự khoá rồi không mở được") }
         return "đọc được file Android, sai mật khẩu thì báo, tự khoá mở lại đúng"
+    }
+
+    /// Trang mẫu tự viết theo đúng cách SubtitleCat ghi link: không có gạch chéo đầu, có gạch chéo, và địa chỉ đầy đủ.
+    private func catPages() throws -> String {
+        func row(_ link: String, _ name: String, _ from: String) -> String {
+            "<tr><td><a href=\"\(link)\">\(name)</a> (translated from \(from))</td><td>12 downloads</td><td>3 languages</td></tr>"
+        }
+        let html = "<p>4 subtitles found</p><table>" + row("subs/1/A en.html", "bản một", "English") + row("/subs/22/B.html", "bản hai", "Korean")
+            + row("https://www.subtitlecat.com/subs/333/C 繁中.html", "bản ba", "Chinese (Traditional)") + row("subs/4/D.html", "bản bốn", "Japanese") + "</table>"
+        let all = SubtitleCat.results(in: html), sorted = SubtitleCat.fromJapaneseFirst(all)
+        guard all.map(\.number) == ["1", "22", "333", "4"] else { throw Wrong(text: "đọc danh sách sai: \(all.map(\.number))") }
+        guard sorted.map(\.number) == ["4", "333", "22", "1"] else { throw Wrong(text: "thứ tự sai: \(sorted.map(\.from))") }
+        func pick(_ from: String, _ codes: [String]) -> String {
+            let page = codes.map { "<a href='/subs/1/x-\($0).srt'>Download</a>" }.joined()
+            return SubtitleCat.Result(SubtitleCat.Result(title: "x", page: all[0].page, info: "", from: from), SubtitleCat.languages(in: page)).source?.code ?? "không"
+        }
+        let picks = [pick("ko", ["en", "ja", "ko", "vi"]), pick("ko", ["en", "zh-CN", "ja"]), pick("", ["vi", "en", "zh-CN"]), pick("ja", ["en", "vi"]), pick("", ["vi", "es-419"]), pick("", ["vi"])]
+        guard picks == ["ko", "ja", "zh-cn", "en", "es-419", "không"] else { throw Wrong(text: "chọn bản gốc sai: \(picks)") }
+        return "đọc đủ 4 bản, Nhật, Trung, Hàn rồi Anh; bản gốc để dịch: \(picks.joined(separator: ", "))"
+    }
+
+    private func catLive() async throws -> String {
+        let found = try await SubtitleCat.search("spirited away")
+        guard let first = found.first else { throw Wrong(text: "trang thật không ra bản nào") }
+        let read = await SubtitleCat.withLanguages(found, japanese: false)
+        guard let one = read.first(where: { !($0.languages ?? []).isEmpty }), let language = one.source ?? one.languages?.first else { throw Wrong(text: "\(found.count) bản nhưng không đọc được tiếng nào") }
+        let (cues, spoken) = await SubtitleFile.read(try await SubtitleCat.download(language))
+        guard cues.count > 50 else { throw Wrong(text: "file tải về chỉ có \(cues.count) câu") }
+        return "\(found.count) bản (bản đầu số \(first.number)), \(read.filter(\.hasVietnamese).count) bản có tiếng Việt; tải bản \(language.code) được \(cues.count) câu, tiếng \(spoken)"
+    }
+
+    private static let srtA = "1\n00:00:01,000 --> 00:00:30,000\nBản thứ nhất: hôm nay trời đẹp quá, mình đi dạo nhé!\n\n2\n00:00:31,000 --> 00:01:30,000\nCâu sau của bản thứ nhất\n"
+    private static let srtB = "1\n00:00:01,000 --> 00:00:30,000\nBản thứ hai: trời hôm nay đẹp, ta ra ngoài đi bộ đi.\n\n2\n00:00:31,000 --> 00:01:30,000\nCâu sau của bản thứ hai\n"
+
+    private func subtitleFolder() throws -> String {
+        let one = PlayItem(source: .local, fileId: "thu/ZZZQ-901.mp4", folderId: "", name: "ZZZQ-901.mp4")
+        let same = PlayItem(source: .local, fileId: "thu/zzzq-901 4K.mkv", folderId: "", name: "zzzq-901 4K.mkv")
+        let other = PlayItem(source: .local, fileId: "thu/ZZZQ-902.mp4", folderId: "", name: "ZZZQ-902.mp4")
+        let data = Data(Self.srtA.utf8)
+        var made: [URL] = []
+        defer { made.forEach { try? SavedSubtitles.remove($0) } }
+        // Như Bản 15: file nằm trong thư mục ẩn mang mã băm của phim thì phải được dồn về, phim vẫn nhận.
+        let hidden = URL.applicationSupportDirectory.appending(path: "subtitles").appending(path: SavedSubtitles.mark(other))
+        try FileManager.default.createDirectory(at: hidden, withIntermediateDirectories: true)
+        try data.write(to: hidden.appending(path: "Tiếng Anh · 7 · tên cũ.srt"))
+        SavedSubtitles.bringOld(again: true)
+        guard let moved = SavedSubtitles.list(other).first, moved.lastPathComponent == "Tiếng Anh · 7 · tên cũ.srt",
+              !FileManager.default.fileExists(atPath: hidden.path(percentEncoded: false)) else { throw Wrong(text: "không dồn được phụ đề của bản trước") }
+        try SavedSubtitles.remove(moved)
+        let first = try SavedSubtitles.save(data, name: "ZZZQ-901 · SubtitleCat 5 · Tiếng Nhật", for: one)
+        made.append(first)
+        let viet = try SavedSubtitles.save(data, name: "ZZZQ-901 · SubtitleCat 6 · Tiếng Việt", for: one)
+        made.append(viet)
+        guard SavedSubtitles.list(one).first == viet || SavedSubtitles.list(one).count == 2, SavedSubtitles.list(same).first == viet else { throw Wrong(text: "bản cùng mã không nhận, hoặc tiếng Việt không đứng đầu") }
+        guard SavedSubtitles.list(other).isEmpty else { throw Wrong(text: "nhận nhầm phụ đề của phim khác") }
+        let label = SavedSubtitles.label(viet.lastPathComponent), old = SavedSubtitles.label("Tiếng Việt · 889 · ZZZQ-901 bản cũ.srt")
+        guard label.title == "Tiếng Việt", label.detail == "SubtitleCat 6 · ZZZQ-901", old.title == "Tiếng Việt", old.detail == "SubtitleCat 889 · ZZZQ-901 bản cũ" else { throw Wrong(text: "tên hiện sai: \(label) \(old)") }
+        do {
+            _ = try SavedSubtitles.rename(first, to: "ZZZQ-901 · SubtitleCat 6 · Tiếng Việt")
+            throw Wrong(text: "đổi trùng tên mà vẫn được")
+        } catch is NasError {}
+        SubtitleOffset.save(1500, one.id + "|saved:" + first.lastPathComponent)
+        let renamed = try SavedSubtitles.rename(first, to: "tên không có mã / lạ")
+        made[0] = renamed
+        guard renamed.lastPathComponent == "tên không có mã - lạ.srt", SavedSubtitles.list(one).contains(renamed), !SavedSubtitles.list(same).contains(renamed) else { throw Wrong(text: "đổi tên xong phim không còn nhận: \(renamed.lastPathComponent)") }
+        guard SubtitleOffset.load(one.id + "|saved:" + renamed.lastPathComponent) == 1500 else { throw Wrong(text: "đổi tên mất giờ đã chỉnh") }
+        SubtitleOffset.save(0, one.id + "|saved:" + renamed.lastPathComponent)
+        SavedSubtitles.tie(renamed, to: other)
+        guard SavedSubtitles.list(other) == [renamed] else { throw Wrong(text: "chọn file cho phim khác mà không nhớ") }
+        return "dồn file của bản trước, cất, nhận theo phim và theo mã, đổi tên giữ phim và giờ, chọn cho phim khác, xoá"
+    }
+
+    private func compareSubtitles() async throws -> String {
+        let film = PlayItem(source: .local, fileId: "thu/ZZZQ-903.mp4", folderId: "", name: "ZZZQ-903.mp4")
+        let model = SubtitleModel(catalog: Catalog(pikpak: PikPakModel(), nas: NasModel()), translators: Translators())
+        defer {
+            model.close()
+            SavedSubtitles.list(film).forEach { try? SavedSubtitles.remove($0) }
+        }
+        model.open(for: film, folder: [])
+        try model.add(Data(Self.srtA.utf8), name: "ZZZQ-903 · SubtitleCat 1 · Tiếng Việt", for: film)
+        try model.add(Data(Self.srtB.utf8), name: "ZZZQ-903 · SubtitleCat 2 · Tiếng Việt", for: film)
+        func wait(_ what: String, _ ok: () -> Bool) async throws {
+            for _ in 0..<50 {
+                model.show(at: 5000)
+                if ok() { return }
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            throw Wrong(text: "\(what): A “\(model.original)” B “\(model.secondText)”")
+        }
+        try await wait("mở bản 2") { model.original.hasPrefix("Bản thứ hai") && model.secondText.isEmpty }
+        model.toggleCompare()
+        try await wait("so sánh") { model.original.hasPrefix("Bản thứ hai") && model.secondText.hasPrefix("Bản thứ nhất") }
+        model.swap()
+        try await wait("đổi chỗ") { model.original.hasPrefix("Bản thứ nhất") && model.secondText.hasPrefix("Bản thứ hai") }
+        try model.add(Data(Self.srtB.replacingOccurrences(of: "thứ hai", with: "thứ ba").utf8), name: "ZZZQ-903 · SubtitleCat 3 · Tiếng Anh", for: film)
+        try await wait("tải thêm lúc so sánh") { model.original.hasPrefix("Bản thứ nhất") && model.secondText.hasPrefix("Bản thứ ba") }
+        model.toggleCompare()
+        try await wait("thôi so sánh") { model.original.hasPrefix("Bản thứ nhất") && model.secondText.isEmpty && !model.isComparing }
+        return "bật, đổi chỗ, thêm bản mới vào chỗ B, tắt đều đúng"
     }
 
     private func versions() throws -> String {

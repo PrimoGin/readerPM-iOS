@@ -26,7 +26,7 @@ struct StorageScreen: View {
              folders: [.cachesDirectory.appending(path: "translations")]),
         Part(id: "heard", name: "Phụ đề AI đã nghe", note: "Xoá thì lần sau phải nghe và dịch lại",
              folders: [.applicationSupportDirectory.appending(path: "nghe")]),
-        Part(id: "subtitles", name: "Phụ đề đã tải", note: "Tải từ SubtitleCat", folders: [.applicationSupportDirectory.appending(path: "subtitles")]),
+        Part(id: "subtitles", name: "Thư mục phụ đề", note: "Xoá hết file trong thư mục Phu de, cả file anh tự chép vào", folders: [SavedSubtitles.folder]),
         Part(id: "movies", name: "Thông tin phim và ảnh bìa", note: "Tra theo mã phim", folders: [MovieLibrary.home]),
         Part(id: "python", name: "Bộ nhớ tạm của yt-dlp", note: "Tự tạo lại khi dùng",
              folders: [.cachesDirectory.appending(path: "pycache"), .cachesDirectory.appending(path: "yt-dlp")]),

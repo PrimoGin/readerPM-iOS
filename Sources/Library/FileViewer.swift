@@ -155,7 +155,7 @@ private struct DocumentPage: View {
 }
 
 /// Chữ dài hàng nghìn dòng: dùng khung chữ của hệ thống, SwiftUI vẽ sẽ rất chậm.
-private struct TextPage: UIViewRepresentable {
+struct TextPage: UIViewRepresentable {
     let text: String
 
     func makeUIView(context: Context) -> UITextView {

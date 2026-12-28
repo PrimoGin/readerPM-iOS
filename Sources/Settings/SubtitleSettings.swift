@@ -17,6 +17,9 @@ struct SubtitleSettings: View {
             SettingsGroup("Chữ trên hình") {
                 SettingLink(icon: "textformat", title: "Kiểu chữ", note: "Màu, phông, viền, bóng, nền") { SubtitleLookScreen() }
             }
+            SettingsGroup("File phụ đề", note: SavedSubtitles.shown) {
+                SettingLink(icon: "folder", title: "Thư mục phụ đề", note: "Xem chữ, đổi tên, gửi, xoá") { SubtitleFolderScreen() }
+            }
             SettingsGroup("Phụ đề AI", note: "Cỡ chữ, vị trí, chữ sớm hay muộn: chỉnh trong bảng Phụ đề lúc đang xem phim.") {
                 SettingLink(icon: "waveform", title: "Mô hình nghe", note: modelNote) { SpeechScreen() }
                 SettingsLine()

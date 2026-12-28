@@ -18,6 +18,16 @@ enum SubtitleOffset {
         UserDefaults.standard.set(all, forKey: key)
     }
 
+    /// File đổi tên: giờ đã chỉnh đi theo.
+    static func moved(from old: String, to new: String) {
+        var all = UserDefaults.standard.dictionary(forKey: key) as? [String: [Double]] ?? [:]
+        for (name, value) in all where name.hasSuffix(old) {
+            all[name] = nil
+            all[name.dropLast(old.count) + new] = value
+        }
+        UserDefaults.standard.set(all, forKey: key)
+    }
+
     /// "Đúng giờ gốc", "Muộn 1,5 giây".
     static func words(_ value: Int64) -> String {
         guard value != 0 else { return "Đúng giờ gốc" }

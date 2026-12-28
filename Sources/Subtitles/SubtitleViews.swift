@@ -13,12 +13,17 @@ struct SubtitleOverlay: View {
     var body: some View {
         let style = SubtitleStyle.shared
         let usual: CGFloat = height == .compact ? 22 : 18
-        let big = usual * CGFloat(style.size)
+        // Hai bản cùng lúc thì chữ nhỏ lại một chút.
+        let big = usual * CGFloat(style.size) * (subtitles.isComparing ? 0.85 : 1)
         GeometryReader { space in
             let raised = 14 + CGFloat(style.height) * space.size.height
             VStack(spacing: 0) {
                 Spacer(minLength: 0)
-                if subtitles.translated.isEmpty {
+                if subtitles.isComparing {
+                    let words = subtitles.translated.isEmpty ? subtitles.original : subtitles.translated
+                    line(words.isEmpty ? "" : "A  " + words, size: big, isMain: true)
+                    line(subtitles.secondText.isEmpty ? "" : "B  " + subtitles.secondText, size: big, isMain: true, look: Self.other)
+                } else if subtitles.translated.isEmpty {
                     line(subtitles.original.isEmpty && style.isTrying && !isInside ? "Chữ phụ đề mẫu" : subtitles.original, size: big, isMain: true)
                 } else {
                     if subtitles.showsOriginal { line(subtitles.original, size: big * 0.72, isMain: false) }
@@ -33,8 +38,15 @@ struct SubtitleOverlay: View {
         .allowsHitTesting(false)
     }
 
-    @ViewBuilder private func line(_ text: String, size: CGFloat, isMain: Bool) -> some View {
-        if !text.isEmpty { SubtitleLine(text: text, size: size, heavy: isMain, look: SubtitleStyle.shared.look) }
+    /// Bản B: cùng kiểu, chữ vàng; anh đang dùng chữ vàng thì bản B trắng.
+    private static var other: SubtitleLook {
+        var look = SubtitleStyle.shared.look
+        look.color = look.color == 0xFFE45C ? 0xFFFFFF : 0xFFE45C
+        return look
+    }
+
+    @ViewBuilder private func line(_ text: String, size: CGFloat, isMain: Bool, look: SubtitleLook = SubtitleStyle.shared.look) -> some View {
+        if !text.isEmpty { SubtitleLine(text: text, size: size, heavy: isMain, look: look) }
     }
 }
 
@@ -42,6 +54,7 @@ struct SubtitleOverlay: View {
 struct SubtitlePanel: View {
     let model: PlayerModel
     let search: () -> Void
+    let folder: () -> Void
     let names: () -> Void
     let done: () -> Void
     @State private var opensLook = false
@@ -57,10 +70,22 @@ struct SubtitlePanel: View {
 
                 if !subtitles.choices.isEmpty {
                     header("File phụ đề rời")
+                    if subtitles.canCompare {
+                        link(subtitles.isComparing ? "Thôi so sánh, giữ bản A" : "So sánh hai bản", "rectangle.split.1x2") { subtitles.toggleCompare() }
+                    }
+                    if subtitles.isComparing {
+                        if subtitles.selected != nil { link("Đổi chỗ A và B", "arrow.up.arrow.down") { subtitles.swap() } }
+                        Text("Hiện hai bản cùng lúc: A chữ thường, B chữ \(SubtitleStyle.shared.look.color == 0xFFE45C ? "trắng" : "vàng"). Bấm một file để đổi bản B.")
+                            .font(.footnote)
+                            .foregroundStyle(Palette.textMuted)
+                            .padding(.vertical, 4)
+                    }
                     ForEach(subtitles.choices) { choice in
-                        row(choice.name, selected: subtitles.selected == choice.id) {
-                            subtitles.select(choice.id)
-                            done()
+                        row(choice.name, detail: choice.detail, selected: subtitles.selected == choice.id,
+                            mark: !subtitles.isComparing ? nil : subtitles.selected == choice.id ? "A" : subtitles.second == choice.id ? "B" : nil) {
+                            let stays = subtitles.isComparing
+                            subtitles.choose(choice.id)
+                            if !stays { done() }
                         }
                         .contextMenu {
                             if choice.savedFile != nil {
@@ -93,13 +118,9 @@ struct SubtitlePanel: View {
                 header("Phụ đề AI")
                 AISubtitleRows(model: model, done: done)
 
-                Button(action: search) {
-                    Label("Tìm trên SubtitleCat", systemImage: "magnifyingglass")
-                        .foregroundStyle(Palette.tabActive)
-                        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
+                header("Thêm phụ đề")
+                link("Tìm trên SubtitleCat", "magnifyingglass", search)
+                link("Mở thư mục phụ đề", "folder", folder)
 
                 if model.showsSubtitle {
                     header("Chữ sớm hay muộn")
@@ -160,12 +181,29 @@ struct SubtitlePanel: View {
             .padding(.bottom, 2)
     }
 
-    private func row(_ text: String, selected: Bool, action: @escaping () -> Void) -> some View {
+    private func link(_ text: String, _ icon: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(text, systemImage: icon)
+                .foregroundStyle(Palette.tabActive)
+                .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func row(_ text: String, detail: String = "", selected: Bool, mark: String? = nil, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack {
-                Text(text).multilineTextAlignment(.leading).lineLimit(3)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(text).multilineTextAlignment(.leading).lineLimit(3)
+                    if !detail.isEmpty { Text(detail).font(.footnote).foregroundStyle(Palette.textMuted).multilineTextAlignment(.leading).lineLimit(2) }
+                }
                 Spacer()
-                if selected { Image(systemName: "checkmark").foregroundStyle(Palette.tabActive) }
+                if let mark {
+                    Text(mark).font(.subheadline.weight(.bold)).foregroundStyle(mark == "A" ? .white : Color(hex: 0x2A2105))
+                        .frame(width: 26, height: 26).background(mark == "A" ? Palette.accentButton : Color(hex: 0xFFE45C), in: Circle())
+                        .accessibilityLabel("Bản " + mark)
+                } else if selected { Image(systemName: "checkmark").foregroundStyle(Palette.tabActive) }
             }
             .frame(minHeight: 48)
             .contentShape(Rectangle())

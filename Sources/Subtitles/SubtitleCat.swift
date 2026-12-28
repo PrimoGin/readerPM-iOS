@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 
 /// Tìm và tải phụ đề trên subtitlecat.com. Chuyển từ `SubCat.java`.
@@ -28,11 +27,17 @@ enum SubtitleCat {
         /// Số của trang, để hai bản cùng tên không đè file của nhau.
         var number: String { page.pathComponents.drop { $0 != "subs" }.dropFirst().first ?? "" }
 
-        /// Bản nên lấy để dịch: tiếng gốc của phụ đề, không có thì tiếng Anh, không nữa thì bản đầu tiên.
+        /// Bản nên lấy để dịch: tiếng gốc của phụ đề, không có thì Nhật, Trung, Anh, không nữa thì bản đầu tiên.
         var source: Language? {
             let all = (languages ?? []).filter { $0.code != "vi" }
-            return (from.isEmpty ? nil : all.first { $0.code == from || $0.code.hasPrefix(from + "-") }) ?? all.first { $0.code == "en" } ?? all.first
+            for code in [from, "ja", "zh", "en"] where !code.isEmpty {
+                if let one = all.first(where: { $0.code == code }) ?? all.first(where: { $0.code.hasPrefix(code + "-") }) { return one }
+            }
+            return all.first
         }
+
+        /// Chỗ đứng với phim Nhật: bản viết từ tiếng Nhật dịch sát nhất, rồi Trung, tiếng khác, Anh cuối.
+        var place: Int { ["ja": 0, "zh": 1, "en": 3][from] ?? 2 }
     }
 
     struct Language: Identifiable, Hashable, Sendable {
@@ -57,8 +62,14 @@ enum SubtitleCat {
         return found
     }
 
-    /// Đọc trước trang của tám bản đầu, để biết bản nào có tiếng Việt và đưa lên trên. Trang nào chậm thì bỏ qua.
-    static func withLanguages(_ results: [Result]) async -> [Result] {
+    /// Phim có mã Nhật: Nhật, Trung, tiếng khác, Anh cuối (Sơn chốt 28/12). Cùng tiếng thì giữ thứ tự của trang.
+    static func fromJapaneseFirst(_ results: [Result]) -> [Result] {
+        results.enumerated().sorted { ($0.element.place, $0.offset) < ($1.element.place, $1.offset) }.map(\.element)
+    }
+
+    /// Đọc trước trang của tám bản đầu, để biết bản nào có tiếng Việt. Trang nào chậm thì bỏ qua.
+    /// Phim không có mã Nhật thì đưa bản có tiếng Việt lên trên.
+    static func withLanguages(_ results: [Result], japanese: Bool) async -> [Result] {
         let read = await withTaskGroup(of: (URL, [Language]?).self) { group in
             for one in results.prefix(8) {
                 group.addTask {
@@ -77,7 +88,7 @@ enum SubtitleCat {
             if let list = read[one.page] { one.languages = list }
             return one
         }
-        return all.filter(\.hasVietnamese) + all.filter { !$0.hasVietnamese }
+        return japanese ? all : all.filter(\.hasVietnamese) + all.filter { !$0.hasVietnamese }
     }
 
     private static func code(of name: String) -> String {
@@ -99,7 +110,7 @@ enum SubtitleCat {
             var from = ""
             if let m = all.firstMatch(of: #/translated from ([A-Za-z ()]+?)\)/#) {
                 from = code(of: String(m.1))
-                info.append("dịch từ \(m.1)")
+                info.append("từ " + (from.isEmpty ? String(m.1) : from == "zh" ? "tiếng Trung" : label(from).lowercased()))
             }
             if let m = all.firstMatch(of: #/(\d+) downloads/#) { info.append("\(m.1) lượt tải") }
             if let m = all.firstMatch(of: #/(\d+) languages/#) { info.append("\(m.1) ngôn ngữ") }
@@ -191,33 +202,4 @@ enum SubtitleCat {
         return n.split(whereSeparator: \.isWhitespace).joined(separator: " ")
             .trimmingCharacters(in: CharacterSet(charactersIn: " -([{"))
     }
-}
-
-/// Phụ đề tải về, cất theo từng phim để lần sau mở lại có ngay.
-enum SavedSubtitles {
-    private static func folder(_ item: PlayItem) -> URL {
-        let name = SHA256.hash(data: Data(item.id.utf8)).prefix(16).map { String(format: "%02x", $0) }.joined()
-        return URL.applicationSupportDirectory.appending(path: "subtitles").appending(path: name)
-    }
-
-    /// Mới tải đứng trước.
-    static func list(_ item: PlayItem) -> [URL] {
-        let files = try? FileManager.default.contentsOfDirectory(
-            at: folder(item), includingPropertiesForKeys: [.contentModificationDateKey])
-        func date(_ url: URL) -> Date {
-            (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
-        }
-        return (files ?? []).sorted { date($0) > date($1) }
-    }
-
-    static func save(_ data: Data, name: String, for item: PlayItem) throws -> URL {
-        let home = folder(item)
-        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
-        let safe = String(name.map { "/:\\".contains($0) ? "-" : $0 }.prefix(60))
-        let file = home.appending(path: safe + ".srt")
-        try data.write(to: file, options: .atomic)
-        return file
-    }
-
-    static func remove(_ file: URL) { try? FileManager.default.removeItem(at: file) }
 }
