@@ -45,8 +45,8 @@ struct SubtitleOverlay: View {
         return look
     }
 
-    @ViewBuilder private func line(_ text: String, size: CGFloat, isMain: Bool, look: SubtitleLook = SubtitleStyle.shared.look) -> some View {
-        if !text.isEmpty { SubtitleLine(text: text, size: size, heavy: isMain, look: look) }
+    @ViewBuilder private func line(_ text: String, size: CGFloat, isMain: Bool, look: SubtitleLook? = nil) -> some View {
+        if !text.isEmpty { SubtitleLine(text: text, size: size, heavy: isMain, look: look ?? SubtitleStyle.shared.look) }
     }
 }
 
