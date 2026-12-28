@@ -1,10 +1,12 @@
 import Foundation
 
 /// Ghép lời gốc với bản dịch khi PikPak vừa nghe vừa dịch. Máy chủ gửi từng khúc: chữ gốc kèm giờ, rồi tới bản dịch của
-/// đúng khúc đó (không có giờ riêng). Khúc sau bắt đầu thì khúc trước đã xong.
+/// đúng khúc đó (không có giờ riêng). Khúc sau bắt đầu thì khúc trước đã xong; khúc đang mở thì hiện tạm bằng `draft`.
 struct PairedLines {
     private var parts: [(start: Int64, end: Int64, text: String)] = []
     private var vi = ""
+    /// Khúc vừa cắt xong ở đâu, để bản dịch tới không kèm chữ gốc thì nối tiếp vào đó.
+    private(set) var lastEnd: Int64 = -1
 
     var start: Int64? { parts.first?.start }
     var end: Int64? { parts.last?.end }
@@ -23,13 +25,33 @@ struct PairedLines {
         return out
     }
 
-    /// `at`: giờ dùng tạm khi máy chủ không gửi chữ gốc.
-    mutating func translate(_ text: String, at: Int64) {
-        if parts.isEmpty { parts = [(at, at + 1500, "")] }
+    /// `at`, `until`: giờ dùng khi máy chủ không gửi chữ gốc. Lúc đó không có khúc gốc nào báo hết câu, nên tự cắt.
+    @discardableResult
+    mutating func translate(_ text: String, at: Int64, until: Int64? = nil) -> [Cue] {
+        var out: [Cue] = []
+        let isAlone = parts.allSatisfy { $0.text.isEmpty }
+        if isAlone, !parts.isEmpty, let first = text.first,
+           isSettled ? first.isWhitespace || first.isLetter : vi.count > (first.isWhitespace ? 80 : 160) { out = cut() }
+        if parts.isEmpty { parts = [(max(at, lastEnd), max(at, lastEnd) + 1500, "")] }
         vi += text
+        if isAlone { parts[0].end = max(parts[0].end, until ?? parts[0].start + min(6000, Int64(vi.count) * 60)) }
+        return out
+    }
+
+    /// Phần dịch đã có của khúc đang mở, để hiện ngay. `pending` là chữ máy chủ chưa chốt.
+    func draft(_ pending: String, at: Int64) -> [Cue] {
+        let target = (vi + pending).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        guard !target.isEmpty else { return [] }
+        let from = max(at, lastEnd)
+        let own = parts.isEmpty ? [(start: from, end: from + 1500, text: "")] : parts
+        let said = Self.sentences(target)
+        // Câu gốc thường tới trước bản dịch vài câu: dịch tới câu nào hiện câu đó.
+        if said.count <= own.count { return zip(own, said).flatMap { Self.lines($0.text, $1, $0.start, $0.end) } }
+        return Self.lines(own.map(\.text).joined(separator: " "), target, own[0].start, own[own.count - 1].end)
     }
 
     mutating func cut() -> [Cue] {
+        lastEnd = max(lastEnd, parts.last?.end ?? -1)
         defer { (parts, vi) = ([], "") }
         let target = vi.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         guard !target.isEmpty else { return parts.flatMap { SpeechText.cues(HeardWords.tidy($0.text), from: $0.start, to: $0.end) } }

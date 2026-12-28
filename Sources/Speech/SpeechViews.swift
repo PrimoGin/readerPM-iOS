@@ -5,6 +5,7 @@ struct AISubtitleRows: View {
     let model: PlayerModel
     let done: () -> Void
     @AppStorage("ai.ja") private var picked = HeardFilm.Kind.foreign.rawValue
+    @State private var copied = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -24,6 +25,13 @@ struct AISubtitleRows: View {
             Text("SenseVoice nhận ra tiếng phim trước, rồi app đổi sang bộ anh chọn. Đang xem thì bấm qua lại để so: máy nghe lại từ chỗ đang xem.").font(.footnote).foregroundStyle(Palette.textMuted).padding(.vertical, 4)
             if let heard = model.subtitles.heard {
                 Text(heard.status).font(.footnote).foregroundStyle(heard.problem == nil ? Palette.textMuted : Palette.tabActive).padding(.vertical, 6)
+                if heard.kind.isPikPak {
+                    Button(copied ? "Đã chép số đo" : "Chép số đo (chữ về nhanh hay chậm)") {
+                        UIPasteboard.general.string = PikPakTrace.shared.text()
+                        copied = true
+                    }
+                    .foregroundStyle(Palette.tabActive).frame(minHeight: 44).buttonStyle(.plain)
+                }
                 if heard.problem != nil {
                     Button("Thử nghe lại") { heard.retry() }.foregroundStyle(Palette.tabActive).frame(minHeight: 44).buttonStyle(.plain)
                 }

@@ -91,6 +91,8 @@ final class HeardFilm {
 
     let kind: Kind
     private(set) var lines: [Line] = []
+    /// Câu PikPak đang dịch dở, hiện ngay cho kịp phim. Không cất; xong câu thì vào `lines`.
+    private(set) var draft: [Line] = []
     /// "ja", "zh", "yue", "ko", "en", "vi"; trống khi chưa chắc.
     private(set) var language = ""
     /// Tiếng do anh tự chọn, không phải máy đoán.
@@ -166,6 +168,13 @@ final class HeardFilm {
     /// Nghe liền mạch tới đâu kể từ `place`.
     func end(from place: Int64) -> Int64 {
         done.first { $0.lowerBound <= place + 1000 && $0.upperBound > place }?.upperBound ?? place
+    }
+
+    /// Chữ có sẵn liền mạch tới đâu kể từ `place`, tính cả câu đang dịch dở.
+    func ready(from place: Int64) -> Int64 {
+        let until = end(from: place)
+        guard let first = draft.first, let last = draft.last, first.start <= until + 3000 else { return until }
+        return max(until, last.end)
     }
 
     var status: String {
@@ -261,6 +270,10 @@ final class HeardFilm {
         sound = nil
         isReading = false
         run += 1
+        if !draft.isEmpty {
+            draft = []
+            onChange?()
+        }
     }
 
     private func read(from place: Int64) {
@@ -270,6 +283,7 @@ final class HeardFilm {
         runFrom = place
         readTo = place
         isReading = true
+        if kind.isPikPak { PikPakTrace.shared.begin() }
         opening = Task {
             defer { opening = nil }
             do {
@@ -283,6 +297,7 @@ final class HeardFilm {
                 stallAt = Date().addingTimeInterval(patience)
                 let reader = try SoundReader(start.link ?? from.link, start: start, track: start.link == nil ? track : nil)
                 sound = reader
+                if kind.isPikPak { PikPakTrace.shared.mark(.sound) }
                 if hearer == nil, kind.isPikPak {
                     guard let voice else { throw NasError("phim này không nằm trong kho PikPak") }
                     ear += 1
@@ -322,6 +337,7 @@ final class HeardFilm {
             }
             if to - from > 5000 { failures = 0 }
             for cue in cues { insert(cue) }
+            if !cues.isEmpty { draft.removeAll { $0.start < to } }
             mark(from, to)
             dirty = true
             onChange?()
@@ -339,6 +355,11 @@ final class HeardFilm {
             lines.removeAll { $0.start >= from && $0.start < to }
             for cue in cues { insert(cue) }
             dirty = true
+            onChange?()
+        case let .draft(id, cues):
+            guard id == run else { return }
+            stallAt = Date().addingTimeInterval(patience)
+            draft = cues.enumerated().map { Line(id: -1 - $0, start: $1.start, end: $1.end, text: $1.text, vi: $1.vi) }
             onChange?()
         case let .ended(id, at):
             guard id == run else { return }

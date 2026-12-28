@@ -373,13 +373,17 @@ final class SubtitleModel {
             }
         }
         language = String(heard.language.prefix(2)) // "yue" thành "yu"
-        let lines = heard.lines
+        var lines = heard.lines
+        if !heard.draft.isEmpty { lines = (lines + heard.draft).sorted { $0.start < $1.start } }
         if isTranslatedByPikPak { for line in lines { if let text = line.vi { done[line.id] = text } } }
         ids = lines.map(\.id)
         // Chữ ở lại thêm một chút sau khi nói xong, nhưng không đè câu sau.
         cues = lines.indices.map { i in
             let next = i + 1 < lines.count ? lines[i + 1].start : Int64.max
-            return Cue(start: lines[i].start, end: max(lines[i].end, min(lines[i].end + 800, next)), text: lines[i].text)
+            var end = max(lines[i].end, min(lines[i].end + 800, next))
+            // Bản dịch vừa tới mà phim đã đi qua câu đó một chút: vẫn cho hiện một lúc, như Android.
+            if lines[i].id < 0, next > position, lines[i].start > position - 8000 { end = max(end, min(position + 1500, next)) }
+            return Cue(start: lines[i].start, end: end, text: lines[i].text)
         }
         render()
     }
@@ -387,7 +391,7 @@ final class SubtitleModel {
     /// Chữ đã sẵn sàng liền mạch bao lâu (mili giây) kể từ chỗ đang xem.
     func ready(from place: Int64) -> Int64 {
         guard let heard else { return .max }
-        var until = heard.end(from: place)
+        var until = heard.ready(from: place)
         if translates && canTranslate && !gaveUp && !isTranslatedByPikPak,
            let i = cues.indices.first(where: { cues[$0].end > place && cues[$0].start < until && done[ids[$0]] == nil }) {
             until = max(place, cues[i].start)
@@ -436,6 +440,7 @@ final class SubtitleModel {
         if target == source { target = "" } // máy chủ không gửi chữ gốc: khỏi hiện hai dòng giống nhau
         if original != source { original = source }
         if translated != target { translated = target }
+        if isTranslatedByPikPak && !target.isEmpty { PikPakTrace.shared.mark(.shown) }
         if !source.isEmpty { lastSeen = (source, target) }
     }
 

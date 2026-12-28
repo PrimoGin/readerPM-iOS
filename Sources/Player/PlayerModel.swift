@@ -91,6 +91,7 @@ final class PlayerModel: NSObject, Identifiable {
     static let countdown = 10
     /// Đang đứng chờ phụ đề AI: đã sẵn và cần bao nhiêu mili giây.
     private(set) var waiting: (ready: Int64, need: Int64)?
+    @ObservationIgnored private var waitingSince: Date?
     /// Vừa mở, vừa tua hoặc vừa bật phụ đề AI: lần tới phải xem chữ đã sẵn chưa.
     @ObservationIgnored private var checksReady = true
     private var folder: [LibraryEntry]?
@@ -465,8 +466,11 @@ final class PlayerModel: NSObject, Identifiable {
         guard UserDefaults.standard.object(forKey: "ai.wait") as? Bool ?? true, subtitles.heard?.problem == nil else {
             return stopWaiting(plays: true)
         }
-        // Máy chủ PikPak trả chữ theo giờ thật, đợi đủ một phút thì lâu.
-        let most: Int64 = subtitles.heard?.kind.isPikPak == true ? 12_000 : 60_000
+        // Máy chủ PikPak trả chữ theo giờ thật, đợi đủ một phút thì lâu. PikPak dịch luôn thì chữ chạy ra theo phim, chỉ cần
+        // đi trước vài giây; quá 10 giây chưa có thì cứ phát, chữ tới sau vẫn hiện.
+        let kind = subtitles.heard?.kind
+        if kind == .pikpakVi, waiting != nil, let waitingSince, Date().timeIntervalSince(waitingSince) > 10 { return stopWaiting(plays: true) }
+        let most: Int64 = kind == .pikpakVi ? 2500 : kind == .pikpak ? 12_000 : 60_000
         let need = duration > 0 ? min(most, max(0, duration - position - 5000)) : most
         let ready = min(need, subtitles.ready(from: position))
         if ready >= need { return stopWaiting(plays: true) }
@@ -475,6 +479,7 @@ final class PlayerModel: NSObject, Identifiable {
             isPlaying = false
             isLoading = false
             player?.pause()
+            waitingSince = Date()
         }
         waiting = (ready, need)
     }

@@ -58,6 +58,7 @@ final class PikPakEar: FilmEar, @unchecked Sendable {
             guard let self else { return sound.stop() }
             do {
                 let voice = try await ask()
+                PikPakTrace.shared.mark(.node)
                 told(voice.quota)
                 let new = Session(voice, sound, translates: translates, run: id, from: from, report)
                 let isMine = lock.withLock {
@@ -108,6 +109,12 @@ final class PikPakEar: FilmEar, @unchecked Sendable {
         private var line: (start: Int64, end: Int64, text: String)?
         /// Có khi máy chủ dịch luôn: dùng thay cho `line`.
         private var pairs: PairedLines?
+        /// Chữ dịch chưa chốt và giờ của nó: hiện luôn như Android, tin sau tới thì thay.
+        private var pendingVi = ""
+        private var pendingAt: Int64 = 0
+        private var draft: [Cue] = []
+        private var lastHeard = Date()
+        private var lastVi = Date()
         private var hasMore = false
         private var lastWord = Date()
         private var reported: Int64 = -1
@@ -191,6 +198,7 @@ final class PikPakEar: FilmEar, @unchecked Sendable {
                 var frame = Data([UInt8(head.count >> 8), UInt8(head.count & 255)]) + head
                 buffer.withUnsafeBufferPointer { frame.append(contentsOf: UnsafeRawBufferPointer(rebasing: UnsafeRawBufferPointer($0)[0..<(count * 2)])) }
                 lock.withLock { waiting += 1; sentTo = end }
+                PikPakTrace.shared.mark(.sent)
                 link.send(.data(frame)) { [weak self] error in
                     guard let self else { return }
                     lock.withLock { self.waiting -= 1 }
@@ -230,6 +238,7 @@ final class PikPakEar: FilmEar, @unchecked Sendable {
                 switch result {
                 case .failure: broke()
                 case let .success(message):
+                    PikPakTrace.shared.mark(.open)
                     if case let .string(text) = message, let body = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? JSONMap { take(body) }
                     listen()
                 }
@@ -238,6 +247,7 @@ final class PikPakEar: FilmEar, @unchecked Sendable {
 
         private func take(_ body: JSONMap) {
             let type = body.text("type")
+            PikPakTrace.shared.message(type)
             if type == "error" || (type != "tokens" && !body.text("error").isEmpty) {
                 guard take() else { return }
                 sound.stop()
@@ -250,19 +260,30 @@ final class PikPakEar: FilmEar, @unchecked Sendable {
             var news = ""
             lock.withLock {
                 hasMore = false
+                pendingVi = ""
                 for token in body.list("tokens") {
                     let text = token.text("text")
                     let isDone = token.text("translation_status") == "translation"
                     if text.isEmpty || text == "<fin>" || text == "<end>" || (isDone && pairs == nil) { continue }
                     lastWord = Date()
-                    guard token.flag("is_final") else {
+                    let isFinal = token.flag("is_final"), isTimed = token["start_ms"] != nil
+                    PikPakTrace.shared.token(isVi: isDone, isFinal: isFinal, isTimed: isTimed,
+                                             lag: isTimed && isFinal && shift != nil ? sentTo - token.number("start_ms") - (shift ?? 0) : nil)
+                    guard isFinal else {
                         hasMore = true
+                        if isDone {
+                            if pendingVi.isEmpty { pendingAt = isTimed && shift != nil ? token.number("start_ms") + (shift ?? 0) : max(reported, sentTo - 3000) }
+                            pendingVi += text
+                        }
                         continue
                     }
                     if isDone {
-                        pairs?.translate(text, at: token["start_ms"] == nil ? max(reported, sentTo - 3000) : time(token).start)
+                        lastVi = Date()
+                        let place = isTimed ? time(token) : nil
+                        cues += pairs?.translate(text, at: place?.start ?? max(reported, sentTo - 3000), until: token["end_ms"] == nil ? nil : place?.end) ?? []
                         continue
                     }
+                    lastHeard = Date()
                     let spoken = String(token.text("language").lowercased().prefix(2))
                     if !spoken.isEmpty { votes[spoken, default: 0] += 1 }
                     cues += add(text, token)
@@ -286,6 +307,7 @@ final class PikPakEar: FilmEar, @unchecked Sendable {
                     // Giờ nằm ngoài đoạn đã gửi mà vừa với đồng hồ đếm từ 0: máy chủ đếm riêng.
                     let isFilmTime = start >= first - 2000 && start <= sentTo + 2000
                     shift = !isFilmTime && start <= sentTo - first + 2000 ? first : 0
+                    PikPakTrace.shared.clock(shift ?? 0)
                 }
                 start += shift ?? 0
                 end += shift ?? 0
@@ -316,29 +338,41 @@ final class PikPakEar: FilmEar, @unchecked Sendable {
             return SpeechText.cues(HeardWords.tidy(had.text), from: had.start, to: had.end)
         }
 
-        /// Câu đang ghép đã đủ chưa. Có dịch thì chờ bản dịch của nó tới, lâu quá mới thôi.
+        /// Câu đang ghép đã đủ chưa. Có dịch thì chờ bản dịch của nó tới, lâu quá mới thôi. Đừng xét `hasMore` ở phần dịch:
+        /// phim nói liên tục thì tin nào cũng có chữ gốc chưa chốt của câu sau, đợi hết là đợi mãi.
         private var isReady: Bool {
-            let quiet = Date().timeIntervalSince(lastWord)
-            if let pairs { return pairs.start != nil && quiet > (pairs.isSettled ? 0.7 : pairs.isTranslated ? 2.5 : 6) }
-            return line.map { PairedLines.endsSentence($0.text) || quiet > 2 } ?? false
+            if let pairs {
+                guard pairs.start != nil, pendingVi.isEmpty else { return false }
+                let sinceVi = Date().timeIntervalSince(lastVi), sinceWord = Date().timeIntervalSince(max(lastVi, lastHeard))
+                return pairs.isSettled ? sinceVi > 1.5 : sinceWord > (pairs.isTranslated ? 4 : 8)
+            }
+            return !hasMore && (line.map { PairedLines.endsSentence($0.text) || Date().timeIntervalSince(lastWord) > 2 } ?? false)
         }
 
         /// Báo phần đã chắc. Im lặng cũng là đã nghe: chữ về chậm nhất vài giây sau tiếng.
         private func tell(_ ready: [Cue] = []) {
-            let part = lock.withLock { () -> ([Cue], Int64, Int64)? in
-                guard reported >= 0 else { return nil }
+            let (part, news) = lock.withLock { () -> (([Cue], Int64, Int64)?, [Cue]?) in
+                guard reported >= 0 else { return (nil, nil) }
                 var cues = ready
-                if !hasMore && isReady { cues += cut() }
+                if isReady { cues += cut() }
+                let now = pairs?.draft(pendingVi, at: pendingAt) ?? []
+                let news = now == draft ? nil : now
+                draft = now
                 var sure = cues.map(\.end).max() ?? reported
                 let open = line?.start ?? pairs?.start
                 if open == nil && !hasMore && Date().timeIntervalSince(lastWord) > 4 { sure = max(sure, sentTo - 6000) }
-                if let open { sure = min(max(sure, reported), max(reported, open)) }
-                guard !cues.isEmpty || sure > reported + 1500 else { return nil }
+                // Chữ gốc về đúng thứ tự, nên trước khúc đang mở là đã nghe hết.
+                if let open { sure = pairs != nil ? max(reported, open) : min(max(sure, reported), max(reported, open)) }
+                guard !cues.isEmpty || sure > reported + 1500 else { return (nil, news) }
                 let start = reported
                 reported = max(reported, sure)
-                return (cues, start, reported)
+                return ((cues, start, reported), news)
             }
-            if let part { report(.heard(run: run, part.0, from: part.1, to: part.2)) }
+            if let part {
+                if !part.0.isEmpty { PikPakTrace.shared.cut(part.0.count) }
+                report(.heard(run: run, part.0, from: part.1, to: part.2))
+            }
+            if let news { report(.draft(run: run, news)) }
         }
     }
 }

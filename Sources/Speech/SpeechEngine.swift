@@ -210,6 +210,8 @@ final class Hearer: @unchecked Sendable {
         case language(String)
         /// Nghe lại một câu bằng đúng tiếng của phim: thay mọi câu cũ trong khoảng này.
         case redone([Cue], from: Int64, to: Int64)
+        /// Câu đang nghe dở, thay cho mọi câu dở trước đó. Hiện ngay nhưng chưa cất.
+        case draft(run: Int, [Cue])
         /// Lượt đọc này hết tiếng; `at` là chỗ dừng.
         case ended(run: Int, at: Int64)
         case failed(String)

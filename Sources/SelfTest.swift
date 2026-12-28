@@ -269,6 +269,7 @@ private final class SelfTest {
             return seen.joined(separator: ", ")
         }
         await test("PikPak dịch: ghép lời gốc với bản dịch") { try self.pairedLines() }
+        await test("PikPak dịch: chữ chạy theo phim", seconds: 120) { try await self.pikPakLive() }
         await test("so sánh hai phụ đề") { try await self.compareSubtitles() }
         await test("kiểu chữ: câu không mất dòng") {
             var count = 0
@@ -1819,7 +1820,145 @@ private final class SelfTest {
         lines.translate(long, at: 0)
         out = lines.cut()
         guard out.count > 1, out.compactMap(\.vi).joined(separator: " ") == long, out.first?.start == 40_000, out.last?.end == 60_000 else { throw Wrong(text: "chia câu dài sai: \(out)") }
-        return "đúng câu đúng giờ, khúc bị cắt đôi ghép lại, câu dài chia \(out.count) dòng"
+        // Hiện ngay phần đã dịch dù khúc chưa xong, đúng câu của nó.
+        lines = PairedLines()
+        _ = lines.hear("一つ目。", 1000, 2000)
+        _ = lines.hear("二つ目。", 2100, 3000)
+        guard lines.draft("", at: 0).isEmpty else { throw Wrong(text: "chưa có bản dịch mà đã hiện") }
+        lines.translate("Câu một.", at: 0)
+        guard lines.draft("", at: 0).map(\.vi) == ["Câu một."], lines.draft(" Câu", at: 0).map(\.start) == [1000, 2100] else {
+            throw Wrong(text: "hiện dở sai: \(lines.draft(" Câu", at: 0))")
+        }
+        // Máy chủ chỉ gửi bản dịch: vẫn phải tự ngắt câu.
+        lines = PairedLines()
+        out = []
+        for i in 0..<4 {
+            out += lines.translate(" Câu", at: Int64(i) * 3000)
+            out += lines.translate(" \(i).", at: Int64(i) * 3000)
+        }
+        guard out.compactMap(\.vi) == ["Câu 0.", "Câu 1.", "Câu 2."], out.map(\.start) == [0, 3000, 6000] else { throw Wrong(text: "chỉ có bản dịch thì sai: \(out)") }
+        return "đúng câu đúng giờ, hiện được câu dở, khúc bị cắt đôi ghép lại, câu dài chia dòng"
+    }
+
+    /// Máy chủ giả nói như máy chủ thật: nghe đúng tốc độ phim, tin nào cũng kèm chữ gốc chưa chốt của câu đang nói.
+    private final class FakeRelay: @unchecked Sendable {
+        private let queue = DispatchQueue(label: "relay")
+        private let listener: NWListener
+        private let sendsOriginal: Bool
+        private var link: NWConnection?
+        private var timer: DispatchSourceTimer?
+        private var began: Date?
+        private var first: Int64 = -1, sentTo: Int64 = 0
+        private var told = 0
+        private(set) var hello = ""
+
+        init(sendsOriginal: Bool) throws {
+            self.sendsOriginal = sendsOriginal
+            let rules = NWParameters.tcp
+            rules.defaultProtocolStack.applicationProtocols.insert(NWProtocolWebSocket.Options(), at: 0)
+            listener = try NWListener(using: rules)
+        }
+
+        func start() async throws -> URL {
+            listener.newConnectionHandler = { [weak self] link in
+                guard let self else { return }
+                self.link = link
+                link.start(queue: queue)
+                listen(link)
+            }
+            listener.start(queue: queue)
+            for _ in 0..<50 {
+                if let port = listener.port, port.rawValue > 0, let url = URL(string: "ws://127.0.0.1:\(port.rawValue)/") { return url }
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            throw Wrong(text: "không mở được máy chủ giả")
+        }
+
+        func stop() {
+            queue.sync { timer?.cancel(); link?.cancel(); listener.cancel() }
+        }
+
+        private func listen(_ link: NWConnection) {
+            link.receiveMessage { [weak self] data, context, _, error in
+                guard let self, error == nil else { return }
+                let kind = (context?.protocolMetadata(definition: NWProtocolWebSocket.definition) as? NWProtocolWebSocket.Metadata)?.opcode
+                if kind == .text, let data, hello.isEmpty { hello = String(decoding: data, as: UTF8.self) }
+                if kind == .binary, let data, data.count > 2 {
+                    let bytes = [UInt8](data), size = Int(bytes[0]) << 8 | Int(bytes[1])
+                    let head = try? JSONSerialization.jsonObject(with: Data(bytes[2..<min(bytes.count, 2 + size)])) as? [String: Any]
+                    let at = (head?["position_ms"] as? NSNumber)?.int64Value ?? 0
+                    if first < 0 { first = at; begin() }
+                    sentTo = at + Int64((bytes.count - 2 - size) / 32)
+                }
+                listen(link)
+            }
+        }
+
+        private func begin() {
+            began = Date()
+            let timer = DispatchSource.makeTimerSource(queue: queue)
+            timer.schedule(deadline: .now() + 0.2, repeating: 0.2)
+            timer.setEventHandler { [weak self] in self?.tick() }
+            timer.resume()
+            self.timer = timer
+        }
+
+        /// Câu thứ i nói từ 3000·i tới 3000·i + 2700; chốt sau 0,3 giây, dịch tới làm hai mảnh sau đó nữa.
+        private func tick() {
+            guard let began, let link else { return }
+            let heard = min(sentTo, first + Int64(Date().timeIntervalSince(began) * 1000))
+            var tokens: [[String: Any]] = []
+            while true {
+                let i = Int64(told / 3), start = i * 3000
+                let due = [start + 3000, start + 3400, start + 3800][told % 3]
+                guard heard >= due else { break }
+                switch told % 3 {
+                case 0: if sendsOriginal { tokens.append(["text": "第\(i)の文です。", "is_final": true, "translation_status": "original", "language": "ja", "start_ms": start, "end_ms": start + 2700]) }
+                case 1: tokens.append(["text": " Đây là", "is_final": true, "translation_status": "translation", "language": "vi"])
+                default: tokens.append(["text": " câu \(i).", "is_final": true, "translation_status": "translation", "language": "vi"])
+                }
+                told += 1
+            }
+            if sendsOriginal { tokens.append(["text": "えっと", "is_final": false, "translation_status": "original", "language": "ja", "start_ms": heard - 300, "end_ms": heard]) }
+            guard !tokens.isEmpty, let data = try? JSONSerialization.data(withJSONObject: ["type": "tokens", "tokens": tokens]) else { return }
+            let context = NWConnection.ContentContext(identifier: "t", metadata: [NWProtocolWebSocket.Metadata(opcode: .text)])
+            link.send(content: data, contentContext: context, isComplete: true, completion: .contentProcessed { _ in })
+        }
+    }
+
+    /// Đúng đường thật: đọc tiếng một phim, gửi qua websocket, chữ về phải lên hình ngay dù phim nói không ngừng.
+    private func pikPakLive() async throws -> String {
+        guard let mp4 = URL(string: "http://127.0.0.1:8090/chirp.mp4") else { return "" }
+        var out: [String] = []
+        for sendsOriginal in [true, false] {
+            let relay = try FakeRelay(sendsOriginal: sendsOriginal)
+            let socket = try await relay.start()
+            defer { relay.stop() }
+            let film = HeardFilm(.pikpakVi, film: "thu-\(UUID())", track: nil, voice: {
+                PikPakVoice(socket: socket, token: "thu", gcid: "0", fileId: "0", quota: "")
+            }, source: { HeardFilm.Sound(link: PlayLink(url: mp4)) })
+            defer { film.close() }
+            let began = Date()
+            var draftAt = 0.0, readyAt = 0.0, lineAt = 0.0, behind = 0.0
+            while Date().timeIntervalSince(began) < 28 {
+                film.follow(0, of: 130_000)
+                if let problem = film.problem { throw Wrong(text: problem) }
+                let now = Date().timeIntervalSince(began)
+                if draftAt == 0, !film.draft.isEmpty { draftAt = now }
+                if lineAt == 0, !film.lines.isEmpty { lineAt = now }
+                if readyAt == 0, film.ready(from: 0) >= 2500 { readyAt = now }
+                if draftAt > 0 { behind = max(behind, now - draftAt - Double(film.ready(from: 0)) / 1000) }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            let said = film.lines.compactMap(\.vi), name = sendsOriginal ? "có lời gốc" : "chỉ bản dịch"
+            guard relay.hello.contains("\"target_language\":\"vi\"") else { throw Wrong(text: "không xin dịch: \(relay.hello)") }
+            guard draftAt > 0, readyAt > 0, readyAt < draftAt + 4, said.count >= 6, said == said.indices.map({ "Đây là câu \($0)." }) else {
+                throw Wrong(text: "\(name): nháp \(draftAt), đủ \(readyAt), xong câu \(lineAt), \(said.count) câu: \(said.prefix(5)) | " + PikPakTrace.shared.text())
+            }
+            if sendsOriginal, let bad = film.lines.enumerated().first(where: { abs($1.start - Int64($0) * 3000) > 300 }) { throw Wrong(text: "\(name): câu \(bad.offset) sai giờ \(bad.element.start)") }
+            out.append(String(format: "\(name): chữ đầu sau %.1f giây, đủ để phát sau %.1f, \(said.count) câu trong 28 giây, trễ nhất %.1f", draftAt, readyAt, behind))
+        }
+        return out.joined(separator: "; ") + " | " + PikPakTrace.shared.text().replacingOccurrences(of: "\n", with: " · ")
     }
 
     private func compareSubtitles() async throws -> String {
