@@ -214,6 +214,11 @@ enum HLSDownload {
         /// Lần hỏi danh sách gần nhất đã tải được bao nhiêu mẩu.
         private var gotAtRenewal = -1
         private var missesInRow = 0
+        /// Mẩu máy chủ chưa trả, để dành hỏi lại sau.
+        private(set) var later: [Int] = []
+        private(set) var refusal: DownloadRefused?
+        /// Vừa hỏi danh sách mà địa chỉ y như cũ: nửa phút sau mới hỏi nữa.
+        private var restUntil = Date.distantPast
 
         init(_ list: HLSSegments, url: URL, headers: [String: String]) {
             self.list = list
@@ -231,6 +236,7 @@ enum HLSDownload {
         /// Có danh sách mới hơn bản `seen` không; chưa có thì đi hỏi, nhiều luồng cùng chờ một lần hỏi.
         func renewed(after seen: Int) async -> Bool {
             if edition > seen { return true }
+            if renewing == nil && Date() < restUntil { return false }
             // Danh sách chép trên máy thì không có bản mới. Hỏi rồi mà chưa tải thêm được mẩu nào thì thôi.
             if renewing == nil {
                 guard !url.isFileURL, got > gotAtRenewal else { return false }
@@ -243,16 +249,37 @@ enum HLSDownload {
             if edition > seen { return true }
             // Số mẩu khác thì không ghép vào phần đang dở được.
             guard let new, new.pieces.count == list.pieces.count,
-                  zip(new.pieces, list.pieces).contains(where: { $0.url != $1.url }) else { return false }
+                  zip(new.pieces, list.pieces).contains(where: { $0.url != $1.url }) else {
+                restUntil = Date().addingTimeInterval(30)
+                return false
+            }
             list = new
             edition += 1
             return true
         }
 
-        func lost(_ error: DownloadRefused) throws {
-            missing += 1
+        /// Máy chủ từ chối một mẩu. Có kho phim trả 404 lúc có lúc không, lát sau hỏi lại thì được: để dành, đi tiếp mẩu khác.
+        /// Hỏng liền bảy mẩu thì xem link còn sống không; danh sách cũng bị từ chối, hoặc là bản chép không hỏi lại được, thì báo hết hạn.
+        func postpone(_ i: Int, _ error: DownloadRefused) async throws {
+            later.append(i)
+            refusal = error
             missesInRow += 1
-            if missesInRow > 6 || missing > max(3, list.pieces.count / 50) { throw error }
+            guard missesInRow > 6 else { return }
+            guard !url.isFileURL, (try? await HLSDownload.load(url, headers)) != nil else { throw error }
+            missesInRow = 0
+        }
+
+        /// Trước mỗi vòng hỏi lại: lấy danh sách mới, địa chỉ có đổi thì dùng địa chỉ mới.
+        func refresh() async {
+            guard !url.isFileURL, let new = try? await HLSDownload.load(url, headers), new.pieces.count == list.pieces.count else { return }
+            list = new
+            edition += 1
+        }
+
+        /// Hỏi lại hết các vòng vẫn thiếu.
+        func lost(_ count: Int) throws {
+            missing = count
+            if count > max(3, list.pieces.count / 20) { throw refusal ?? DownloadRefused("Máy chủ không còn \(count) đoạn phim.", status: 404) }
         }
     }
 
@@ -301,7 +328,7 @@ enum HLSDownload {
             try JSONEncoder().encode(joined).write(to: stateFile, options: .atomic)
         }
         var progress = joined ?? Joined(total: list.pieces.count)
-        func place(_ i: Int) -> URL { home.appending(path: String(format: "p%06d", i)) }
+        @Sendable func place(_ i: Int) -> URL { home.appending(path: String(format: "p%06d", i)) }
 
         var have = progress.count
         var bytes = Int64(progress.length)
@@ -336,26 +363,29 @@ enum HLSDownload {
                         while true {
                             let (one, edition) = await book.piece(i)
                             do {
-                                data = try await piece(one, headers, keys, again: 2)
+                                data = try await piece(one, headers, keys)
                                 break
                             } catch let error as DownloadRefused where error.isGone {
                                 renewals += 1
                                 if renewals < 3, await book.renewed(after: edition) { continue }
-                                try await book.lost(error)
+                                try await book.postpone(i, error)
                                 break
                             }
                         }
-                        if let data {
-                            try data.write(to: target, options: .atomic)
-                            await book.arrived()
-                        }
-                        let count = Int64(data?.count ?? 0)
+                        guard let data else { continue }
+                        try data.write(to: target, options: .atomic)
+                        await book.arrived()
+                        let count = Int64(data.count)
                         meter.change { $0.pieces += 1; $0.bytes += count }
                     }
                 }
             }
             try await group.waitForAll()
         }
+
+        let left = try await askAgain(await book.later, book, headers, keys, meter, place)
+        try await book.lost(left)
+        meter.change { $0.pieces += left; $0.note = nil }
 
         let missing = await book.missing
         if missing > 0 {
@@ -387,6 +417,57 @@ enum HLSDownload {
         }
         meter.change { $0.note = nil }
         return (out, missing)
+    }
+
+    /// Chờ bao nhiêu giây trước mỗi vòng hỏi lại, cả thảy khoảng sáu phút. Bài thử đặt ngắn lại.
+    nonisolated(unsafe) static var rounds: [Double] = [10, 20, 40, 60, 90, 120]
+
+    /// Hỏi lại các mẩu để dành theo vòng, như bản Android. Vòng cuối còn lấy thêm được thì cho thêm vòng nữa. Trả về số mẩu vẫn thiếu.
+    private static func askAgain(_ first: [Int], _ book: Book, _ headers: [String: String], _ keys: Keys, _ meter: DownloadMeter,
+                                 _ place: @escaping @Sendable (Int) -> URL) async throws -> Int {
+        var left = first, turn = 0, gained = true
+        while !left.isEmpty, turn < rounds.count || (gained && turn < rounds.count * 2) {
+            let wait = rounds[min(turn, rounds.count - 1)], count = left.count, shown = turn + 1
+            for second in stride(from: wait, to: 0, by: -1) {
+                meter.change { $0.note = "Còn \(count) đoạn máy chủ chưa trả, hỏi lại sau \(Int(second)) giây (lần \(shown))" }
+                try await Task.sleep(for: .seconds(min(1, second)))
+            }
+            meter.change { $0.note = "Đang hỏi lại \(count) đoạn máy chủ chưa trả" }
+            await book.refresh()
+            let queue = Queue(count: left.count), asked = left
+            let got = try await withThrowingTaskGroup(of: Set<Int>.self) { group in
+                for _ in 0..<3 {
+                    group.addTask {
+                        var mine = Set<Int>()
+                        while let n = await queue.take() {
+                            let i = asked[n], one = await book.piece(i).piece
+                            guard let data = try await eitherWay(one, headers, keys) else { continue }
+                            try data.write(to: place(i), options: .atomic)
+                            mine.insert(i)
+                            let size = Int64(data.count)
+                            meter.change { $0.pieces += 1; $0.bytes += size }
+                        }
+                        return mine
+                    }
+                }
+                return try await group.reduce(into: Set<Int>()) { $0.formUnion($1) }
+            }
+            left.removeAll { got.contains($0) }
+            gained = !got.isEmpty
+            turn += 1
+        }
+        return left.count
+    }
+
+    /// Hỏi có ghi tên trang, bị từ chối thì hỏi lại không ghi. `nil` là vẫn chưa có.
+    private static func eitherWay(_ one: HLSSegments.Piece, _ headers: [String: String], _ keys: Keys) async throws -> Data? {
+        var bare = headers
+        bare["Referer"] = nil
+        bare["Origin"] = nil
+        for way in bare == headers ? [headers] : [headers, bare] {
+            do { return try await piece(one, way, keys) } catch let error as DownloadRefused where error.isGone { continue }
+        }
+        return nil
     }
 
     static func piece(_ p: HLSSegments.Piece, _ headers: [String: String], _ keys: Keys, again: Int = 0) async throws -> Data {

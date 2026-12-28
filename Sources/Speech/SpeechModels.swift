@@ -252,7 +252,7 @@ enum PickedEar {
 
     /// Bộ nghe đã chọn, nếu nghe được tiếng này và đã tải; không thì SenseVoice.
     static func best(for language: String) -> HeardFilm.Kind {
-        kind.hears(language) && SpeechModels.shared.isReady(kind.model) ? kind : .foreign
+        kind.hears(language) && kind.isReady ? kind : .foreign
     }
 
     /// Phim nói tiếng Việt thì nghe bằng bộ nào.

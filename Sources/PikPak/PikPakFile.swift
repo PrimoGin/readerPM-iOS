@@ -43,6 +43,10 @@ struct PikPakFile: Identifiable, Hashable, Sendable {
     var mediaLink: String
     /// Bản nhỏ nhất PikPak đã đổi sẵn: đủ để nghe tiếng mà đỡ tốn mạng.
     var smallLink = ""
+    /// Mã nội dung của file.
+    let gcid: String
+    /// Ảnh xem trước PikPak làm sẵn.
+    let thumbnail: String
 
     var isFolder: Bool { kind == "drive#folder" }
 
@@ -69,6 +73,8 @@ struct PikPakFile: Identifiable, Hashable, Sendable {
     init(json f: JSONMap) {
         id = f.text("id")
         name = f.text("name")
+        gcid = f.text("hash").uppercased().trimmingCharacters(in: .whitespaces)
+        thumbnail = f.text("thumbnail_link")
         kind = f.text("kind")
         parentId = f.text("parent_id")
         mimeType = f.text("mime_type")

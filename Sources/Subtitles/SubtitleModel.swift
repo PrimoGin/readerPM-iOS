@@ -87,6 +87,8 @@ final class SubtitleModel {
 
     /// Trình phát cho biết lấy tiếng phim ở đâu; đặt trước khi mở phim.
     @ObservationIgnored var soundSource: (() async throws -> HeardFilm.Sound)?
+    /// Có khi phim nằm trong kho PikPak: xin chỗ gửi tiếng cho phụ đề AI của PikPak.
+    @ObservationIgnored var pikPakVoice: (@Sendable () async throws -> PikPakVoice)?
     /// Vừa tự đổi sang bộ nghe đã chọn: trình phát chờ chữ lại từ đầu.
     @ObservationIgnored var onSwitch: (() -> Void)?
     /// Rãnh tiếng anh tự chọn trong phim; `nil` là rãnh mặc định.
@@ -139,7 +141,7 @@ final class SubtitleModel {
             + found.filter { !$0.belongs }
         if let first = choices.first, first.belongs {
             select(first.id)
-        } else if let known = HeardFilm.known(film), SpeechModels.shared.isReady(known.kind.model) {
+        } else if let known = HeardFilm.known(film), known.kind.isReady {
             hear(known.kind, language: known.language)
         }
     }
@@ -230,7 +232,7 @@ final class SubtitleModel {
     func hear(_ kind: HeardFilm.Kind, language: String = "", fixed: Bool = false) {
         select(nil)
         guard let soundSource, !film.isEmpty else { return }
-        let new = HeardFilm(kind, film: film, track: track, language: language, fixed: fixed, source: soundSource)
+        let new = HeardFilm(kind, film: film, track: track, language: language, fixed: fixed, voice: pikPakVoice, source: soundSource)
         new.onChange = { [weak self] in self?.heardMore() }
         heard = new
         restoreOffset()
@@ -258,7 +260,7 @@ final class SubtitleModel {
             // Hai bộ chỉ nghe tiếng Nhật: anh chọn nghĩa là phim Nhật.
             next = kind.isJapanese ? kind : .foreign
         }
-        guard next != now.kind, SpeechModels.shared.isReady(next.model) else { return false }
+        guard next != now.kind, next.isReady else { return false }
         hear(next, language: now.language, fixed: now.isFixed)
         return true
     }

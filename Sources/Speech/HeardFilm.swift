@@ -15,10 +15,12 @@ final class HeardFilm {
         case haas = "ai-haas"
         /// Nghe được nhiều tiếng nhưng phải được bảo trước là tiếng gì; để tự nhận thì hay bịa chữ.
         case nano = "ai-nano"
+        /// Máy chủ PikPak nghe hộ, cần tài khoản Premium.
+        case pikpak = "ai-pikpak"
 
         var model: SpeechModel {
             switch self {
-            case .foreign: return .senseVoice
+            case .foreign, .pikpak: return .senseVoice
             case .vietnamese: return .vietnamese
             case .moonshine: return .moonshine
             case .haas: return .haas
@@ -26,12 +28,15 @@ final class HeardFilm {
             }
         }
 
+        /// Dùng được ngay: đã tải mô hình, hoặc không cần mô hình.
+        @MainActor var isReady: Bool { self == .pikpak || SpeechModels.shared.isReady(model) }
         var isJapanese: Bool { self == .moonshine || self == .haas }
         var isHeavy: Bool { self == .haas || self == .nano }
 
         func hears(_ language: String) -> Bool {
             switch self {
             case .foreign: return language != "vi"
+            case .pikpak: return true
             case .vietnamese: return language == "vi"
             case .moonshine, .haas: return language == "ja"
             // Phim Trung để SenseVoice: lúc nhạc to nó nghe đúng hơn Nano (đo 24/12).
@@ -47,6 +52,7 @@ final class HeardFilm {
             case .moonshine: return "Moonshine"
             case .haas: return "Haas-ja"
             case .nano: return "Cohere Nano"
+            case .pikpak: return "PikPak"
             }
         }
     }
@@ -95,7 +101,7 @@ final class HeardFilm {
     @ObservationIgnored private let source: () async throws -> Sound
     @ObservationIgnored private let track: Int32?
     @ObservationIgnored private let file: URL
-    @ObservationIgnored private var hearer: Hearer?
+    @ObservationIgnored private var hearer: FilmEar?
     /// Đổi mỗi lần thay bộ nghe, để tin tới muộn của bộ cũ không lẫn vào.
     @ObservationIgnored private var ear = 0
     @ObservationIgnored private var sound: SoundReader?
@@ -121,14 +127,19 @@ final class HeardFilm {
 
     /// Phim trên mạng: nghe trước tối đa 20 phút, còn dưới 12 phút mới đọc tiếp. Dừng hẳn giữa hai lượt vì máy chủ
     /// hay cắt kết nối để không.
-    private var most: Int64 { staysNear ? 2 * 60_000 : 20 * 60_000 }
-    private var least: Int64 { staysNear ? 75_000 : 12 * 60_000 }
+    private var most: Int64 { kind == .pikpak ? 3 * 60_000 : staysNear ? 2 * 60_000 : 20 * 60_000 }
+    private var least: Int64 { kind == .pikpak ? 90_000 : staysNear ? 75_000 : 12 * 60_000 }
     /// Phim web mà anh tắt nghe trước: chỉ nghe sát chỗ đang xem, vẫn đủ một phút cho phần chờ phụ đề.
     @ObservationIgnored private var staysNear = false
+    /// Xin chỗ gửi tiếng lên PikPak, và câu báo hạn mức còn lại.
+    @ObservationIgnored private let voice: (@Sendable () async throws -> PikPakVoice)?
+    private(set) var quota = ""
 
     /// `language`, `fixed`: tiếng phim đã biết từ bộ nghe trước, `fixed` là do anh chọn.
-    init(_ kind: Kind, film: String, track: Int32?, language known: String = "", fixed: Bool = false, source: @escaping () async throws -> Sound) {
+    init(_ kind: Kind, film: String, track: Int32?, language known: String = "", fixed: Bool = false,
+         voice: (@Sendable () async throws -> PikPakVoice)? = nil, source: @escaping () async throws -> Sound) {
         self.kind = kind
+        self.voice = voice
         self.track = track
         self.source = source
         file = Self.file(kind, film, track)
@@ -159,6 +170,7 @@ final class HeardFilm {
         var text = "Đã nghe " + clock(heard) + " · \(lines.count) câu"
         if kind != .vietnamese, !language.isEmpty { text += " · " + Self.name(of: language) + " · " + kind.ear }
         if !isReading && isFinished { text += " · xong cả phim" }
+        if !quota.isEmpty { text += " · " + quota }
         return text
     }
 
@@ -261,12 +273,22 @@ final class HeardFilm {
                 let start = await SoundStart.find(from.link, wanted: place, isHLS: from.isHLS, track: track, read: from.read, index: index)
                 guard !Task.isCancelled, mine == run else { return }
                 index = start.index ?? index
-                isLocal = from.isLocal
+                isLocal = from.isLocal && kind != .pikpak // tốn hạn mức tháng: chỉ nghe tới chỗ sắp xem
                 staysNear = from.isWeb && !Options.hearsWebAhead
                 patience = from.isSlow ? 180 : 25
                 stallAt = Date().addingTimeInterval(patience)
                 let reader = try SoundReader(start.link ?? from.link, start: start, track: start.link == nil ? track : nil)
                 sound = reader
+                if hearer == nil, kind == .pikpak {
+                    guard let voice else { throw NasError("phim này không nằm trong kho PikPak") }
+                    ear += 1
+                    let own = ear
+                    hearer = PikPakEar(ask: voice, quota: { [weak self] text in
+                        Task { @MainActor in if self?.ear == own { self?.quota = text } }
+                    }, report: { [weak self] event in
+                        Task { @MainActor in if self?.ear == own { self?.received(event) } }
+                    })
+                }
                 if hearer == nil {
                     let denoises = UserDefaults.standard.object(forKey: "ai.denoise") as? Bool ?? true
                     if kind.isHeavy { PickedEar.heavy(true) }
@@ -420,7 +442,7 @@ final class HeardFilm {
 
     /// Anh vừa chỉ lại tiếng phim: bỏ phần các bộ kia nghe theo tiếng sai, để lần sau mở lại không dùng nhầm.
     static func forget(_ film: String, _ track: Int32?, keeping language: String) {
-        for kind in [Kind.moonshine, .haas, .nano] where !(kind.isJapanese && language == "ja") {
+        for kind in [Kind.moonshine, .haas, .nano, .pikpak] where !(kind.isJapanese && language == "ja") {
             try? FileManager.default.removeItem(at: file(kind, film, track))
         }
     }
@@ -463,6 +485,7 @@ final class HeardFilm {
         lines = saved.lines
         done = saved.done.compactMap { $0.count == 2 && $0[0] < $0[1] ? $0[0]...$0[1] : nil }
         nextId = (lines.map(\.id).max() ?? -1) + 1
+        if kind == .pikpak { language = saved.language }
         if kind == .foreign {
             language = saved.language
             isFixed = saved.fixed ?? false

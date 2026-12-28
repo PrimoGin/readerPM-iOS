@@ -73,6 +73,13 @@ final class PlayerModel: NSObject, Identifiable {
     private(set) var audioTrack: Int32 = -1
     private(set) var subtitleTrack: Int32 = -1
     private(set) var speed: Float = 1
+    /// Các chương ghi trong phim, khi có từ hai chương trở lên.
+    private(set) var chapters: [Chapter] = []
+    struct Chapter: Identifiable, Equatable {
+        let id: Int
+        let name: String
+        let start: Int64
+    }
     private(set) var fit = PictureFit.fit
     /// Giờ sẽ tự tắt.
     private(set) var sleepAt: Date?
@@ -138,6 +145,10 @@ final class PlayerModel: NSObject, Identifiable {
         super.init()
         surface.onResize = { [weak self] in self?.applyFit() }
         subtitles.onSwitch = { [weak self] in self?.checksReady = true }
+        subtitles.pikPakVoice = { [weak self] in
+            guard let item = await self?.item, item.source == .pikPak, item.server == nil else { throw NasError("Chỉ dùng được cho phim trong kho PikPak của anh.") }
+            return try await catalog.pikpak.run { try await $0.voice(fileId: item.fileId) }
+        }
         subtitles.soundSource = { [weak self] in
             guard let self, self.links.indices.contains(self.linkIndex) else { throw NasError("phim chưa mở xong") }
             return try await self.catalog.sound(for: self.item, playing: self.links[self.linkIndex], track: self.pickedAudio)
@@ -206,6 +217,7 @@ final class PlayerModel: NSObject, Identifiable {
         drag = nil
         audioTracks = []
         subtitleTracks = []
+        chapters = []
         shapeDecided = false
         waiting = nil
         checksReady = true
@@ -281,6 +293,7 @@ final class PlayerModel: NSObject, Identifiable {
     private func save() {
         guard started else { return }
         lastSave = Date()
+        if duration > 0 && position > duration - 120_000 && position > duration / 10 * 9 { MyFilms.shared.setSeen(item, true) }
         guard item.source != .web else { return } // link trên web mau hết hạn, nhớ cũng không mở lại được
         history.record(item, position: position, duration: duration)
     }
@@ -412,6 +425,7 @@ final class PlayerModel: NSObject, Identifiable {
         case .ended:
             if duration > 0 && position > duration / 10 * 9 {
                 history.remove(item.id)
+                MyFilms.shared.setSeen(item, true)
                 started = false // xem hết rồi, đừng lưu lại chỗ dở
                 finished()
             } else if started {
@@ -451,7 +465,9 @@ final class PlayerModel: NSObject, Identifiable {
         guard UserDefaults.standard.object(forKey: "ai.wait") as? Bool ?? true, subtitles.heard?.problem == nil else {
             return stopWaiting(plays: true)
         }
-        let need = duration > 0 ? min(60_000, max(0, duration - position - 5000)) : 60_000
+        // Máy chủ PikPak trả chữ theo giờ thật, đợi đủ một phút thì lâu.
+        let most: Int64 = subtitles.heard?.kind == .pikpak ? 12_000 : 60_000
+        let need = duration > 0 ? min(most, max(0, duration - position - 5000)) : most
         let ready = min(need, subtitles.ready(from: position))
         if ready >= need { return stopWaiting(plays: true) }
         if waiting == nil {
@@ -652,6 +668,7 @@ final class PlayerModel: NSObject, Identifiable {
         let inside = Self.tracks(p.videoSubTitlesNames, p.videoSubTitlesIndexes)
         if audio != audioTracks { audioTracks = audio }
         if inside != subtitleTracks { subtitleTracks = inside }
+        if chapters.isEmpty && ticks < 400 { readChapters(p) }
         if audioTrack != p.currentAudioTrackIndex { audioTrack = p.currentAudioTrackIndex }
         // Đang dùng file rời thì tắt phụ đề VLC tự bật trong phim, khỏi chồng chữ.
         if (subtitles.selected != nil || subtitles.heard != nil) && p.currentVideoSubTitleIndex != -1 { p.currentVideoSubTitleIndex = -1 }
@@ -660,6 +677,19 @@ final class PlayerModel: NSObject, Identifiable {
         let late = showsInsideSubtitle ? Int(subtitles.offset) * 1000 : 0
         if p.currentVideoSubTitleDelay != late { p.currentVideoSubTitleDelay = late }
     }
+
+    /// VLC đọc ra danh sách chương sau khi phim đã chạy một lúc.
+    private func readChapters(_ p: VLCMediaPlayer) {
+        let list = p.chapterDescriptions(ofTitle: max(0, p.currentTitleIndex)).enumerated().compactMap { i, one -> Chapter? in
+            guard let info = one as? [String: Any], let at = (info[VLCChapterDescriptionTimeOffset] as? NSNumber)?.int64Value else { return nil }
+            let name = (info[VLCChapterDescriptionName] as? String ?? "").trimmingCharacters(in: .whitespaces)
+            return Chapter(id: i, name: name.isEmpty ? "Chương \(i + 1)" : name, start: at)
+        }
+        if list.count > 1 { chapters = list }
+    }
+
+    /// Chương đang xem.
+    var chapter: Chapter? { chapters.last { $0.start <= position + 500 } }
 
     private static func tracks(_ names: [Any], _ ids: [Any]) -> [MediaTrack] {
         zip(names, ids).compactMap { name, id in
@@ -727,6 +757,12 @@ final class PlayerModel: NSObject, Identifiable {
         guard !turnedByHand, !shapeDecided, let size = Self.pictureSize(p) else { return }
         shapeDecided = true
         ScreenOrientation.set(size.height > size.width ? .portrait : .landscape)
+    }
+
+    /// Từ khung thu nhỏ trở lại toàn màn hình: xoay theo phim như lúc mới mở.
+    func turnToFilm() {
+        turnedByHand = false
+        shapeDecided = false
     }
 
     func rotate() {

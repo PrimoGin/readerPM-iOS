@@ -9,8 +9,9 @@ struct AISubtitleRows: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             row(.foreign, "Nghe phim rồi dịch", "Tiếng Trung, Nhật, Hàn, Anh, Quảng Đông")
-            if let heard = model.subtitles.heard, !heard.isVietnamese { spoken(heard) }
+            if let heard = model.subtitles.heard, !heard.isVietnamese, heard.kind != .pikpak { spoken(heard) }
             row(PickedEar.vietnamese, "Phim nói tiếng Việt", "Hiện lời nói thành chữ")
+            if model.item.source == .pikPak && model.item.server == nil { cloud }
             Text("Nghe phim bằng").font(.footnote.weight(.semibold)).foregroundStyle(Palette.textMuted).padding(.top, 12)
             ear(.foreign, "Nghe được nhiều thứ tiếng")
             ear(.nano, "Ít bịa chữ nhất. Phim Nhật, Hàn, Anh, Việt; cần khoảng 1,5 GB RAM")
@@ -24,6 +25,29 @@ struct AISubtitleRows: View {
                 }
             }
         }
+    }
+
+    /// Máy chủ PikPak nghe hộ.
+    private var cloud: some View {
+        let isOn = model.subtitles.heard?.kind == .pikpak
+        return Button {
+            if !isOn { model.hearFilm(.pikpak) }
+            done()
+        } label: {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Nhờ PikPak nghe")
+                    Text("Cần Premium, có hạn mức mỗi tháng. Đỡ nóng máy, tốn khoảng 115 MB mỗi giờ phim").font(.footnote).foregroundStyle(Palette.textMuted)
+                }
+                Spacer()
+                if isOn { Image(systemName: "checkmark").foregroundStyle(Palette.tabActive) }
+            }
+            .multilineTextAlignment(.leading)
+            .frame(minHeight: 54)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 
     /// Máy đoán nhầm tiếng thì anh chỉ cho nó.
@@ -85,7 +109,7 @@ struct AISubtitleRows: View {
     }
 
     @ViewBuilder private func row(_ kind: HeardFilm.Kind, _ title: String, _ note: String) -> some View {
-        let isOn = model.subtitles.heard.map { $0.isVietnamese == (kind != .foreign) } ?? false
+        let isOn = model.subtitles.heard.map { $0.kind != .pikpak && $0.isVietnamese == (kind != .foreign) } ?? false
         let state = SpeechModels.shared.state(kind.model)
         Button {
             switch state {

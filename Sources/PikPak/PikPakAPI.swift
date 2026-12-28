@@ -286,6 +286,22 @@ actor PikPakAPI {
         return f
     }
 
+    /// Phụ đề AI của PikPak: nơi gửi tiếng phim lên, và hạn mức còn lại.
+    func voice(fileId: String) async throws -> PikPakVoice {
+        let film = try await file(id: fileId)
+        guard !film.gcid.isEmpty else { throw PikPakError.message("PikPak không cho mã nội dung của phim này") }
+        let answer = try await drive("GET", "/subsrelay/v1/node", query: [("gcid", film.gcid), ("accept_protocol", "default_v1.0")])
+        let node = answer.object("data").flatMap { $0["url"] == nil ? nil : $0 } ?? answer
+        guard let socket = URL(string: node.text("url")), socket.scheme?.hasPrefix("ws") == true else {
+            throw PikPakError.message("PikPak không trả địa chỉ phụ đề AI")
+        }
+        let quota = node.object("quota") ?? [:]
+        if quota.flag("exceeded") { throw PikPakError.message(PikPakVoice.explain("quota_exceeded", "")) }
+        let limit = quota.number("limit"), left = max(0, limit - quota.number("usage"))
+        return PikPakVoice(socket: socket, token: session.accessToken, gcid: film.gcid, fileId: fileId,
+                           quota: limit > 0 ? "còn \(left / 60)/\(limit / 60) phút PikPak" : "")
+    }
+
     /// Gọi kho; tự làm mới token và xin lại captcha, mỗi thứ một lần.
     func drive(_ method: String, _ path: String, query: [(String, String)] = [],
                        body: JSONMap? = nil) async throws -> JSONMap {

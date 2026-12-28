@@ -12,10 +12,11 @@ actor HLSProxy {
         case start(HLSSegments.Start)
     }
 
-    /// Bình thường giữ 12 mẩu. Bật phụ đề AI thì bộ nghe chạy trước hình tới 20 phút: giữ nhiều hơn để trình phát
+    /// Bình thường giữ 16 mẩu. Bật phụ đề AI thì bộ nghe chạy trước hình tới 20 phút: giữ nhiều hơn để trình phát
     /// dùng lại, khỏi tải mỗi mẩu hai lần.
-    private var keepCount = 12
-    private static let aheadCount = 3
+    private var keepCount = 16
+    /// Mỗi kết nối của máy chủ phim thường chậm: tải năm mẩu cùng lúc thì theo kịp hình.
+    private static let aheadCount = 5
 
     private let server = LocalServer { try await HLSProxy.shared.answer($0) }
     private var port: UInt16 = 0
@@ -57,7 +58,7 @@ actor HLSProxy {
         ids = [:]
         first = nil
         texts = [:]
-        keepCount = 12
+        keepCount = 16
         token = ""
         keys = HLSDownload.Keys()
         try? FileManager.default.removeItem(at: URL.temporaryDirectory.appending(path: "hls-proxy"))

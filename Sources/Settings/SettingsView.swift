@@ -84,6 +84,8 @@ struct SettingsView: View {
                         note: TelegramModel.shared.stage == .ready ? "Đã đăng nhập. Proxy, file xem tạm" : "Tài khoản, proxy, file xem tạm") { TelegramSettings() }
             SettingsLine()
             NasList(opens: false)
+            SettingsLine()
+            SettingLink(icon: "key.horizontal", title: "File đăng nhập", note: "Chuyển đăng nhập sang máy khác bằng file .pkcred") { LoginFileScreen() }
         }
     }
 

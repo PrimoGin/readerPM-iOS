@@ -72,6 +72,11 @@ struct FolderContent: View {
     @AppStorage(Options.looksUp) private var looksUp = true
     @State private var pass = ""
     @AppStorage("pikpak.sort") private var sort = FolderSort.name
+    @AppStorage("library.grid") private var isGrid = false
+    @AppStorage("library.groups") private var groupsVersions = true
+    @State private var viewing: FileViewer.Subject?
+    @State private var choosing: FilmGroup?
+    @State private var cannotOpen = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -82,8 +87,14 @@ struct FolderContent: View {
                     Picker("Sắp xếp", selection: $sort) {
                         ForEach(FolderSort.allCases) { Text($0.rawValue).tag($0) }
                     }
+                    Toggle("Lưới ảnh bìa", systemImage: "square.grid.2x2", isOn: $isGrid)
+                    Toggle("Gom các bản cùng mã", systemImage: "square.stack", isOn: $groupsVersions)
+                    if looksUp {
+                        Button("Lấy thông tin phim cả thư mục", systemImage: "text.magnifyingglass") { MovieBatch.shared.start(loader.folder, catalog) }
+                            .disabled(MovieBatch.shared.isRunning)
+                    }
                 } label: {
-                    Text(sort.rawValue)
+                    Label(sort.rawValue, systemImage: isGrid ? "square.grid.2x2" : "list.bullet")
                         .font(.footnote)
                         .foregroundStyle(Palette.textMuted)
                         .frame(minHeight: 44)
@@ -91,6 +102,8 @@ struct FolderContent: View {
             }
             .padding(.horizontal, 20)
             .padding(.top, 8)
+
+            batchNote
 
             if let error = loader.error {
                 VStack(spacing: 12) {
@@ -150,6 +163,17 @@ struct FolderContent: View {
             Button("Huỷ", role: .cancel) {}
         } message: { _ in Text("Không nén lại nên hình và tiếng giữ nguyên. Lúc đổi cần chỗ trống bằng dung lượng phim.") }
         .sheet(item: $movie) { MovieSheet(subject: $0) }
+        .fullScreenCover(item: $viewing) { FileViewer(subject: $0) }
+        .confirmationDialog(choosing?.code ?? "", isPresented: Binding(get: { choosing != nil }, set: { if !$0 { choosing = nil } }),
+                            titleVisibility: .visible, presenting: choosing) { group in
+            ForEach(group.versions) { one in
+                Button((Privacy.shared.isOn ? "" : one.name + " · ") + one.detail) { playback.play(one.playItem, folder: loader.files) }
+            }
+            Button("Huỷ", role: .cancel) {}
+        } message: { Text("Có \($0.versions.count) bản, anh xem bản nào?") }
+        .alert("App chưa mở được loại file này", isPresented: $cannotOpen) {
+            Button("Đóng", role: .cancel) {}
+        } message: { Text("Anh giữ tay vào file rồi chọn Tải về máy, sau đó mở bằng app khác trong app Tệp.") }
         .alert("Chưa xoá được", isPresented: Binding(get: { removeError != nil }, set: { if !$0 { removeError = nil } })) {
             Button("Đóng", role: .cancel) {}
         } message: { Text(removeError ?? "") }
@@ -186,44 +210,43 @@ struct FolderContent: View {
         }
     }
 
-    private func rows(_ files: [LibraryEntry]) -> some View {
+    @ViewBuilder private func rows(_ files: [LibraryEntry]) -> some View {
+        let groups = FilmGroup.make(files, groups: groupsVersions)
+        if isGrid {
+            let films = groups.filter(\.main.isVideo), others = groups.filter { !$0.main.isVideo }
+            if !others.isEmpty { list(others, files).padding(.bottom, films.isEmpty ? 0 : 16) }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 14)], spacing: 18) {
+                ForEach(films) { group in
+                    Button { open(group, files) } label: { FilmCard(group: group, progress: playback.history.entries[group.main.playItem.id]?.progress) }
+                        .buttonStyle(.plain)
+                        .contextMenu { menu(group.main, files) }
+                }
+            }
+            .padding(.horizontal, 16)
+        } else {
+            list(groups, files)
+        }
+    }
+
+    private func list(_ groups: [FilmGroup], _ files: [LibraryEntry]) -> some View {
         LazyVStack(spacing: 0) {
-            ForEach(files) { file in
+            ForEach(groups) { group in
+                let file = group.main
                 Group {
                     if let folder = file.folder {
                         NavigationLink(value: FolderPlace(folder: folder, name: file.name)) { FileRow(file: file) }
                             .buttonStyle(.plain)
                     } else if file.isVideo {
-                        Button {
-                            playback.play(file.playItem, folder: files)
-                        } label: {
-                            FileRow(file: file, progress: playback.history.entries[file.playItem.id]?.progress)
+                        Button { open(group, files) } label: {
+                            FileRow(file: file, progress: playback.history.entries[file.playItem.id]?.progress, versions: group.versions.count)
                         }
                         .buttonStyle(.plain)
                     } else {
-                        FileRow(file: file)
+                        Button { look(file, files) } label: { FileRow(file: file) }.buttonStyle(.plain)
                     }
                 }
-                .contextMenu {
-                    if let share, let link = file.playItem.server {
-                        if file.isVideo { Button("Lưu rồi phát", systemImage: "play.square.stack") { share.asking = file } }
-                        Button("Lưu vào kho", systemImage: "tray.and.arrow.down") { share.save([file], share: link, catalog.pikpak) }
-                    } else if !file.isFolder && (file.playItem.source == .pikPak || file.playItem.source == .nas) {
-                        Button("Tải về máy", systemImage: "arrow.down.to.line") { downloads.add(file) }
-                    }
-                    if file.isVideo, looksUp, let code = MovieCode.find(file.name) {
-                        Button("Thông tin phim", systemImage: "info.circle") {
-                            movie = MovieSheet.Subject(code: code, film: file.name) { playback.play(file.playItem, folder: files) }
-                        }
-                    }
-                    if file.playItem.source == .local && !file.isFolder && file.name.lowercased().hasSuffix(".ts") {
-                        Button("Đổi sang MP4", systemImage: "arrow.triangle.2.circlepath") { converting = file }
-                    }
-                    if file.playItem.source == .local {
-                        Button("Xoá khỏi máy", systemImage: "trash", role: .destructive) { removing = file }
-                    }
-                }
-                if file.id != files.last?.id {
+                .contextMenu { menu(file, files) }
+                if group.id != groups.last?.id {
                     Divider().overlay(Palette.border)
                 }
             }
@@ -232,6 +255,61 @@ struct FolderContent: View {
         .padding(.vertical, 4)
         .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20))
         .padding(.horizontal, 16)
+    }
+
+    private func open(_ group: FilmGroup, _ files: [LibraryEntry]) {
+        if group.versions.count > 1 { choosing = group } else { playback.play(group.main.playItem, folder: files) }
+    }
+
+    private func look(_ file: LibraryEntry, _ files: [LibraryEntry]) {
+        viewing = FileViewer.subject(file, in: files)
+        if viewing == nil { cannotOpen = true }
+    }
+
+    @ViewBuilder private func menu(_ file: LibraryEntry, _ files: [LibraryEntry]) -> some View {
+        if file.isVideo {
+            let films = MyFilms.shared, item = file.playItem
+            Button(films.isListed(item) ? "Bỏ khỏi Danh sách của tôi" : "Thêm vào Danh sách của tôi",
+                   systemImage: films.isListed(item) ? "bookmark.slash" : "bookmark") { films.toggleList(item) }
+            Button(films.hasSeen(item) ? "Bỏ đánh dấu đã xem" : "Đánh dấu đã xem", systemImage: "checkmark.circle") { films.setSeen(item, !films.hasSeen(item)) }
+        }
+        if let share, let link = file.playItem.server {
+            if file.isVideo { Button("Lưu rồi phát", systemImage: "play.square.stack") { share.asking = file } }
+            Button("Lưu vào kho", systemImage: "tray.and.arrow.down") { share.save([file], share: link, catalog.pikpak) }
+        } else if !file.isFolder && (file.playItem.source == .pikPak || file.playItem.source == .nas) {
+            Button("Tải về máy", systemImage: "arrow.down.to.line") { downloads.add(file) }
+        }
+        if file.isVideo, looksUp, let code = MovieCode.known(file.name) {
+            Button("Thông tin phim", systemImage: "info.circle") {
+                movie = MovieSheet.Subject(code: code, film: file.name) { playback.play(file.playItem, folder: files) }
+            }
+        }
+        if file.playItem.source == .local && !file.isFolder && file.name.lowercased().hasSuffix(".ts") {
+            Button("Đổi sang MP4", systemImage: "arrow.triangle.2.circlepath") { converting = file }
+        }
+        if file.playItem.source == .local {
+            Button("Xoá khỏi máy", systemImage: "trash", role: .destructive) { removing = file }
+        }
+    }
+
+    /// Đang tra thông tin cả thư mục.
+    @ViewBuilder private var batchNote: some View {
+        let batch = MovieBatch.shared
+        if batch.isRunning || batch.note != nil {
+            HStack(spacing: 12) {
+                if batch.isRunning { ProgressView() }
+                Text(batch.note ?? (batch.done == 0 && batch.total < 1 ? "Đang đọc thư mục: \(batch.folders)" : "Đang tra thông tin phim \(batch.done)/\(batch.total)"))
+                    .font(.footnote)
+                Spacer()
+                Button(batch.isRunning ? "Dừng" : "Đóng") { if batch.isRunning { batch.stop() } else { batch.note = nil } }
+                    .foregroundStyle(Palette.tabActive)
+                    .frame(minHeight: 44)
+            }
+            .padding(.horizontal, 16)
+            .background(Palette.surfaceRaised, in: RoundedRectangle(cornerRadius: 14))
+            .padding(.horizontal, 16)
+            .padding(.bottom, 10)
+        }
     }
 }
 
@@ -287,6 +365,8 @@ struct FolderScreen: View {
 struct FileRow: View {
     let file: LibraryEntry
     var progress: Double?
+    /// Số bản cùng mã đang gom chung một dòng.
+    var versions = 1
     /// Thư mục chứa, chỉ hiện ở kết quả tìm kiếm.
     var place = ""
 
@@ -314,7 +394,7 @@ struct FileRow: View {
                 if let title = info?.name {
                     Text(title).font(.footnote).lineLimit(2).foregroundStyle(Palette.accent2).secret()
                 }
-                Text(place.isEmpty ? file.detail : file.detail + " · " + place)
+                Text([versions > 1 ? "\(versions) bản" : "", file.detail, place].filter { !$0.isEmpty }.joined(separator: " · "))
                     .lineLimit(2)
                     .font(.footnote)
                     .foregroundStyle(Palette.textMuted)
@@ -324,6 +404,9 @@ struct FileRow: View {
             }
             Spacer(minLength: 0)
 
+            if file.isVideo && MyFilms.shared.hasSeen(file.playItem) {
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(Palette.accent2).accessibilityLabel("Đã xem")
+            }
             if file.isFolder {
                 Image(systemName: "chevron.right")
                     .font(.footnote.weight(.bold))
@@ -342,13 +425,19 @@ struct FileRow: View {
 
     @AppStorage(Options.looksUp) private var looksUp = true
     private var movies: MovieLibrary { .shared }
-    private var code: String? { movies.showsInLists && looksUp && file.isVideo ? MovieCode.find(file.name) : nil }
+    private var code: String? { movies.showsInLists && looksUp && file.isVideo ? MovieCode.known(file.name) : nil }
     private var info: MovieInfo? { code.flatMap { movies.known[$0] } }
     private var cover: UIImage? { code.flatMap { movies.covers[$0] } }
 
     private var icon: String {
         if file.isFolder { return "folder" }
         if file.isVideo { return "play.rectangle" }
-        return file.isSubtitle ? "captions.bubble" : "doc"
+        if file.isSubtitle { return "captions.bubble" }
+        switch FileViewer.kind(of: file.name) {
+        case .picture: return "photo"
+        case .text: return "doc.text"
+        case .document: return "doc.richtext"
+        case nil: return "doc"
+        }
     }
 }

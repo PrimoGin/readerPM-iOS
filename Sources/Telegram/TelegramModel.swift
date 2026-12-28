@@ -188,6 +188,12 @@ final class TelegramModel {
     private static let home = URL.applicationSupportDirectory.appending(path: "telegram")
     private var link: TelegramLink { .shared }
 
+    /// Khoá API đã nhập, để đưa vào file đăng nhập.
+    static var savedKeys: (id: Int, hash: String)? {
+        guard let id = Keychain.string(idKey).flatMap({ Int($0) }), let hash = Keychain.string(hashKey) else { return nil }
+        return (id, hash)
+    }
+
     init() {
         stage = Keychain.string(Self.idKey) == nil || Keychain.string(Self.hashKey) == nil ? .needsKeys : .starting
         pictures.countLimit = 400

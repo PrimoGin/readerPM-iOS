@@ -26,6 +26,7 @@ struct LibraryView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     sourcePicker
+                    LibraryShortcuts(source: source, canPick: canSearch)
                     content
                 }
                 .padding(.bottom, 24)
@@ -55,6 +56,8 @@ struct LibraryView: View {
             .navigationDestination(for: FolderPlace.self) { FolderScreen(place: $0) }
             .navigationDestination(for: ShareListRoute.self) { _ in ShareListScreen() }
             .navigationDestination(for: TelegramPlace.self) { TelegramScreen(place: $0) }
+            .navigationDestination(for: MyListRoute.self) { _ in MyListScreen() }
+            .navigationDestination(for: PickRoute.self) { PickDeck(source: $0.source, index: index) }
             .navigationDestination(for: SearchRoute.self) { SearchScreen(source: $0.source, index: index) }
         }
         .environment(\.goTelegram) { path.append($0) }

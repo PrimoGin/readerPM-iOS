@@ -1652,7 +1652,10 @@ private final class SelfTest {
         private var count = 0
         let limit: Int
         let gone: Set<Int>
-        init(limit: Int, gone: Set<Int> = []) { self.limit = limit; self.gone = gone }
+        /// Mẩu chia hết cho ba bị trả 404 bao nhiêu lần đầu, như kho phim lúc có lúc không.
+        let moody: Int
+        private var asked: [Int: Int] = [:]
+        init(limit: Int, gone: Set<Int> = [], moody: Int = 0) { self.limit = limit; self.gone = gone; self.moody = moody }
 
         static let pieces = 60
         static func body(_ film: String, _ i: Int) -> Data { Data(String(repeating: "\(film)-\(i);", count: 400).utf8) }
@@ -1673,6 +1676,10 @@ private final class SelfTest {
             }
             guard parts.count == 3, let i = Int(parts[2]), !gone.contains(i), let more = left[parts[1]], more > 0 else {
                 return LocalServer.Answer(status: 404)
+            }
+            if i % 3 == 0 {
+                asked[i, default: 0] += 1
+                if asked[i, default: 0] <= moody { return LocalServer.Answer(status: 404) }
             }
             left[parts[1]] = more - 1
             served += 1
@@ -1696,6 +1703,11 @@ private final class SelfTest {
             }
             return try await HLSDownload.run(url, audio: nil, headers: [:], folder: folder, meter: DownloadMeter())
         }
+        let usual = HLSDownload.rounds
+        HLSDownload.rounds = [0.3, 0.3, 0.3]
+        defer { HLSDownload.rounds = usual }
+        let moody = try await get(Tickets(limit: 999, moody: 3), "a", try folder("dut-e"))
+        guard try Data(contentsOf: moody.file) == Tickets.whole("a"), moody.missing == 0 else { throw Wrong(text: "404 lúc có lúc không: thiếu \(moody.missing)") }
         let renewed = try await get(Tickets(limit: 25), "a", try folder("dut-a"))
         guard try Data(contentsOf: renewed.file) == Tickets.whole("a"), renewed.missing == 0 else { throw Wrong(text: "tự xin link mới: sai nội dung") }
 
@@ -1717,7 +1729,7 @@ private final class SelfTest {
         guard try Data(contentsOf: rest.file) == Tickets.whole("a"), served < 45 else { throw Wrong(text: "tải tiếp bằng link mới: xin \(served) mẩu") }
         let changed = try await get(Tickets(limit: 999), "b", other, copied: true)
         guard try Data(contentsOf: changed.file) == Tickets.whole("b") else { throw Wrong(text: "phim khác bị trộn vào") }
-        return "tự lấy link mới, bỏ qua mẩu thiếu, tải tiếp chỉ xin \(served)/60 mẩu"
+        return "đợi được mẩu 404 lúc có lúc không, tự lấy link mới, bỏ qua mẩu thiếu, tải tiếp chỉ xin \(served)/60 mẩu"
     }
 
     /// Đọc từ giữa phim bằng nhiều kiểu file; tần số của tiếng thử cho biết giây thật.

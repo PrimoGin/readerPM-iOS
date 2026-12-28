@@ -8,6 +8,7 @@ final class SoundReader: @unchecked Sendable {
     private var player: VLCMediaPlayer?
     /// Mili giây trong phim của mẫu tiếng đầu tiên.
     private let base: Int64
+    let address: URL
     // Chỉ luồng nghe đụng tới.
     private var shift: Int64 = 0
     private var lastAt: Int64 = 0
@@ -32,6 +33,7 @@ final class SoundReader: @unchecked Sendable {
             url = side
             options.remove(at: i)
         }
+        address = url
         let player = VLCMediaPlayer(options: ["--http-reconnect", "--network-caching=1500", "--no-sub-autodetect-file"])
         let media = VLCMedia(url: url)
         for option in options { media.addOption(option) }

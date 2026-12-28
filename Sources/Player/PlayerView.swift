@@ -4,9 +4,10 @@ import SwiftUI
 struct PlayerView: View {
     let model: PlayerModel
 
-    private enum Panel { case speed, fit, audio, subtitle, sleep }
+    private enum Panel { case speed, fit, audio, subtitle, sleep, chapter }
 
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(Playback.self) private var playback
     @Environment(\.verticalSizeClass) private var height
     @State private var showsControls = true
     @State private var locked = false
@@ -170,7 +171,8 @@ struct PlayerView: View {
             icon("captions.bubble", "Phụ đề", size: 19) { panel = .subtitle }
             icon("speaker.wave.2", "Âm thanh", size: 19) { panel = .audio }
             Menu {
-                Button("Cửa sổ nhỏ", systemImage: "pip.enter") { model.float() }
+                Button("Thu nhỏ trong app", systemImage: "arrow.down.right.and.arrow.up.left") { playback.shrink() }
+                Button("Cửa sổ nhỏ, ra ngoài app vẫn xem", systemImage: "pip.enter") { model.float() }
                     .disabled(!FloatingWindow.isSupported)
                 Button(model.sleepAt == nil ? "Hẹn giờ tắt" : "Hẹn giờ tắt (đang hẹn)", systemImage: "moon.zzz") { panel = .sleep }
             } label: {
@@ -223,6 +225,7 @@ struct PlayerView: View {
                     }
                 }
                 .tint(Palette.accent)
+                .background { chapterMarks }
                 .disabled(model.duration <= 0)
                 .accessibilityLabel("Vị trí phim")
                 Text(clock(model.duration))
@@ -235,6 +238,10 @@ struct PlayerView: View {
                 Spacer(minLength: 0)
                 word("Khung hình") { panel = .fit }
                 Spacer(minLength: 0)
+                if !model.chapters.isEmpty {
+                    word("Chương") { panel = .chapter }
+                    Spacer(minLength: 0)
+                }
                 word("Khoá màn hình") {
                     locked = true
                     showsControls = false
@@ -247,6 +254,21 @@ struct PlayerView: View {
                     .opacity(model.nextItem == nil ? 0.4 : 1)
             }
         }
+    }
+
+    /// Vạch nhỏ ở đầu mỗi chương, nằm sau thanh tua.
+    private var chapterMarks: some View {
+        GeometryReader { space in
+            // Nút tua của hệ thống rộng khoảng 28 điểm nên thanh thật ngắn hơn khung một chút.
+            let room = space.size.width - 28
+            ForEach(model.chapters.dropFirst()) { one in
+                if model.duration > 0 {
+                    Capsule().fill(.white.opacity(0.8)).frame(width: 2, height: 12)
+                        .position(x: 14 + room * CGFloat(min(1, Double(one.start) / Double(model.duration))), y: space.size.height / 2)
+                }
+            }
+        }
+        .accessibilityHidden(true)
     }
 
     private var progress: Double {
@@ -492,6 +514,7 @@ struct PlayerView: View {
         case .audio: return "Âm thanh"
         case .subtitle: return "Phụ đề"
         case .sleep: return "Hẹn giờ tắt"
+        case .chapter: return "Chương"
         }
     }
 
@@ -513,6 +536,11 @@ struct PlayerView: View {
             }
         case .subtitle:
             return [] // SubtitlePanel lo riêng
+        case .chapter:
+            let now = model.chapter?.id
+            return model.chapters.map { one in
+                Choice(id: "\(one.id)", title: clock(one.start) + "  " + one.name, selected: one.id == now) { model.seek(to: one.start) }
+            }
         case .sleep:
             var list = [15, 30, 45, 60, 90].map { minutes in
                 Choice(id: "\(minutes)", title: "Sau \(minutes) phút", selected: false) { model.sleep(after: minutes) }

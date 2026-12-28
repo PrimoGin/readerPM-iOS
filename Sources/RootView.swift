@@ -54,11 +54,16 @@ struct RootView: View {
             }
             if scenePhase == .background {
                 downloads.appLeft()
+                if playback.isSmall {
+                    playback.current?.pause()
+                    playback.current?.cancelNext()
+                }
                 WebTunnel.shared.left()
             }
             if scenePhase != .inactive { PickedEar.inBackground(scenePhase == .background) }
         }
         .task { if let text = PickedEar.recover() { message = text } }
+        .overlay { if playback.isSmall, let film = playback.current { MiniPlayer(model: film).id(film.item.id) } }
         .overlay { if Privacy.shared.isOn && scenePhase != .active { PrivacyCover() } }
         .onChange(of: downloads.pageToOpen) { if downloads.pageToOpen != nil { tab = 1 } }
         .onChange(of: pikpak.shareToOpen) { if pikpak.shareToOpen != nil { tab = 0 } }
@@ -112,8 +117,8 @@ struct RootView: View {
             TSConverter.shared.message = nil
         }
         // Đang mở phim hoặc tấm "Thêm link" thì tấm xác minh phải hiện từ đó, không hiện được từ màn nằm dưới.
-        .captchaSheet(pikpak, active: playback.current == nil && !pikpak.captchaInSheet)
-        .fullScreenCover(item: Binding(get: { playback.current }, set: { _ in })) { player in
+        .captchaSheet(pikpak, active: (playback.current == nil || playback.isSmall) && !pikpak.captchaInSheet)
+        .fullScreenCover(item: Binding(get: { playback.isSmall ? nil : playback.current }, set: { _ in })) { player in
             PlayerView(model: player)
                 .captchaSheet(pikpak, active: true)
         }

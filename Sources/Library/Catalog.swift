@@ -31,6 +31,8 @@ struct LibraryEntry: Identifiable, Hashable {
     /// Chỉ so sánh được trong cùng một thư mục.
     let modified: String
     let playItem: PlayItem
+    /// Link ảnh xem trước, chỉ PikPak có.
+    var thumbnail = ""
 
     var isFolder: Bool { folder != nil }
 
@@ -44,6 +46,7 @@ struct LibraryEntry: Identifiable, Hashable {
         size = f.size
         modified = f.modified
         playItem = PlayItem(source: .pikPak, fileId: f.id, folderId: f.parentId, name: f.name)
+        thumbnail = f.isFolder ? "" : f.thumbnail
     }
 
     /// Mục trong link chia sẻ của người khác.
@@ -52,6 +55,7 @@ struct LibraryEntry: Identifiable, Hashable {
         self.init(id: base.id, name: base.name, detail: base.detail, folder: f.isFolder ? .share(id: share, parent: f.id) : nil, isVideo: base.isVideo,
                   isSubtitle: base.isSubtitle, size: base.size, modified: base.modified,
                   playItem: PlayItem(source: .pikPak, server: share, fileId: f.id, folderId: parent, name: f.name))
+        thumbnail = base.thumbnail
     }
 
     /// Phim, file, ảnh trong một tin Telegram.
