@@ -236,6 +236,26 @@ private final class SelfTest {
         await test("chỉnh chữ nghe được") { try self.speechText() }
         await test("file đăng nhập của Android") { try self.loginFile() }
         await test("gom bản cùng mã") { try self.versions() }
+        await test("kiểu chữ: câu không mất dòng") {
+            var count = 0
+            for text in ["Hôm nay trời đẹp quá,\nmình đi dạo nhé!", "Ừ.", "Anh nói với em là chiều nay tàu cập bến muộn hai tiếng, nên cứ thong thả mà ăn cơm đã.", "今日はとても天気がいいですね"] {
+                for font in SubtitleLook.fonts.map(\.value) {
+                    var look = SubtitleLook()
+                    look.font = font
+                    for size in stride(from: CGFloat(13), to: 44, by: 2.3) {
+                        for width in [CGFloat(300), 361, 393, 734.7, 852] {
+                            let view = SubtitleLine.Canvas()
+                            view.show(text, size, true, look)
+                            let want = view.fit(width)
+                            let got = CGSize(width: floor(want.width * 3) / 3, height: floor(want.height * 3) / 3)
+                            count += 1
+                            guard view.holds(got), got.width <= width else { throw Wrong(text: "mất dòng: phông \(font), cỡ \(size), khung \(width)") }
+                        }
+                    }
+                }
+            }
+            return "\(count) kiểu đều đủ chỗ"
+        }
         await test("chọn bộ dịch") { try await self.translatorChoice() }
         await test("trình phát: phụ đề sớm muộn", seconds: 60) { try await self.subtitleOffset() }
         await test("trình phát: cỡ và chỗ phụ đề trong phim", seconds: 120) { try await self.insideSubtitle() }

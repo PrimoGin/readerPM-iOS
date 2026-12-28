@@ -82,7 +82,7 @@ struct RootView: View {
             try? await Task.sleep(for: .seconds(6))
             playback.shrink()
             guard CommandLine.arguments.contains("to-lai") else { return }
-            try? await Task.sleep(for: .seconds(4))
+            try? await Task.sleep(for: .seconds(14))
             playback.expand()
         }
         .task {

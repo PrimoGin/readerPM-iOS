@@ -84,11 +84,18 @@ struct SubtitleLine: UIViewRepresentable {
             return NSAttributedString(string: text, attributes: all)
         }
 
+        /// SwiftUI làm tròn khung xuống từng điểm ảnh: thiếu một phần ba điểm là chữ xuống thêm dòng rồi mất dòng cuối. Nên chừa ra 2 điểm.
         func fit(_ width: CGFloat) -> CGSize {
-            let box = words([:]).boundingRect(with: CGSize(width: max(20, width - margin * 2), height: 4000),
-                                              options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil)
-            return CGSize(width: min(width, ceil(box.width) + margin * 2), height: ceil(box.height) + margin)
+            let box = measure(width - margin * 2 - 2)
+            return CGSize(width: min(width, ceil(box.width + margin * 2) + 2), height: ceil(box.height + margin) + 1)
         }
+
+        private func measure(_ width: CGFloat) -> CGSize {
+            words([:]).boundingRect(with: CGSize(width: max(20, width), height: 4000), options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil).size
+        }
+
+        /// Khung cỡ này có đủ chỗ cho cả câu không.
+        func holds(_ size: CGSize) -> Bool { measure(size.width - margin * 2).height <= size.height - margin + 0.5 }
 
         override func draw(_ rect: CGRect) {
             guard let pen = UIGraphicsGetCurrentContext(), !text.isEmpty else { return }
