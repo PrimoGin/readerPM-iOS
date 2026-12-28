@@ -655,3 +655,21 @@ Cùng một trang (sau Cloudflare), cùng Wi-Fi: đi thẳng hiện sau 0,3–0,
 | 15 | Nút khiên trên thanh địa chỉ | Sơn hỏi 28/12 08:07. Tắt chặn theo trang đã có nhưng nằm trong ⋯ → Chặn quảng cáo → "Chặn trên <trang>". Đề xuất: khiên trong ô địa chỉ, chạm là bật/tắt cho trang đang mở rồi tải lại, giữ tay mở bảng đầy đủ; đang tắt thì khiên gạch chéo. Vẽ minh hoạ cùng mục 3. Chờ Sơn đồng ý |
 - iPhone không làm như Android: báo tải xong lúc app đóng, tải nền lâu. Bộ nghe nặng, dịch trên máy, torrent: Sơn đã bỏ.
 - Đề xuất: Bản 15 = 1 tới 9. Mục 10 tới 14 để Sơn chọn cho bản sau.
+
+## 43. Trình duyệt trong app so với Safari (28/12, Sơn 08:08: "Thêm cho anh kéo trang web là refresh trang nhé, kiểm tra cái webview trong app có khác gì safari không để bổ sung"; chỉ đọc mã, chưa viết)
+Cùng bộ máy WebKit nên trang vẽ ra như nhau. Khác ở phần app phải tự lo:
+
+**Sửa trong Bản 15 (đề xuất):**
+| # | Thiếu gì | Chỗ trong mã |
+|---|---|---|
+| 16 | Kéo xuống để tải lại | gắn `UIRefreshControl` vào `web.scrollView` ở `BrowserTab.wake`; gọi `reload()` để giữ phần dò đường; tắt lúc đang chọn phần tử |
+| 17 | Trang bảo gửi ảnh, bấm "Chụp ảnh" thì **app có thể văng** | `project.yml` thiếu `NSCameraUsageDescription`, `NSMicrophoneUsageDescription`; chưa có `requestMediaCapturePermission` |
+| 18 | Trang hỏi tên, mật khẩu bằng hộp của trình duyệt (router, trang quản lý NAS) | không có `didReceive challenge`, trang chỉ báo 401. Chỉ hỏi cho Basic, Digest; không bỏ qua chứng chỉ sai |
+| 19 | Nút tải file trang tự tạo (`blob:`, `<a download>`), file phải gửi biểu mẫu mới có | chưa có `shouldPerformDownload`, `WKDownload`; hiện hỏi lại bằng GET nên có thể ra file hỏng |
+| 20 | Đăng nhập bằng cửa sổ bật lên (Google, Facebook...) | `createWebViewWith` luôn trả `nil`, chặn cả `about:blank`: trang mất cửa sổ con nên không xong. Cho mở thẻ con thật khi Sơn bấm Mở; giữ `opener` |
+| 21 | Tên trình duyệt ghi cứng `Version/18.0` | Safari iOS 27 khai `iPhone OS 18_7` và `Version/27.0`. Lấy theo iOS của máy |
+
+**Tiện ích Safari có, app chưa có, để Sơn chọn:** 22 thẻ riêng tư (kho web tạm); 23 cỡ chữ trang (`pageZoom`); 24 mở lại thẻ vừa đóng; 25 thanh địa chỉ tự thu khi cuộn; 26 dịch trang; 27 chế độ đọc.
+**Không làm được với bản tự cài bằng Apple ID miễn phí (theo hiểu biết chung, chưa thử):** passkey, đồng bộ iCloud (dấu trang, lịch sử, mật khẩu mới), tiện ích mở rộng của Safari cài từ App Store.
+**App hơn Safari:** bắt video, tải phim, chặn quảng cáo, chọn phần tử để ẩn, DNS riêng.
+Đã có sẵn, khỏi làm: vuốt mép để lùi, tìm trong trang, trang cho máy tính, hộp hỏi của trang, giữ tay vào link, toàn màn hình, tự tải lại khi iOS tắt trang.
