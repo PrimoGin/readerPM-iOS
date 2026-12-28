@@ -161,7 +161,7 @@ struct SearchScreen: View {
         // Phim trên máy đọc rất nhanh nên lần nào cũng đọc lại, khỏi sót phim vừa chép vào.
         .onAppear {
             index.build(source, catalog: catalog, again: source == .local)
-            if text.isEmpty { types = true }
+            types = text.isEmpty // quay lại từ một thư mục thì để thấy đủ kết quả
         }
         .onDisappear { types = false }
     }

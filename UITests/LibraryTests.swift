@@ -103,7 +103,7 @@ final class LibraryTests: XCTestCase {
         field.typeText("mau")
         sleep(1)
         shoot("bam-tim-2")
-        tap("mau")
+        tap("mau", 40)
         sleep(2)
         shoot("bam-tim-3")
         XCTAssertTrue(app.navigationBars["mau"].exists, "không vào được thư mục")

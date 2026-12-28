@@ -270,7 +270,7 @@ struct PlayerView: View {
                     word("Chương") { panel = .chapter }
                     Spacer(minLength: 0)
                 }
-                word("Khoá màn hình") {
+                word(height != .compact && !model.chapters.isEmpty ? "Khoá" : "Khoá màn hình") {
                     locked = true
                     showsControls = false
                     showsUnlock = true
