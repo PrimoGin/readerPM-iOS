@@ -4,7 +4,7 @@ Bàn giao cho phiên làm app iPhone. Viết 22/12/2026 11:30. **Đọc mục 0 
 Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ ghi tên secret.
 
 ## 0. Trạng thái
-- **LỖI VĂNG Ở BẢN 15 VÀ 16 (Sơn gửi nhật ký 28/12 16:35):** đang xem phim mà mở "Tìm trên SubtitleCat" là văng. **Đã sửa trong mã (mục 46), CHƯA dựng**, chờ Sơn nói "build" để ra Bản 17.
+- **LỖI VĂNG Ở BẢN 15 VÀ 16 (Sơn gửi nhật ký 28/12 16:35):** đang xem phim mà mở "Tìm trên SubtitleCat" là văng. **Đã sửa trong mã (mục 46), CHƯA dựng**, chờ Sơn nói "build" để ra Bản 17. **Sơn thử Bản 16 (18:12): kết quả và phần sửa thêm ở mục 47, cũng chờ Bản 17.**
 - **Bản mới nhất: Bản 16** (28/12 16:16, thẻ `ban-16`, commit `de8f61f`, CFBundleVersion 16, đã mở gói kiểm; Sơn 15:03: "Dựng và build cả 4 đi em"). Gồm 4 việc ở mục 45. Releases còn 14, 15, 16. **ĐANG CHỜ SƠN THỬ** danh sách cuối mục 45, và cả danh sách Bản 15 ở cuối mục 44. Bản 17 phải chờ Sơn nói "build".
 - **Bản 15** (28/12 12:13, thẻ `ban-15`, commit `f36e536`, CFBundleVersion 15, 56,4 MB; đã mở gói kiểm, đủ thư viện, phông, Readability; Sơn 08:14: "Em viết hết từ 1 đến 27 luôn, build rồi test sửa sau"). Gồm mọi mục 1–27, xem mục 44. Sơn chưa báo kết quả thử, danh sách ở cuối mục 44.
 - **Bản 14** (26/12 21:54, thẻ `ban-14`, commit `20a3815`, CFBundleVersion 14, 55,7 MB; đã mở gói kiểm, đủ thư viện; Sơn 21:34: "Build"). Gồm mục 41: trình duyệt đi thẳng trước, xin HTTP/3 khi mạng cắt TCP, hỏng mới qua cổng trong máy, cổng hỏng thì quay về đi thẳng. Releases còn 12, 13, 14. **ĐANG CHỜ SƠN THỬ** trên Wi-Fi nhà: bật Tự vượt chặn, mở lại trang hỏng hôm 26/12, còn hỏng thì gửi nhật ký mạng (Cài đặt → Duyệt web → Mạng và DNS). Phim của trang đó nhiều khả năng vẫn cần 4G (mục 40).
@@ -722,3 +722,15 @@ Cùng bộ máy WebKit nên trang vẽ ra như nhau. Khác ở phần app phải
 - **Sửa** (`7f780b8`): bảy dòng `.environment` chuyển xuống cuối cùng của `RootView.body`, sau mọi `overlay`, `sheet`, `fullScreenCover`; bỏ các chỗ truyền tay. Đừng gắn thêm màn nào sau các dòng đó.
 - **Vì sao bài thử không bắt được:** bài SubtitleCat chỉ thử phần tìm và tải, không mở màn; màn mở bằng `--screen` lại được truyền tay đủ thứ. Nay có bài "mở bảng" (`--so-sanh --mo tim|thu-muc|ten|am-thanh`): mở từng bảng ngay trong trình phát rồi xem app còn chạy không. Chạy bài này trước mỗi lần dựng.
 - **Đạt trên giả lập (lượt 52267571022):** cả năm bảng (Phụ đề, Tìm trên SubtitleCat, Thư mục phụ đề, Bảng tên riêng, Âm thanh) mở trong trình phát, app còn chạy; SubtitleCat ra danh sách thật ngay trong màn đó.
+
+## 47. Sơn thử Bản 16 (28/12 18:12, theo danh sách 23 mục) và phần sửa cho Bản 17 (CHƯA dựng)
+**Ổn:** ô Cloudflare vào được trang thật; mạng ở nhà bình thường (một mạng khác vẫn chặn như cũ, không làm thêm); khiên; kéo tải lại; lưới, gom bản, lấy thông tin cả thư mục; Danh sách của tôi, đã xem; Xem gì hôm nay; thu nhỏ trong app; tải mô hình nghe; PikPak nghe được phim Nhật thật.
+**Chưa thử:** tải phim web hay 404; dịch trang, đọc, cỡ chữ, thẻ riêng tư; đăng nhập bằng cửa sổ; xem ảnh, chữ, PDF; chương; kiểu chữ; câu ngắn phim Nhật; mọi việc với file phụ đề (vướng lỗi văng mục 46); file đăng nhập.
+**Đã sửa:**
+1. **PikPak nghe nhưng Gemini dịch** (Sơn hỏi): bản cũ bỏ mất `target_language` của Android. Nay có hai dòng: "Nhờ PikPak nghe và dịch" (`Kind.pikpakVi`, gửi `target_language: vi`, không gọi Gemini/Groq, nhãn "AI · PikPak") và "Nhờ PikPak nghe, app dịch" (như cũ, dùng được bảng tên riêng). Hai loại cất chữ riêng. Mở lại phim thì theo loại dùng gần nhất.
+   - Ghép gốc với dịch: `Speech/PairedLines.swift`. Máy chủ (Soniox) gửi khúc gốc có giờ rồi tới khúc dịch không giờ; số câu khớp thì mỗi câu một dòng, lệch thì gộp cả khúc.
+   - **Chưa thử với máy chủ thật**, chỉ thử phần ghép bằng dữ liệu giả.
+2. **Ô tìm phim đè lên tiêu đề khi vào thư mục từ kết quả tìm** (ảnh 18:00): `.searchable` của hệ thống còn mở khi chuyển màn. Nay màn tìm tự vẽ ô nhập.
+3. **Nền màn tìm chỉ rộng bằng dòng chữ** (ảnh 18:10): thiếu `frame(maxWidth: .infinity)`.
+4. **Nhãn "AI · Gemini" xuống ba dòng khi cầm dọc:** nay xuống dòng riêng dưới thanh trên, tên phim hiện dài hơn.
+Bài thử: "PikPak dịch", `bam-tim` (`LibraryTests/testSearch`), "cầm dọc", "mở bảng".
