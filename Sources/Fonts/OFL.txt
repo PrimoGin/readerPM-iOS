@@ -1,0 +1,6 @@
+Fonts in this folder, each under the SIL Open Font License, Version 1.1 (https://openfontlicense.org):
+be.ttf      Be Vietnam Pro SemiBold - Copyright 2021 The Be Vietnam Pro Project Authors (https://github.com/bettergui/BeVietnamPro)
+nunito.ttf  Nunito Bold - Copyright 2014 The Nunito Project Authors (https://github.com/googlefonts/nunito)
+oswald.ttf  Oswald Medium - Copyright 2016 The Oswald Project Authors (https://github.com/googlefonts/OswaldFont)
+lora.ttf    Lora SemiBold - Copyright 2011 The Lora Project Authors (https://github.com/cyrealtype/Lora-Cyrillic), with Reserved Font Name "Lora"
+hand.ttf    Patrick Hand - Copyright (c) 2012 Patrick Wagesreiter

@@ -12,7 +12,12 @@ private final class SpeechEngine {
         let samples: [Float]
     }
 
-    private let vad: OpaquePointer
+    private var vad: OpaquePointer
+    /// Bộ dò đang cắt câu ngắn cho phim Nhật.
+    private(set) var cutsShort = false
+    /// Mẫu đã đưa vào từ lúc `reset`, và trong đó bao nhiêu mẫu là của bộ dò cũ.
+    private var fed: Int64 = 0
+    private var shift: Int64 = 0
     private var recognizer: OpaquePointer?
     private let denoiser: OpaquePointer?
     private let model: SpeechModel
@@ -20,22 +25,12 @@ private final class SpeechEngine {
 
     init(_ model: SpeechModel, language: String, denoises: Bool) throws {
         self.model = model
-        let words = Words()
-
-        // Phim: lời nói lẫn nhạc nhỏ hơn với bộ dò, và câu ngắn "Yes." vẫn là một câu.
-        var v = SherpaOnnxVadModelConfig()
-        v.silero_vad.model = words[model.path("silero_vad.onnx")]
-        v.silero_vad.threshold = 0.4
-        v.silero_vad.min_silence_duration = 0.5
-        v.silero_vad.min_speech_duration = 0.2
-        v.silero_vad.window_size = 512
-        v.silero_vad.max_speech_duration = 15
-        v.sample_rate = Int32(Self.rate)
-        v.num_threads = 1
-        v.provider = words["cpu"]
-        guard let made = SherpaOnnxCreateVoiceActivityDetector(&v, 60) else { throw NasError("không mở được bộ dò tiếng nói") }
+        let short = Self.isJapanese(model, language)
+        guard let made = Self.detector(model, short: short) else { throw NasError("không mở được bộ dò tiếng nói") }
         vad = made
+        cutsShort = short
 
+        let words = Words()
         var cleaner: OpaquePointer?
         if denoises && SpeechModel.denoise.isReady {
             var d = SherpaOnnxOfflineSpeechDenoiserConfig()
@@ -46,6 +41,36 @@ private final class SpeechEngine {
         }
         denoiser = cleaner
         try open(language)
+    }
+
+    static func isJapanese(_ model: SpeechModel, _ language: String) -> Bool { model == .haas || model == .moonshine || language == "ja" }
+
+    /// `short`: câu tối đa 4 giây thay cho 15. Quá mức thì bộ dò nhận cả chỗ nghỉ ngắn, không cắt giữa chữ. Android đo trên
+    /// giọng đọc Nhật: câu dài nhất từ 12,1 xuống 6,8 giây mà nghe không sai thêm; 3 giây thì sai nhiều hơn.
+    private static func detector(_ model: SpeechModel, short: Bool) -> OpaquePointer? {
+        let words = Words()
+        // Phim: lời nói lẫn nhạc nhỏ hơn với bộ dò, và câu ngắn "Yes." vẫn là một câu.
+        var v = SherpaOnnxVadModelConfig()
+        v.silero_vad.model = words[model.path("silero_vad.onnx")]
+        v.silero_vad.threshold = 0.4
+        v.silero_vad.min_silence_duration = 0.5
+        v.silero_vad.min_speech_duration = 0.2
+        v.silero_vad.window_size = 512
+        v.silero_vad.max_speech_duration = short ? 4 : 15
+        v.sample_rate = Int32(Self.rate)
+        v.num_threads = 1
+        v.provider = words["cpu"]
+        return SherpaOnnxCreateVoiceActivityDetector(&v, 60)
+    }
+
+    /// Vừa biết phim nói tiếng Nhật: đổi bộ dò. Chỉ gọi lúc không ai đang nói và đã lấy hết câu, để khỏi mất chữ.
+    func cutShort() {
+        guard !cutsShort else { return }
+        cutsShort = true
+        guard let made = Self.detector(model, short: true) else { return }
+        SherpaOnnxDestroyVoiceActivityDetector(vad)
+        vad = made
+        shift = fed
     }
 
     deinit {
@@ -96,11 +121,16 @@ private final class SpeechEngine {
 
     var isSpeaking: Bool { SherpaOnnxVoiceActivityDetectorDetected(vad) != 0 }
 
-    func feed(_ window: [Float]) { SherpaOnnxVoiceActivityDetectorAcceptWaveform(vad, window, Int32(window.count)) }
+    func feed(_ window: [Float]) {
+        fed += Int64(window.count)
+        SherpaOnnxVoiceActivityDetectorAcceptWaveform(vad, window, Int32(window.count))
+    }
     func flush() { SherpaOnnxVoiceActivityDetectorFlush(vad) }
     func reset() {
         SherpaOnnxVoiceActivityDetectorClear(vad)
         SherpaOnnxVoiceActivityDetectorReset(vad)
+        fed = 0
+        shift = 0
     }
 
     func next() -> Segment? {
@@ -110,8 +140,8 @@ private final class SpeechEngine {
             SherpaOnnxVoiceActivityDetectorPop(vad)
         }
         let count = Int(raw.pointee.n)
-        guard count > 0, let samples = raw.pointee.samples else { return Segment(start: raw.pointee.start, samples: []) }
-        return Segment(start: raw.pointee.start, samples: Array(UnsafeBufferPointer(start: samples, count: count)))
+        guard count > 0, let samples = raw.pointee.samples else { return Segment(start: shift + Int64(raw.pointee.start), samples: []) }
+        return Segment(start: shift + Int64(raw.pointee.start), samples: Array(UnsafeBufferPointer(start: samples, count: count)))
     }
 
     // MARK: - Nghe
@@ -420,6 +450,7 @@ final class Hearer: @unchecked Sendable {
                     speechFrom = nil
                 }
                 collect()
+                if !engine.cutsShort, !engine.isSpeaking, SpeechEngine.isJapanese(model, language) { engine.cutShort() }
             }
             let sure = speechFrom ?? time(fed) - 700
             if !cues.isEmpty || sure - reported > 3000 { tell(sure) }
@@ -466,6 +497,8 @@ final class Hearer: @unchecked Sendable {
 
     private func words(_ text: String, from: Int64, to: Int64) -> [Cue] {
         if SpeechText.isNoise(text, in: language) { return [] }
+        if SpeechEngine.isJapanese(model, language) && HeardWords.skipsSounds && HeardWords.isOnlySound(text) { return [] }
+        let text = HeardWords.tidy(text)
         return SpeechText.cues(isVietnamese ? SpeechText.sentenceCase(text) : text, from: from, to: to)
     }
 }

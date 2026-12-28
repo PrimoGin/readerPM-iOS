@@ -7,7 +7,32 @@ enum SubtitleCat {
         let title: String
         let page: URL
         let info: String
+        /// Tiếng của bản gốc: "ja", "zh"… Trống là chưa rõ.
+        var from = ""
+        /// Các tiếng có file sẵn; `nil` là chưa đọc trang của bản này.
+        var languages: [Language]?
         var id: URL { page }
+
+        init(title: String, page: URL, info: String, from: String = "") {
+            (self.title, self.page, self.info, self.from) = (title, page, info, from)
+        }
+
+        /// Bản này kèm các tiếng vừa đọc được.
+        init(_ other: Result, _ languages: [Language]) {
+            self = other
+            self.languages = languages
+        }
+
+        var hasVietnamese: Bool { languages?.contains { $0.code == "vi" } ?? false }
+
+        /// Số của trang, để hai bản cùng tên không đè file của nhau.
+        var number: String { page.pathComponents.drop { $0 != "subs" }.dropFirst().first ?? "" }
+
+        /// Bản nên lấy để dịch: tiếng gốc của phụ đề, không có thì tiếng Anh, không nữa thì bản đầu tiên.
+        var source: Language? {
+            let all = (languages ?? []).filter { $0.code != "vi" }
+            return (from.isEmpty ? nil : all.first { $0.code == from || $0.code.hasPrefix(from + "-") }) ?? all.first { $0.code == "en" } ?? all.first
+        }
     }
 
     struct Language: Identifiable, Hashable, Sendable {
@@ -23,7 +48,41 @@ enum SubtitleCat {
 
     static func search(_ text: String) async throws -> [Result] {
         guard let url = URL(string: "index.php?search=" + NasPath.escape(text), relativeTo: host) else { return [] }
-        return results(in: String(decoding: try await fetch(url), as: UTF8.self))
+        let html = String(decoding: try await fetch(url), as: UTF8.self)
+        let found = results(in: html)
+        // Trang nói có mà không đọc ra bản nào: trang vừa đổi cách ghi, khác hẳn với "chưa có phụ đề".
+        if found.isEmpty, let m = html.firstMatch(of: #/(?i)([1-9][\d,.]*)\s+subtitles?\s+found/#) {
+            throw NasError("SubtitleCat có \(m.1) bản nhưng app không đọc được danh sách.")
+        }
+        return found
+    }
+
+    /// Đọc trước trang của tám bản đầu, để biết bản nào có tiếng Việt và đưa lên trên. Trang nào chậm thì bỏ qua.
+    static func withLanguages(_ results: [Result]) async -> [Result] {
+        let read = await withTaskGroup(of: (URL, [Language]?).self) { group in
+            for one in results.prefix(8) {
+                group.addTask {
+                    let work = Task { try? await languages(of: one) }
+                    let clock = Task { try? await Task.sleep(for: .seconds(12)); work.cancel() }
+                    defer { clock.cancel() }
+                    return (one.page, await work.value)
+                }
+            }
+            var out: [URL: [Language]] = [:]
+            for await (page, list) in group { if let list { out[page] = list } }
+            return out
+        }
+        let all = results.map { one in
+            var one = one
+            if let list = read[one.page] { one.languages = list }
+            return one
+        }
+        return all.filter(\.hasVietnamese) + all.filter { !$0.hasVietnamese }
+    }
+
+    private static func code(of name: String) -> String {
+        let n = name.lowercased()
+        return [("japan", "ja"), ("chin", "zh"), ("kor", "ko"), ("eng", "en")].first { n.hasPrefix($0.0) }?.1 ?? ""
     }
 
     static func results(in html: String) -> [Result] {
@@ -37,10 +96,14 @@ enum SubtitleCat {
             let title = plain(String(link.2))
             let all = plain("<tr" + row)
             var info: [String] = []
-            if let m = all.firstMatch(of: #/translated from ([A-Za-z ()]+?)\)/#) { info.append("dịch từ \(m.1)") }
+            var from = ""
+            if let m = all.firstMatch(of: #/translated from ([A-Za-z ()]+?)\)/#) {
+                from = code(of: String(m.1))
+                info.append("dịch từ \(m.1)")
+            }
             if let m = all.firstMatch(of: #/(\d+) downloads/#) { info.append("\(m.1) lượt tải") }
             if let m = all.firstMatch(of: #/(\d+) languages/#) { info.append("\(m.1) ngôn ngữ") }
-            if !title.isEmpty { out.append(Result(title: title, page: page, info: info.joined(separator: " · "))) }
+            if !title.isEmpty { out.append(Result(title: title, page: page, info: info.joined(separator: " · "), from: from)) }
         }
         return out
     }

@@ -51,6 +51,7 @@ targets:
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
         UIBackgroundModes: [audio] # để phim chạy tiếp trong cửa sổ nhỏ
+        UIAppFonts: [be.ttf, nunito.ttf, lora.ttf, oswald.ttf, hand.ttf]
         CFBundleDocumentTypes:
           - CFBundleTypeName: Video
             CFBundleTypeRole: Viewer

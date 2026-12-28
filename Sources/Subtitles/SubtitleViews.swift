@@ -16,13 +16,13 @@ struct SubtitleOverlay: View {
         let big = usual * CGFloat(style.size)
         GeometryReader { space in
             let raised = 14 + CGFloat(style.height) * space.size.height
-            VStack(spacing: 3) {
+            VStack(spacing: 0) {
                 Spacer(minLength: 0)
                 if subtitles.translated.isEmpty {
-                    line(subtitles.original.isEmpty && style.isTrying && !isInside ? "Chữ phụ đề mẫu" : subtitles.original, size: big, weight: .semibold)
+                    line(subtitles.original.isEmpty && style.isTrying && !isInside ? "Chữ phụ đề mẫu" : subtitles.original, size: big, isMain: true)
                 } else {
-                    if subtitles.showsOriginal { line(subtitles.original, size: big * 0.72, weight: .regular) }
-                    line(subtitles.translated, size: big, weight: .semibold)
+                    if subtitles.showsOriginal { line(subtitles.original, size: big * 0.72, isMain: false) }
+                    line(subtitles.translated, size: big, isMain: true)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -33,15 +33,8 @@ struct SubtitleOverlay: View {
         .allowsHitTesting(false)
     }
 
-    @ViewBuilder private func line(_ text: String, size: CGFloat, weight: Font.Weight) -> some View {
-        if !text.isEmpty {
-            Text(text)
-                .font(.system(size: size, weight: weight))
-                .multilineTextAlignment(.center)
-                .foregroundStyle(.white)
-                .shadow(color: .black, radius: 1, x: 0, y: 1)
-                .shadow(color: .black.opacity(0.9), radius: 3)
-        }
+    @ViewBuilder private func line(_ text: String, size: CGFloat, isMain: Bool) -> some View {
+        if !text.isEmpty { SubtitleLine(text: text, size: size, heavy: isMain, look: SubtitleStyle.shared.look) }
     }
 }
 
@@ -51,6 +44,7 @@ struct SubtitlePanel: View {
     let search: () -> Void
     let names: () -> Void
     let done: () -> Void
+    @State private var opensLook = false
 
     var body: some View {
         @Bindable var subtitles = model.subtitles
@@ -112,6 +106,10 @@ struct SubtitlePanel: View {
                     SubtitleOffsetRow(subtitles: subtitles)
                     header("Cỡ và chỗ của chữ")
                     SubtitleStyleRows(isInside: model.showsInsideSubtitle)
+                    DisclosureGroup(isExpanded: $opensLook) { SubtitleLookRows(isInside: model.showsInsideSubtitle) } label: {
+                        Text("Kiểu chữ: màu, viền, bóng, nền").frame(minHeight: 48)
+                    }
+                    .tint(Palette.tabActive)
                 }
 
                 header("Dịch")

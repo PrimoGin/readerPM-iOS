@@ -4,6 +4,7 @@ import SwiftUI
 struct SubtitleSettings: View {
     @Environment(Translators.self) private var translators
     @AppStorage("ai.wait") private var waits = true
+    @AppStorage(HeardWords.key) private var skipsSounds = true
     @AppStorage(Options.webAhead) private var webAhead = true
     @AppStorage("ai.denoise") private var denoises = true
     @AppStorage("ai.ja") private var ear = HeardFilm.Kind.foreign.rawValue
@@ -12,6 +13,9 @@ struct SubtitleSettings: View {
         SettingsPage(title: "Phụ đề") {
             SettingsGroup("Dịch") {
                 SettingLink(icon: "character.bubble", title: "Dịch phụ đề", note: translateNote) { TranslateSettings() }
+            }
+            SettingsGroup("Chữ trên hình") {
+                SettingLink(icon: "textformat", title: "Kiểu chữ", note: "Màu, phông, viền, bóng, nền") { SubtitleLookScreen() }
             }
             SettingsGroup("Phụ đề AI", note: "Cỡ chữ, vị trí, chữ sớm hay muộn: chỉnh trong bảng Phụ đề lúc đang xem phim.") {
                 SettingLink(icon: "waveform", title: "Mô hình nghe", note: modelNote) { SpeechScreen() }
@@ -23,6 +27,8 @@ struct SubtitleSettings: View {
                     SettingsLine()
                     SettingToggle(icon: "waveform.badge.minus", title: "Lọc nhạc nền", note: "Lọc nhạc và tiếng ồn khỏi lời nói trước khi nghe", isOn: $denoises)
                 }
+                SettingsLine()
+                SettingToggle(icon: "wind", title: "Bỏ dòng chỉ có tiếng rên, thở", note: "Phim Nhật: dòng không có lời nói thì không hiện, không tốn lượt dịch. Áp dụng cho phần nghe từ lúc này", isOn: $skipsSounds)
                 SettingsLine()
                 SettingToggle(icon: "hourglass", title: "Chờ phụ đề khi mở và tua", note: "Phim đứng lại tới khi có sẵn khoảng một phút chữ", isOn: $waits)
                 SettingsLine()

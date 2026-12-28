@@ -24,6 +24,14 @@ final class SubtitleStyle {
             changed()
         }
     }
+    /// Màu, phông, viền, bóng, nền.
+    var look = UserDefaults.standard.data(forKey: "subtitle.look").flatMap { try? JSONDecoder().decode(SubtitleLook.self, from: $0) } ?? SubtitleLook() {
+        didSet {
+            guard look != oldValue else { return }
+            UserDefaults.standard.set(try? JSONEncoder().encode(look), forKey: "subtitle.look")
+            changed()
+        }
+    }
     /// Vừa chỉnh: hiện một câu mẫu nếu phim đang không có câu nào.
     private(set) var isTrying = false
     /// Tăng khi chỉnh xong, để trình phát áp vào phụ đề có sẵn trong phim.
@@ -51,8 +59,8 @@ final class SubtitleStyle {
 
     /// Tuỳ chọn tương ứng của VLC; chỉ nhận lúc mở phim. `picture`: chiều cao hình trên màn, tính bằng điểm ảnh.
     func options(picture: Double) -> [String] {
-        guard !isUsual else { return [] }
-        return ["--sub-text-scale=\(Int((size * 100).rounded()))", "--sub-margin=\(Int((height * picture).rounded()))"]
+        guard !isUsual else { return look.options }
+        return look.options + ["--sub-text-scale=\(Int((size * 100).rounded()))", "--sub-margin=\(Int((height * picture).rounded()))"]
     }
 }
 

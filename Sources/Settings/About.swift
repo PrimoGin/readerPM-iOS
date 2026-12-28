@@ -127,6 +127,8 @@ struct AboutScreen: View {
         Source(name: "ONNX Runtime (Microsoft)", note: "Chạy mô hình · MIT", link: "https://github.com/microsoft/onnxruntime"),
         Source(name: "Python", note: "Chạy yt-dlp · PSF", link: "https://www.python.org"),
         Source(name: "Readability (Mozilla)", note: "Chế độ đọc · Apache 2.0", link: "https://github.com/mozilla/readability"),
+        Source(name: "Be Vietnam Pro, Nunito, Lora, Oswald, Patrick Hand", note: "Phông phụ đề · SIL OFL 1.1", link: "https://openfontlicense.org"),
+        Source(name: "WhisperJAV", note: "Ý tưởng dọn chữ nghe tiếng Nhật · MIT", link: "https://github.com/meizhong986/WhisperJAV"),
         Source(name: "yt-dlp", note: "Lấy phim từ trang web · Unlicense", link: "https://github.com/yt-dlp/yt-dlp"),
     ]
 

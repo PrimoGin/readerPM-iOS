@@ -5,6 +5,7 @@ struct SubtitleSearchSheet: View {
     let model: PlayerModel
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(Translators.self) private var translators
     @State private var text = ""
     @State private var results: [SubtitleCat.Result]?
     @State private var opened: SubtitleCat.Result?
@@ -66,6 +67,11 @@ struct SubtitleSearchSheet: View {
             Button { open(result) } label: {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(result.title).multilineTextAlignment(.leading)
+                    if result.languages != nil {
+                        Text(result.hasVietnamese ? "Có tiếng Việt" : "Chưa có tiếng Việt")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(result.hasVietnamese ? Palette.tabActive : Palette.textMuted)
+                    }
                     if !result.info.isEmpty {
                         Text(result.info).font(.footnote).foregroundStyle(Palette.textMuted)
                     }
@@ -73,7 +79,19 @@ struct SubtitleSearchSheet: View {
                 .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
                 .contentShape(Rectangle())
             }
-            if opened == result {
+            if opened?.id == result.id {
+                if let source = SubtitleCat.Result(result, languages).source {
+                    Button { take(source, from: result, translates: true) } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Label("Dịch bằng \(translators.preferred.rawValue) khi xem", systemImage: "character.bubble")
+                            Text("Từ bản \(source.label.lowercased()), hiện cả tiếng gốc, dùng bảng tên riêng").font(.footnote).foregroundStyle(Palette.textMuted)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+                        .padding(.horizontal, 14)
+                        .background(Palette.surfaceRaised, in: RoundedRectangle(cornerRadius: 12))
+                    }
+                    .disabled(busy)
+                }
                 ForEach(languages) { language in
                     Button { take(language, from: result) } label: {
                         Label(language.label, systemImage: "arrow.down.circle")
@@ -85,9 +103,7 @@ struct SubtitleSearchSheet: View {
                     .disabled(busy)
                 }
                 if !languages.isEmpty && !languages.contains(where: { $0.code == "vi" }) {
-                    Text("Bản này chưa có tiếng Việt. Anh tải tiếng khác rồi bật “Dịch sang tiếng Việt” trong bảng Phụ đề.")
-                        .font(.footnote)
-                        .foregroundStyle(Palette.textMuted)
+                    Text("Bản này chưa có tiếng Việt.").font(.footnote).foregroundStyle(Palette.textMuted)
                 }
             }
             Divider().overlay(Palette.border)
@@ -98,28 +114,39 @@ struct SubtitleSearchSheet: View {
         let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !words.isEmpty else { return }
         opened = nil
-        run { results = try await SubtitleCat.search(words) }
+        run {
+            let found = try await SubtitleCat.search(words)
+            results = found
+            // Danh sách hiện ngay, xem xong bản nào có tiếng Việt thì xếp lại.
+            let sorted = await SubtitleCat.withLanguages(found)
+            if !Task.isCancelled && opened == nil { results = sorted }
+        }
     }
 
     private func open(_ result: SubtitleCat.Result) {
-        if opened == result {
+        if opened?.id == result.id {
             opened = nil
             return
         }
         opened = result
-        languages = []
+        languages = result.languages ?? []
+        guard result.languages == nil else {
+            error = languages.isEmpty ? "Bản này chưa có file tải sẵn, anh chọn bản khác nhé." : nil
+            return
+        }
         run {
             languages = try await SubtitleCat.languages(of: result)
             if languages.isEmpty { error = "Bản này chưa có file tải sẵn, anh chọn bản khác nhé." }
         }
     }
 
-    private func take(_ language: SubtitleCat.Language, from result: SubtitleCat.Result) {
+    private func take(_ language: SubtitleCat.Language, from result: SubtitleCat.Result, translates: Bool = false) {
         let item = model.item
         run {
             let data = try await SubtitleCat.download(language)
             guard model.item == item else { return } // đã sang tập khác
-            try model.subtitles.add(data, name: language.label + " · " + result.title, for: item)
+            try model.subtitles.add(data, name: [language.label, result.number, result.title].filter { !$0.isEmpty }.joined(separator: " · "), for: item)
+            if translates { model.subtitles.translates = true }
             dismiss()
         }
     }
