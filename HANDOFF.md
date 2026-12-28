@@ -4,6 +4,7 @@ Bàn giao cho phiên làm app iPhone. Viết 22/12/2026 11:30. **Đọc mục 0 
 Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ ghi tên secret.
 
 ## 0. Trạng thái
+- **Chờ Bản 18 (29/12, chưa dựng):** "Nhờ PikPak nghe và dịch" hiện chữ ngay, bớt chờ, thêm nút Chép số đo (mục 48). Đã đạt trên giả lập, chưa thử máy chủ PikPak thật. Chỉ dựng khi Sơn nói "build".
 - **Bản mới nhất: Bản 17** (28/12 21:57, thẻ `ban-17`, commit `f0c7efd`, CFBundleVersion 17, 56,4 MB, đã mở gói kiểm; Sơn 21:43: "build"). Gồm mục 46 (hết văng khi tìm SubtitleCat trong trình phát) và mục 47. Releases còn 15, 16, 17. **ĐANG CHỜ SƠN THỬ** danh sách cuối mục 47. Bản 18 phải chờ Sơn nói "build".
 - **Bản 16** (28/12 16:16, thẻ `ban-16`, commit `de8f61f`, CFBundleVersion 16, đã mở gói kiểm; Sơn 15:03: "Dựng và build cả 4 đi em"). Gồm 4 việc ở mục 45. Kết quả thử ở mục 47.
 - **Bản 15** (28/12 12:13, thẻ `ban-15`, commit `f36e536`, CFBundleVersion 15, 56,4 MB; đã mở gói kiểm, đủ thư viện, phông, Readability; Sơn 08:14: "Em viết hết từ 1 đến 27 luôn, build rồi test sửa sau"). Gồm mọi mục 1–27, xem mục 44. Sơn chưa báo kết quả thử, danh sách ở cuối mục 44.
@@ -750,4 +751,18 @@ Bài thử: "PikPak dịch", `bam-tim` (`LibraryTests/testSearch`), "cầm dọc
 - **Mọi sửa đổi của Bản 17 đã biên dịch và thử đạt (28/12 21:45, giả lập):** `bam-tep` (52311337529: trước khi app tạo Phu de thì app Tệp không hiện thư mục, sau thì hiện), `bam-mo-file` cả hai kiểu và "thư mục phụ đề" (52311342400). **Sẵn sàng dựng, chờ Sơn nói "build".** Trước khi dựng chạy lại "mở bảng".
 
 **Đã vào Bản 17** (dựng 28/12 21:57). Trước khi dựng rà lại mã, thêm: phim mở từ nút Chia sẻ chép ngoài luồng chính.
-**Sơn thử Bản 17 theo thứ tự:** (1) đang xem phim → Tìm trên SubtitleCat (mã HMN-637), tải một bản, câu dài đủ dòng; (2) Dịch bằng … khi xem; (3) phim PikPak → Nhờ PikPak nghe và dịch, xem dịch có khớp lời nói không; (4) Trên máy → Mở file, chụp dòng chữ cuối màn nếu có ghi mã ký; (5) So sánh hai bản; (6) Thư mục phụ đề; (7) kiểu chữ. Còn nợ từ trước: tải phim web hay 404, đăng nhập bằng cửa sổ, câu ngắn phim Nhật (nghe trên máy), file đăng nhập với máy Android.
+**Sơn thử Bản 17 theo thứ tự:** (1) đang xem phim → Tìm trên SubtitleCat, tải một bản, câu dài đủ dòng; (2) Dịch bằng … khi xem; (3) phim PikPak → Nhờ PikPak nghe và dịch, xem dịch có khớp lời nói không; (4) Trên máy → Mở file, chụp dòng chữ cuối màn nếu có ghi mã ký; (5) So sánh hai bản; (6) Thư mục phụ đề; (7) kiểu chữ. Còn nợ từ trước: tải phim web hay 404, đăng nhập bằng cửa sổ, câu ngắn phim Nhật (nghe trên máy), file đăng nhập với máy Android.
+
+## 48. "Nhờ PikPak nghe và dịch" chậm (Sơn 29/12 01:23, thử Bản 17), đã sửa, CHƯA dựng
+Sơn: app PikPak dịch rất mượt; app mình để PikPak nghe rồi Gemini dịch thì ra chữ, chuyển sang PikPak nghe và dịch thì lâu. Đã đối chiếu với `AiSubtitle.java`.
+**Vì sao chậm (đọc từ mã, chưa đo trên máy chủ thật):**
+1. Android hiện mảnh dịch ngay khi tới, cả mảnh chưa chốt. Bản 17 giữ cả khúc tới khi khúc gốc sau bắt đầu, vì `hasMore` gần như luôn đúng lúc phim nói liên tục (tin nào cũng có chữ gốc chưa chốt).
+2. Android không dừng phim. Bản 17 bắt đứng chờ đủ 12 giây chữ, mà chữ lại ra trễ như trên.
+3. Nếu máy chủ không gửi chữ gốc thì Bản 17 gần như không bao giờ cắt câu khi phim nói liên tục.
+**Đã sửa:**
+- `PairedLines.draft`: phần đã dịch của khúc đang mở, dịch tới câu nào hiện câu đó. `Hearer.Event.draft`, `HeardFilm.draft` (không cất), `HeardFilm.ready(from:)` tính cả câu dở. Xong câu thì vào `lines` như cũ.
+- `PairedLines.translate` tự ngắt câu khi không có chữ gốc. Cắt khúc theo lúc bản dịch im, không xét `hasMore`.
+- Chỉ chờ 2,5 giây chữ, tối đa 10 giây rồi cứ phát (`PlayerModel.checkReady`, riêng `pikpakVi`; `pikpak` vẫn 12 giây). Chữ tới trễ một chút vẫn hiện 1,5 giây.
+- `Speech/PikPakTrace.swift`: số đo của lượt nghe (nối, chữ đầu, độ trễ, bản dịch có giờ hay không), không có lời phim hay tên phim. Nút "Chép số đo" ở bảng Phụ đề khi đang dùng PikPak.
+**Bài thử:** "PikPak dịch" có thêm máy chủ websocket giả (`FakeRelay`), nghe đúng tốc độ phim, luôn kèm chữ chưa chốt. Lượt 52358386275 (giả lập): chữ đầu và đủ để phát sau 3,8 giây; cả kiểu có chữ gốc lẫn chỉ có bản dịch đều ra đủ câu; năm bảng "mở bảng" đạt.
+**Chưa thử với máy chủ thật.** Bản 18 Sơn thử: phim PikPak, bật kiểu này, xem 2–3 phút, tua một lần; còn chậm hay lệch thì bấm Chép số đo gửi lại.

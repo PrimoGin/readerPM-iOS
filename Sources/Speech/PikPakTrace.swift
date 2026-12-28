@@ -6,7 +6,7 @@ final class PikPakTrace: @unchecked Sendable {
     static let shared = PikPakTrace()
 
     enum Step: String, CaseIterable {
-        case sound = "mở được tiếng phim", node = "xin được chỗ gửi", open = "nối xong", sent = "gửi khúc tiếng đầu"
+        case sound = "mở được tiếng phim", node = "xin được chỗ gửi", open = "máy chủ trả lời", sent = "gửi khúc tiếng đầu"
         case draft = "chữ gốc đầu (nháp)", spoken = "chữ gốc đầu (chốt)", viDraft = "chữ dịch đầu (nháp)", vi = "chữ dịch đầu (chốt)"
         case shown = "chữ đầu lên hình"
     }
