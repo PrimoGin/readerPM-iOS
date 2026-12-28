@@ -344,7 +344,7 @@ final class PikPakEar: FilmEar, @unchecked Sendable {
             if let pairs {
                 guard pairs.start != nil, pendingVi.isEmpty else { return false }
                 let sinceVi = Date().timeIntervalSince(lastVi), sinceWord = Date().timeIntervalSince(max(lastVi, lastHeard))
-                return pairs.isSettled ? sinceVi > 1.5 : sinceWord > (pairs.isTranslated ? 4 : 8)
+                return pairs.isSettled ? sinceVi > (pairs.isBehind ? 4 : 1.5) : sinceWord > (pairs.isTranslated ? 4 : 8)
             }
             return !hasMore && (line.map { PairedLines.endsSentence($0.text) || Date().timeIntervalSince(lastWord) > 2 } ?? false)
         }

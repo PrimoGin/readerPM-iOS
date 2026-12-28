@@ -1826,9 +1826,11 @@ private final class SelfTest {
         _ = lines.hear("二つ目。", 2100, 3000)
         guard lines.draft("", at: 0).isEmpty else { throw Wrong(text: "chưa có bản dịch mà đã hiện") }
         lines.translate("Câu một.", at: 0)
-        guard lines.draft("", at: 0).map(\.vi) == ["Câu một."], lines.draft(" Câu", at: 0).map(\.start) == [1000, 2100] else {
+        guard lines.isSettled, lines.isBehind, lines.draft("", at: 0).map(\.vi) == ["Câu một."], lines.draft(" Câu", at: 0).map(\.start) == [1000, 2100] else {
             throw Wrong(text: "hiện dở sai: \(lines.draft(" Câu", at: 0))")
         }
+        lines.translate(" Câu hai.", at: 0)
+        guard !lines.isBehind, lines.cut().map(\.start) == [1000, 2100] else { throw Wrong(text: "bản dịch tới chậm thì sai giờ") }
         // Máy chủ chỉ gửi bản dịch: vẫn phải tự ngắt câu.
         lines = PairedLines()
         out = []

@@ -13,6 +13,8 @@ struct PairedLines {
     var isTranslated: Bool { !vi.isEmpty }
     /// Bản dịch đã trọn câu.
     var isSettled: Bool { Self.endsSentence(vi) }
+    /// Còn câu gốc chưa thấy bản dịch: chờ thêm, cắt sớm thì câu dịch tới sau mất giờ của nó.
+    var isBehind: Bool { Self.sentences(vi).count < parts.count }
 
     mutating func hear(_ text: String, _ start: Int64, _ end: Int64) -> [Cue] {
         var out: [Cue] = []
