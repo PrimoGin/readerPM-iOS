@@ -627,7 +627,7 @@ Cùng một trang (sau Cloudflare), cùng Wi-Fi: đi thẳng hiện sau 0,3–0,
 ## 42. Đối chiếu với bản Android ngày 28/12 (`docs/HANDOFF-iOS-28-12.md` ở nhánh Android `claude/project-thread-4u05yu`; chỉ đọc mã, chưa sửa)
 | # | Việc | iPhone hiện nay |
 |---|---|---|
-| 1 | Ô kiểm tra Cloudflare | **Thiếu, dễ bị y như Android.** `CaptureScript` thay `fetch`, `XMLHttpRequest.open`, `Worker`, `createObjectURL` ở mọi khung, không chừa `challenges.cloudflare.com` hay `/cdn-cgi/challenge-platform/`. `PagePlayerScript`, `AdPageScript`, `Scriptlets` cũng chạy mọi khung; quy tắc chặn mạng chưa chừa hai chỗ đó. Chưa mở `https://browser-compat.turnstile.workers.dev` để xác nhận |
+| 1 | Ô kiểm tra Cloudflare | **Thiếu, dễ bị y như Android.** `CaptureScript` thay `fetch`, `XMLHttpRequest.open`, `Worker`, `createObjectURL` ở mọi khung, không chừa `challenges.cloudflare.com` hay `/cdn-cgi/challenge-platform/`. `PagePlayerScript`, `AdPageScript`, `Scriptlets` cũng chạy mọi khung; quy tắc chặn mạng chưa chừa hai chỗ đó. **Sơn mở trang kiểm tra trên Bản 14, 5G, 28/12 08:02: "Verification failed", mọi mục chẩn đoán đều đạt mà ô vẫn hỏng.** Khớp với việc app sửa hàm gốc, chưa chứng minh tới khi thử bản đã sửa |
 | 2 | SubtitleCat | Tìm, tải, bật ngay trong trình phát: có. Link không có `/` đầu: mẫu lọc đã nhận. Thiếu: báo riêng "có kết quả mà không đọc được", đọc trước 8 bản để đưa bản có tiếng Việt lên đầu, số trang trong tên file. **Lỗi chắc theo mã:** tên lưu chỉ gồm tiếng + tên bản, hai bản cùng tên thì file sau đè file trước (`SavedSubtitles.save`) |
 | 3 | Kiểu chữ | Có cỡ và vị trí. Thiếu màu, phông, nét, viền, đổ bóng, nền. Tên tuỳ chọn `--freetype-…` trong VLCKit chưa kiểm |
 | 4 | Dọn chữ Nhật lặp, bỏ dòng rên thở | Thiếu. `SpeechText.isNoise` chỉ bỏ "The.", "I", một chữ lẻ |
@@ -637,3 +637,20 @@ Cùng một trang (sau Cloudflare), cùng Wi-Fi: đi thẳng hiện sau 0,3–0,
 
 - Đề xuất: Bản 15 làm 1, 2, 4, 5 và 3 (mục 3 vẽ minh hoạ cho Sơn duyệt trước).
 - Sơn từng báo iPhone không tải được một mô hình (nghi DPDFNet). Kiểm 28/12: file trên máy chủ còn, đúng cỡ và SHA-256 khai trong app. Chưa biết nguyên nhân, cần dòng chữ báo lỗi trên máy.
+
+**Sơn 28/12 08:03 đính chính:** Wi-Fi không vào được trang hôm 26/12 (mục 40, 41) là một mạng khác, KHÔNG phải Wi-Fi nhà. Wi-Fi nhà chưa thử, Sơn sẽ thử sau. Mạng đó có thể có chủ quản lý đặt chặn: không làm thêm phần vượt chặn cho nó, dùng 5G.
+
+**Rà thêm bản Android (28/12, "có gì có thể thêm không"; chỉ đọc mã, chưa làm):**
+| # | Việc | Ghi chú |
+|---|---|---|
+| 6 | Mảnh phim 404 lúc có lúc không | Android 15ay, đã dựng lại bằng máy chủ giả. iPhone: `HLSDownload` hỏi thêm 2 lần rồi bỏ mảnh, thiếu quá 2% là dừng. Nên để dành mảnh 404/410, hỏi lại theo vòng (10, 20, 40, 60, 90, 120 giây), ghi lời JSON của máy chủ. Có thể là nguyên nhân phim dừng ở khoảng 30% ngày 23/12 |
+| 7 | Xem ngay phim web trên mạng chậm | `HLSProxy.aheadCount` = 3, Android 15bh nâng lên 5 mảnh song song |
+| 8 | "Mở lại kiểu nguyên bản" cho một thẻ | Android 15bq: không chèn mã, không chặn, tên trình duyệt thật. Đi cùng mục 1. Tên trình duyệt của iPhone đang ghi cứng `Version/18.0`, nên lấy theo iOS thật |
+| 9 | Xem ảnh, đọc file chữ trong Thư viện | Bấm vào hiện không có gì xảy ra (`FolderContent.rows`), chỉ Telegram xem được |
+| 10 | Đánh dấu đã xem, Danh sách của tôi | Chưa có |
+| 11 | Lưới ảnh bìa, gom các bản cùng mã, lấy thông tin cả thư mục | Có ảnh bìa nhỏ trong danh sách, chưa có lưới. Việc lớn |
+| 12 | Phụ đề AI của PikPak (Premium) | `AiSubtitle.java`: gửi tiếng lên PikPak, khoảng 115 MB mỗi giờ. Nhẹ máy hơn nghe trên iPhone. Giao thức không chính thức, việc lớn |
+| 13 | Vạch chương trên thanh tua | VLC đọc được chương |
+| 14 | "Xem gì hôm nay?", phim thu nhỏ trong app, xuất/nhập file đăng nhập | Thích thì làm |
+- iPhone không làm như Android: báo tải xong lúc app đóng, tải nền lâu. Bộ nghe nặng, dịch trên máy, torrent: Sơn đã bỏ.
+- Đề xuất: Bản 15 = 1 tới 9. Mục 10 tới 14 để Sơn chọn cho bản sau.
