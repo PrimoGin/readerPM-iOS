@@ -90,6 +90,8 @@ final class LibraryTests: XCTestCase {
         shoot("bam-tv-10-bo-qua")
     }
 
+    private func cell(_ word: String) -> XCUIElement { app.cells.matching(NSPredicate(format: "label CONTAINS %@", word)).firstMatch }
+
     /// Bấm "Mở file" rồi chọn phim trong bảng của hệ thống, theo cả hai cách: mở thẳng file gốc và nhận bản chép.
     func testOpenFile() {
         continueAfterFailure = true
@@ -101,11 +103,19 @@ final class LibraryTests: XCTestCase {
             sleep(4)
             let name = copies ? "chep" : "thang"
             shoot("bam-mo-\(name)-1")
-            for word in ["mau", "chuong"] {
-                let cell = app.cells.matching(NSPredicate(format: "label CONTAINS %@", word)).firstMatch
-                XCTAssertTrue(cell.waitForExistence(timeout: 20), "bảng chọn không có \(word)")
-                if cell.exists { cell.tap() }
+            // Bảng mở ở "Recents" hoặc ở chỗ lần trước: đi tới thư mục mẫu, bước nào đã qua thì bỏ.
+            let browse = app.buttons.matching(NSPredicate(format: "label == 'Browse' OR label == 'Duyệt'")).firstMatch
+            for _ in 0..<2 where !cell("mau").exists {
+                if browse.waitForExistence(timeout: 20) { browse.tap() }
                 sleep(3)
+            }
+            for word in ["On My iPhone", "readerPM", "mau", "chuong"] {
+                let isNeeded = word == "mau" || word == "chuong"
+                let found = cell(word).waitForExistence(timeout: isNeeded ? 20 : 6)
+                if isNeeded { XCTAssertTrue(found, "bảng chọn không có \(word)") }
+                if found { cell(word).tap() }
+                sleep(3)
+                if word != "chuong" { shoot("bam-mo-\(name)-\(word == "mau" ? "mau" : word == "readerPM" ? "app" : "may")") }
             }
             shoot("bam-mo-\(name)-2")
             let open = app.buttons.matching(NSPredicate(format: "label == 'Open' OR label == 'Mở'")).firstMatch
