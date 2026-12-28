@@ -81,7 +81,7 @@ enum SavedSubtitles {
     static func isVietnamese(_ name: String) -> Bool { name.localizedCaseInsensitiveContains("tiếng việt") || SubtitleMatch.rank(name) == 0 }
 
     /// "MÃ · SubtitleCat 889 · Tiếng Việt.srt" (bản Android cũng đặt tên vậy) thành "Tiếng Việt" và "SubtitleCat 889 · MÃ".
-    static func label(_ name: String) -> (title: String, detail: String) {
+    nonisolated static func label(_ name: String) -> (title: String, detail: String) {
         let base = kinds.contains((name as NSString).pathExtension.lowercased()) ? (name as NSString).deletingPathExtension : name
         let parts = base.components(separatedBy: " · ")
         guard parts.count >= 3 else { return (base, "") }
