@@ -104,6 +104,8 @@ final class LibraryTests: XCTestCase {
         shoot("bam-nho-3-chuong")
         tap("Đoạn giữa", 4)
         sleep(1)
+        press("Tạm dừng") // dừng thì nút không tự ẩn
+        sleep(1)
         press("Thêm")
         tap("Thu nhỏ trong app", 4)
         sleep(2)
