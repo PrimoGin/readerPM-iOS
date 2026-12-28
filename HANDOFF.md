@@ -4,6 +4,7 @@ Bàn giao cho phiên làm app iPhone. Viết 22/12/2026 11:30. **Đọc mục 0 
 Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ ghi tên secret.
 
 ## 0. Trạng thái
+- **LỖI VĂNG Ở BẢN 15 VÀ 16 (Sơn gửi nhật ký 28/12 16:35):** đang xem phim mà mở "Tìm trên SubtitleCat" là văng. **Đã sửa trong mã (mục 46), CHƯA dựng**, chờ Sơn nói "build" để ra Bản 17.
 - **Bản mới nhất: Bản 16** (28/12 16:16, thẻ `ban-16`, commit `de8f61f`, CFBundleVersion 16, đã mở gói kiểm; Sơn 15:03: "Dựng và build cả 4 đi em"). Gồm 4 việc ở mục 45. Releases còn 14, 15, 16. **ĐANG CHỜ SƠN THỬ** danh sách cuối mục 45, và cả danh sách Bản 15 ở cuối mục 44. Bản 17 phải chờ Sơn nói "build".
 - **Bản 15** (28/12 12:13, thẻ `ban-15`, commit `f36e536`, CFBundleVersion 15, 56,4 MB; đã mở gói kiểm, đủ thư viện, phông, Readability; Sơn 08:14: "Em viết hết từ 1 đến 27 luôn, build rồi test sửa sau"). Gồm mọi mục 1–27, xem mục 44. Sơn chưa báo kết quả thử, danh sách ở cuối mục 44.
 - **Bản 14** (26/12 21:54, thẻ `ban-14`, commit `20a3815`, CFBundleVersion 14, 55,7 MB; đã mở gói kiểm, đủ thư viện; Sơn 21:34: "Build"). Gồm mục 41: trình duyệt đi thẳng trước, xin HTTP/3 khi mạng cắt TCP, hỏng mới qua cổng trong máy, cổng hỏng thì quay về đi thẳng. Releases còn 12, 13, 14. **ĐANG CHỜ SƠN THỬ** trên Wi-Fi nhà: bật Tự vượt chặn, mở lại trang hỏng hôm 26/12, còn hỏng thì gửi nhật ký mạng (Cài đặt → Duyệt web → Mạng và DNS). Phim của trang đó nhiều khả năng vẫn cần 4G (mục 40).
@@ -715,3 +716,8 @@ Cùng bộ máy WebKit nên trang vẽ ra như nhau. Khác ở phần app phải
 - Máy Mac của GitHub hay hết chỗ (lượt bị "not acquired by Runner"): gọi lại cả hai loại máy, cái nào có trước thì dùng.
 
 **Sơn thử theo thứ tự:** (1) mở lại phim từng tải phụ đề ở bản trước, phụ đề còn đó; (2) tìm SubtitleCat một phim mã Nhật, xem thứ tự và "Nên chọn để dịch", bấm Dịch khi xem; (3) tải thêm một bản, So sánh hai bản, đổi chỗ A và B; (4) Mở thư mục phụ đề: xem chữ, đổi tên, gửi; (5) chép một file .srt vào Phu de bằng app Tệp rồi mở phim cùng mã.
+
+## 46. Văng khi mở "Tìm trên SubtitleCat" trong trình phát (28/12 16:35, Sơn gửi nhật ký Bản 15, ba lần 15:09–15:11; đã sửa, CHƯA dựng)
+- **Nguyên nhân:** từ Bản 15 `SubtitleSearchSheet` cần `Translators` (nút "Dịch bằng … khi xem"), nhưng trình phát mở bằng `fullScreenCover` nằm NGOÀI các dòng `.environment(...)` của `RootView` nên không nhận được. Nhật ký: `Environment … Observable` → `_assertionFailure`. Bản 16 vẫn còn.
+- **Sửa** (`7f780b8`): bảy dòng `.environment` chuyển xuống cuối cùng của `RootView.body`, sau mọi `overlay`, `sheet`, `fullScreenCover`; bỏ các chỗ truyền tay. Đừng gắn thêm màn nào sau các dòng đó.
+- **Vì sao bài thử không bắt được:** bài SubtitleCat chỉ thử phần tìm và tải, không mở màn; màn mở bằng `--screen` lại được truyền tay đủ thứ. Nay có bài "mở bảng" (`--so-sanh --mo tim|thu-muc|ten|am-thanh`): mở từng bảng ngay trong trình phát rồi xem app còn chạy không. Chạy bài này trước mỗi lần dựng.
