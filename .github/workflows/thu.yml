@@ -78,6 +78,7 @@ jobs:
             cp research/tieng/chuong.mkv "$mau/chuong.mkv"; cp research/tieng/chirp.mp4 "$mau/ZZZQ-001.mp4"; cp research/tieng/chirp.mkv "$mau/ZZZQ-001 FHD.mkv"
             sips -s format jpeg /System/Library/CoreServices/DefaultDesktop.heic --out "$mau/anh-1.jpg" >/dev/null 2>&1 || xcrun simctl io "$sim" screenshot --type=jpeg "$mau/anh-1.jpg"
             xcrun simctl io "$sim" screenshot --type=jpeg "$mau/anh-2.jpg" >/dev/null 2>&1
+            for n in 1 2 3 4; do cp research/tieng/chirp.ts "$mau/phim-lon-$n.ts"; head -c 32000000 /dev/zero >> "$mau/phim-lon-$n.ts"; done
             for i in $(seq 1 60); do echo "Dòng $i: ghi chú tiếng Việt có dấu, ăn ở uống ngủ."; done > "$mau/ghi-chu.txt"
             TEST_RUNNER_OUT="$PWD/ra" xcodebuild test-without-building -project readerPM.xcodeproj -scheme readerPM -destination "id=$sim" \
               -derivedDataPath build $chi > bam.log 2>&1 || true

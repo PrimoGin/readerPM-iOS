@@ -42,7 +42,7 @@ struct FileViewer: View {
                     .tabViewStyle(.page(indexDisplayMode: .never))
                 }
             }
-            .background(Color.black.ignoresSafeArea())
+            .background((subject.pictures.isEmpty ? Palette.background : Color.black).ignoresSafeArea())
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(Palette.tabBar, for: .navigationBar)
