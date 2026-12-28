@@ -236,11 +236,12 @@ final class WebTunnel: @unchecked Sendable {
         openPort = found
         guide = new
         lock.unlock()
-        let store = WKWebsiteDataStore.default()
-        if let new {
-            if changed || again || store.proxyConfigurations.isEmpty { store.proxyConfigurations = new.proxies }
-        } else if !store.proxyConfigurations.isEmpty {
-            store.proxyConfigurations = []
+        for store in [WKWebsiteDataStore.default(), PrivateStore.current].compactMap({ $0 }) {
+            if let new {
+                if changed || again || store.proxyConfigurations.isEmpty { store.proxyConfigurations = new.proxies }
+            } else if !store.proxyConfigurations.isEmpty {
+                store.proxyConfigurations = []
+            }
         }
         if changed { NetLog.shared.add(new?.text ?? "trình duyệt đi thẳng") }
     }

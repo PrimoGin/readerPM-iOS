@@ -153,7 +153,7 @@ final class AdBlocker {
         }
         if let text = try? String(contentsOf: Self.pageFile, encoding: .utf8) { page = await PageRules.read([text]) }
         if !ownText.isEmpty {
-            own = await Self.saved("own", store)
+            own = isOldFormat ? nil : await Self.saved("own", store)
             if own == nil { await setOwn(ownText) } else { ownPage = await PageRules.read([ownText]) }
         }
         stamp += 1
@@ -166,8 +166,12 @@ final class AdBlocker {
         prepared = true
         let old = updated.map { Date().timeIntervalSince($0) > 7 * 86_400 } ?? true
         // Máy lên từ bản cũ chưa có luật chạy trong trang: tải lại một lần.
-        if isOn && (lists.isEmpty || old || page.isEmpty) { await update() }
+        if isOn && (lists.isEmpty || old || page.isEmpty || isOldFormat) { await update() }
     }
+
+    /// Bộ quy tắc giữ trên máy dựng từ bản app cũ, chưa chừa khung kiểm tra của Cloudflare.
+    private var isOldFormat: Bool { UserDefaults.standard.integer(forKey: "adblock.format") < Self.format }
+    private static let format = 2
 
     /// Một câu cho trang Cài đặt.
     var summary: String {
@@ -278,6 +282,7 @@ final class AdBlocker {
         UserDefaults.standard.set(refused, forKey: "adblock.refused")
         updated = Date()
         UserDefaults.standard.set(ids, forKey: "adblock.ids")
+        UserDefaults.standard.set(Self.format, forKey: "adblock.format")
         UserDefaults.standard.set(count, forKey: "adblock.count")
         UserDefaults.standard.set(updated, forKey: "adblock.updated")
     }
@@ -291,7 +296,7 @@ final class AdBlocker {
     /// Một quy tắc hỏng làm WebKit từ chối cả danh sách: chia đôi để bỏ đúng phần hỏng.
     private static func compile(_ part: [String], allow: [String], name: String,
                                 store: WKContentRuleListStore) async -> (lists: [WKContentRuleList], lost: Int) {
-        let json = "[" + (part + allow).joined(separator: ",") + "]"
+        let json = "[" + (part + allow + CheckFrame.allow).joined(separator: ",") + "]"
         let made: WKContentRuleList? = await withCheckedContinuation { done in
             store.compileContentRuleList(forIdentifier: name, encodedContentRuleList: json) { list, _ in
                 done.resume(returning: list)

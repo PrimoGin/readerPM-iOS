@@ -12,6 +12,7 @@ struct SettingsView: View {
     @AppStorage(Options.parallel) private var parallel = 2
     @AppStorage(Options.asksWeb) private var asksWeb = true
     @AppStorage(Options.duck) private var duck = false
+    @AppStorage(Options.shrinks) private var shrinks = true
     @AppStorage(Options.looksUp) private var looksUp = true
     @AppStorage(Options.translatesMovies) private var translatesMovies = true
     @AppStorage(Options.javBus) private var javBus = ""
@@ -135,6 +136,8 @@ struct SettingsView: View {
             SettingsLine()
             SettingToggle(icon: "macwindow.badge.plus", title: "Chặn cửa sổ bật lên", note: "Giữ lại cả những lần trang tự chuyển sang trang lạ",
                           isOn: Binding(get: { browser.guardsJumps }, set: { browser.guardsJumps = $0 }))
+            SettingsLine()
+            SettingToggle(icon: "rectangle.compress.vertical", title: "Thu thanh địa chỉ khi cuộn", note: "Cuộn lên hoặc chạm vào thanh nhỏ là hiện lại", isOn: $shrinks)
             SettingsLine()
             SettingLink(icon: "network", title: "Mạng và DNS", note: NetChoice.shared.summary) { NetworkSettings() }
             SettingsLine()

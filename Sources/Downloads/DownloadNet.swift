@@ -156,7 +156,10 @@ enum WebCookies {
         // Phim HLS có hàng nghìn mẩu cùng một máy chủ: nhớ nửa phút, khỏi hỏi lại từng mẩu.
         let key = (url.scheme ?? "") + "|" + host
         if let had = recent[key], Date().timeIntervalSince(had.date) < 30 { return had.header }
-        let fits = await WKWebsiteDataStore.default().httpCookieStore.allCookies().filter { cookie in
+        var all = await WKWebsiteDataStore.default().httpCookieStore.allCookies()
+        // Phim bắt trong thẻ riêng tư thì cookie nằm ở kho riêng.
+        if let hidden = PrivateStore.current { all = await hidden.httpCookieStore.allCookies() + all }
+        let fits = all.filter { cookie in
             let domain = cookie.domain.lowercased()
             let fitsHost = domain.hasPrefix(".") ? ("." + host).hasSuffix(domain) : host == domain
             return fitsHost && (!cookie.isSecure || url.scheme == "https")

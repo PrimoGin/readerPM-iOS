@@ -77,6 +77,17 @@ enum WebAddress {
         return parts.suffix(second && parts[parts.count - 1].count == 2 ? 3 : 2).joined(separator: ".")
     }
 
+    /// Trang đăng nhập của các dịch vụ lớn, hay được mở trong cửa sổ con.
+    static func isLogin(_ url: String) -> Bool {
+        guard let address = URL(string: url), address.scheme == "https", let host = address.host?.lowercased() else { return false }
+        let homes = ["accounts.google.com", "appleid.apple.com", "login.microsoftonline.com", "login.live.com", "id.zalo.me", "oauth.zaloapp.com",
+                     "oauth.telegram.org", "access.line.me", "kauth.kakao.com", "accounts.kakao.com", "nid.naver.com", "id.twitch.tv"]
+        if homes.contains(host) { return true }
+        let path = address.path.lowercased()
+        let services = ["facebook.com", "github.com", "discord.com", "twitter.com", "x.com", "amazon.com", "yahoo.com", "vk.com", "vk.ru"]
+        return services.contains { host == $0 || host.hasSuffix("." + $0) } && (path.contains("oauth") || path.contains("/dialog/") || path.contains("/login"))
+    }
+
     /// Chữ gõ vào thanh địa chỉ: địa chỉ thì mở, còn lại thì tìm trên Google hoặc DuckDuckGo.
     static func url(from typed: String) -> URL? {
         let t = typed.trimmingCharacters(in: .whitespacesAndNewlines)

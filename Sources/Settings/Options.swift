@@ -3,6 +3,7 @@ import Foundation
 /// Các lựa chọn nhỏ trong Cài đặt. Màn hình đọc, ghi bằng `@AppStorage` cùng khoá; phần chạy đọc ở đây.
 enum Options {
     static let duck = "web.duck", asksWeb = "dl.askWeb", connections = "dl.connections", parallel = "dl.parallel"
+    static let shrinks = "web.shrinks"
     static let buffer = "player.buffer", webAhead = "ai.webAhead", groqModel = "groq.model"
     static let looksUp = "movies.lookUp", translatesMovies = "movies.translate", javBus = "movies.javbus"
 
@@ -12,6 +13,8 @@ enum Options {
 
     /// Tìm bằng DuckDuckGo thay cho Google.
     static var searchesDuck: Bool { on(duck, false) }
+    /// Cuộn trang xuống thì thanh địa chỉ thu nhỏ.
+    static var shrinksBar: Bool { on(shrinks) }
     /// Trang đưa file thì hỏi trước khi tải.
     static var asksBeforeWebDownload: Bool { on(asksWeb) }
     /// Nghe trước phim web tối đa 20 phút; tắt thì chỉ nghe sát chỗ đang xem.

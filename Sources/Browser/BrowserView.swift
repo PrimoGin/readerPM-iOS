@@ -12,6 +12,7 @@ struct BrowserView: View {
     @State private var text = ""
     @State private var sheet: Sheet?
     @State private var showsTabs = false
+    @State private var article: ReaderArticle?
     @FocusState private var typing: Bool
 
     private enum Sheet: String, Identifiable {
@@ -22,7 +23,7 @@ struct BrowserView: View {
     var body: some View {
         let tab = browser.active
         VStack(spacing: 0) {
-            bar(tab)
+            if tab.isBarSmall && !typing && !tab.showsStart { smallBar(tab) } else { bar(tab) }
             ZStack(alignment: .bottom) {
                 Palette.background
                 if let web = tab.web, !tab.showsStart {
@@ -35,6 +36,8 @@ struct BrowserView: View {
             }
         }
         .background(Palette.tabBar.ignoresSafeArea(edges: .top))
+        .animation(.easeOut(duration: 0.2), value: tab.isBarSmall)
+        .fullScreenCover(item: $article) { text in ReaderScreen(article: text) { browser.newTab($0.absoluteString) } }
         .task {
             await browser.appeared()
             #if DEBUG
@@ -101,6 +104,44 @@ struct BrowserView: View {
 
     // MARK: - Thanh địa chỉ
 
+    /// Thanh lúc đang cuộn xuống: chỉ còn tên trang, chạm vào là hiện đủ.
+    private func smallBar(_ tab: BrowserTab) -> some View {
+        Button { tab.showBar() } label: {
+            Text(WebAddress.host(tab.url))
+                .font(.caption)
+                .foregroundStyle(Palette.textMuted)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, minHeight: 24)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .background(Palette.tabBar)
+        .accessibilityLabel("Hiện thanh địa chỉ")
+    }
+
+    /// Chạm: bật, tắt chặn quảng cáo cho trang này. Giữ tay: mở bảng đầy đủ.
+    private func shield(_ tab: BrowserTab) -> some View {
+        let isOn = !tab.isPlain && browser.blocker.isActive(on: tab.site)
+        return Image(systemName: isOn ? "shield" : "shield.slash")
+            .font(.system(size: 17, weight: .medium))
+            .foregroundStyle(isOn ? Palette.tabActive : Palette.textMuted)
+            .frame(width: 40, height: 44)
+            .contentShape(Rectangle())
+            .onTapGesture {
+                if tab.isPlain { browser.notice = BrowserModel.Notice(text: "Trang đang mở kiểu nguyên bản nên app không chặn gì.") } else { browser.toggleBlocking() }
+            }
+            .onLongPressGesture(minimumDuration: 0.4) {
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                sheet = .blocker
+            }
+            .accessibilityElement()
+            .accessibilityLabel(isOn ? "Đang chặn quảng cáo trên trang này" : "Không chặn quảng cáo trên trang này")
+            .accessibilityHint("Chạm để đổi, giữ để mở bảng đầy đủ")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { browser.toggleBlocking() }
+            .accessibilityAction(named: "Mở bảng chặn quảng cáo") { sheet = .blocker }
+    }
+
     private func bar(_ tab: BrowserTab) -> some View {
         // Đang xem trang: ô chỉ hiện tên trang, bấm vào mới hiện cả địa chỉ để sửa.
         let showsHost = !typing && !tab.showsStart
@@ -111,6 +152,7 @@ struct BrowserView: View {
                         .disabled(tab.showsStart)
                 }
                 HStack(spacing: 4) {
+                    if showsHost { shield(tab) }
                     TextField("", text: $text, prompt: Text(showsHost ? "" : "Tìm hoặc nhập địa chỉ").foregroundStyle(Palette.textMuted))
                         .focused($typing)
                         .keyboardType(.webSearch)
@@ -123,7 +165,11 @@ struct BrowserView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .overlay(alignment: .leading) {
                             if showsHost {
-                                Text(WebAddress.host(tab.url)).lineLimit(1).allowsHitTesting(false)
+                                HStack(spacing: 5) {
+                                    if tab.isPrivate { Image(systemName: "eyeglasses").font(.footnote).accessibilityLabel("Thẻ riêng tư") }
+                                    Text(WebAddress.host(tab.url)).lineLimit(1)
+                                }
+                                .allowsHitTesting(false)
                             }
                         }
                         .accessibilityLabel("Địa chỉ trang")
@@ -138,10 +184,10 @@ struct BrowserView: View {
                         .accessibilityLabel(pinned ? "Bỏ ghim trang" : "Ghim trang")
                     }
                 }
-                .padding(.leading, 14)
+                .padding(.leading, showsHost ? 2 : 14)
                 .padding(.trailing, 4)
                 .frame(height: 44)
-                .background(Palette.surface, in: RoundedRectangle(cornerRadius: 14))
+                .background(tab.isPrivate ? Color.black.opacity(0.45) : Palette.surface, in: RoundedRectangle(cornerRadius: 14))
                 .contentShape(Rectangle())
                 .onTapGesture { typing = true }
                 if typing {
@@ -192,8 +238,31 @@ struct BrowserView: View {
                 }
                 Button("Chọn phần tử để ẩn", systemImage: "eye.slash") { tab.startPicking() }
                 Button("Tìm trong trang", systemImage: "magnifyingglass") { tab.find() }
+                Button("Chế độ đọc", systemImage: "doc.plaintext") {
+                    Task {
+                        if let found = await tab.readArticle() { article = found } else {
+                            browser.notice = BrowserModel.Notice(text: "Trang này không có bài viết để đọc riêng.")
+                        }
+                    }
+                }
+                Toggle("Dịch sang tiếng Việt", systemImage: "character.book.closed",
+                       isOn: Binding(get: { tab.isTranslating }, set: {
+                           tab.setTranslates($0)
+                           if $0 { browser.notice = BrowserModel.Notice(text: "Đang dịch. Chữ trên trang được gửi tới Google để dịch.") }
+                       }))
+                Menu("Cỡ chữ \(Int((tab.zoom * 100).rounded()))%", systemImage: "textformat.size") {
+                    Button("To hơn", systemImage: "plus.magnifyingglass") { tab.setZoom(tab.zoom + 0.1) }
+                    Button("Nhỏ hơn", systemImage: "minus.magnifyingglass") { tab.setZoom(tab.zoom - 0.1) }
+                    Button("Như trang gốc", systemImage: "arrow.uturn.backward") { tab.setZoom(1) }
+                }
+                .menuActionDismissBehavior(.disabled)
                 Toggle("Trang cho máy tính", systemImage: "desktopcomputer",
                        isOn: Binding(get: { tab.isDesktop }, set: { tab.setDesktop($0) }))
+                Toggle("Mở kiểu nguyên bản", systemImage: "lifepreserver",
+                       isOn: Binding(get: { tab.isPlain }, set: {
+                           tab.setPlain($0)
+                           browser.notice = BrowserModel.Notice(text: $0 ? "Trang chạy như trình duyệt trơn: không chặn quảng cáo, không bắt video." : "Đã về kiểu thường.")
+                       }))
                 if let url = URL(string: tab.url) {
                     ShareLink(item: url) { Label("Chia sẻ", systemImage: "square.and.arrow.up") }
                     Button("Mở bằng Safari", systemImage: "safari") { UIApplication.shared.open(url) }
@@ -201,7 +270,9 @@ struct BrowserView: View {
                 Divider()
                 Button("Trang đầu", systemImage: "house") { tab.goHome() }
             }
-            Button("Thẻ mới", systemImage: "plus") { browser.newTab() }
+            Button("Thẻ mới", systemImage: "plus") { browser.newTab(isPrivate: false) }
+            Button("Thẻ riêng tư mới", systemImage: "eyeglasses") { browser.newTab(isPrivate: true) }
+            if !browser.closed.isEmpty { Button("Mở lại thẻ vừa đóng", systemImage: "arrow.uturn.left") { browser.reopen() } }
             Button("Lịch sử", systemImage: "clock") { sheet = .history }
             Button("Chặn quảng cáo", systemImage: "shield") { sheet = .blocker }
         } label: {
@@ -383,6 +454,12 @@ private struct StartPage: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
+                if browser.active.isPrivate {
+                    Label("Thẻ riêng tư", systemImage: "eyeglasses").font(.headline)
+                    Text("App không ghi lịch sử, và quên hết đăng nhập khi anh đóng thẻ riêng tư cuối cùng. File tải về vẫn ở lại máy. Nhật ký mạng trong Cài đặt vẫn có thể ghi tên máy chủ.")
+                        .font(.subheadline)
+                        .foregroundStyle(Palette.textMuted)
+                }
                 if browser.store.pins.isEmpty {
                     Text("Gõ địa chỉ hoặc từ khoá vào thanh trên cùng. Bấm ngôi sao để ghim trang vào đây.")
                         .foregroundStyle(Palette.textMuted)
@@ -392,7 +469,7 @@ private struct StartPage: View {
                         ForEach(browser.store.pins) { page in pin(page) }
                     }
                 }
-                if !browser.store.history.isEmpty && !Privacy.shared.isOn {
+                if !browser.active.isPrivate && !browser.store.history.isEmpty && !Privacy.shared.isOn {
                     Text("Vừa xem").font(.headline)
                     VStack(spacing: 0) {
                         ForEach(browser.store.history.prefix(8)) { page in
@@ -535,7 +612,15 @@ private struct TabsGrid: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { Button("Đóng hết") { browser.closeAll(); dismiss() } }
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button("Thẻ mới", systemImage: "plus") { browser.newTab(); dismiss() }
+                    if !browser.closed.isEmpty {
+                        Menu("Thẻ vừa đóng", systemImage: "arrow.uturn.left") {
+                            ForEach(browser.closed.reversed()) { page in
+                                Button(page.name) { browser.reopen(page); dismiss() }
+                            }
+                        }
+                    }
+                    Button("Thẻ riêng tư mới", systemImage: "eyeglasses") { browser.newTab(isPrivate: true); dismiss() }
+                    Button("Thẻ mới", systemImage: "plus") { browser.newTab(isPrivate: false); dismiss() }
                     Button("Xong") { dismiss() }
                 }
             }
@@ -547,6 +632,7 @@ private struct TabsGrid: View {
         let name = tab.showsStart ? "Trang đầu" : tab.title.isEmpty ? WebAddress.host(tab.url) : tab.title
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 0) {
+                if tab.isPrivate { Image(systemName: "eyeglasses").font(.footnote).padding(.trailing, 5).accessibilityLabel("Riêng tư") }
                 Text(name).font(.footnote.weight(.semibold)).lineLimit(1)
                 Spacer(minLength: 0)
                 Button { browser.close(tab) } label: {
@@ -774,6 +860,10 @@ struct BlockerScreen: View {
                     }
                 }
                 Toggle("Chặn cửa sổ bật lên và chuyển trang lạ", isOn: $model.guardsJumps)
+                if let page, model.guardsJumps {
+                    Toggle("Cho \(page.site) mở cửa sổ con", isOn: Binding(
+                        get: { model.opensPopups(page.site) }, set: { model.setOpensPopups($0, site: page.site) }))
+                }
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
                     if tab == nil { Text("Muốn tắt riêng một trang: mở trang đó trong trình duyệt, bấm ⋯ rồi chọn Chặn quảng cáo.") }

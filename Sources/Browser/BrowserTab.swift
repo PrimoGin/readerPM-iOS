@@ -1,4 +1,5 @@
 import Observation
+import SwiftUI
 import UIKit
 import WebKit
 
@@ -60,6 +61,16 @@ final class BrowserTab: NSObject, Identifiable {
     /// Số banner trang này tự nhận biết và ẩn.
     private(set) var hiddenBanners = 0
     var picture: UIImage?
+    /// Thẻ riêng tư: không ghi lịch sử, cookie nằm riêng và mất khi đóng.
+    let isPrivate: Bool
+    /// Mở kiểu nguyên bản: app không chèn mã, không chặn gì, không sửa tên trình duyệt. Dành cho trang bị kẹt.
+    private(set) var isPlain = false
+    /// Đang cuộn xuống: thanh địa chỉ thu lại.
+    private(set) var isBarSmall = false
+    /// Đang dịch trang này, và các trang cùng máy chủ mở tiếp trong thẻ.
+    private(set) var translatesSite = ""
+    /// Cỡ chữ của trang đang mở, 1 là như trang gốc.
+    private(set) var zoom = 1.0
 
     @ObservationIgnored weak var browser: BrowserModel?
     @ObservationIgnored var lastUsed = Date()
@@ -102,10 +113,18 @@ final class BrowserTab: NSObject, Identifiable {
     @ObservationIgnored private var frames: [String: Bool] = [:]
     /// Số kết nối cổng trong máy đã nhận lúc bắt đầu mở trang.
     @ObservationIgnored private var servedBefore = 0
+    /// Cửa sổ do trang khác mở ra (thường là đăng nhập): trang mẹ chờ nó trả kết quả.
+    @ObservationIgnored private(set) weak var opener: BrowserTab?
+    @ObservationIgnored private var isPopup = false
+    @ObservationIgnored private var translating: Task<Void, Never>?
+    @ObservationIgnored private var lastOffset = 0.0
+    @ObservationIgnored private var scrolled = 0.0
+    @ObservationIgnored private var barMoved = Date.distantPast
 
     /// Không có `browser` là thẻ ẩn của `LinkFinder`: câm, không hỏi, không mở gì ra ngoài.
-    init(browser: BrowserModel?, url: String = "", title: String = "") {
+    init(browser: BrowserModel?, url: String = "", title: String = "", isPrivate: Bool = false) {
         self.browser = browser
+        self.isPrivate = isPrivate
         self.url = url
         self.title = title
         showsStart = url.isEmpty
@@ -119,24 +138,59 @@ final class BrowserTab: NSObject, Identifiable {
         lastUsed = Date()
         guard web == nil else { return }
         let config = WKWebViewConfiguration()
+        if isPrivate { config.websiteDataStore = PrivateStore.open() }
+        build(config)
+        if let state {
+            expected = true
+            applyRules(for: url)
+            web?.interactionState = state
+            self.state = nil
+        } else if !showsStart, let address = URL(string: url) {
+            load(address)
+        }
+    }
+
+    /// Thẻ con do trang mở ra: phải dùng đúng cấu hình WebKit đưa thì hai trang mới nói chuyện được với nhau.
+    func adopt(_ config: WKWebViewConfiguration, from parent: BrowserTab) -> WKWebView? {
+        opener = parent
+        isPopup = true
+        isPlain = parent.isPlain
+        showsStart = false
+        expected = true
+        config.userContentController = WKUserContentController()
+        build(config)
+        return web
+    }
+
+    private func build(_ config: WKWebViewConfiguration) {
         config.allowsInlineMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = .audio
         config.preferences.isElementFullscreenEnabled = true
         config.preferences.javaScriptCanOpenWindowsAutomatically = false
         // Không có phần này nhiều trang nhận ra đây không phải Safari và từ chối phát.
-        config.applicationNameForUserAgent = "Version/18.0 Mobile/15E148 Safari/604.1"
-        addBasicScripts(config.userContentController)
-        config.userContentController.add(ScriptRelay(self), name: "media")
-        config.userContentController.add(ScriptRelay(self), contentWorld: PagePlayerScript.world, name: "film")
-        config.userContentController.add(ScriptRelay(self), contentWorld: AdPageScript.world, name: "picker")
-        config.userContentController.add(ScriptRelay(self), contentWorld: AdPageScript.world, name: "ads")
-        config.userContentController.add(ScriptRelay(self), contentWorld: AdPageScript.world, name: "lost")
+        // Safari ghi đúng số bản iOS đang chạy; ghi số khác thì có trang coi là trình duyệt lạ.
+        let system = ProcessInfo.processInfo.operatingSystemVersion
+        if !isPlain { config.applicationNameForUserAgent = "Version/\(system.majorVersion).\(system.minorVersion) Mobile/15E148 Safari/604.1" }
+        if !isPlain {
+            addBasicScripts(config.userContentController)
+            config.userContentController.add(ScriptRelay(self), name: "media")
+            config.userContentController.add(ScriptRelay(self), contentWorld: PagePlayerScript.world, name: "film")
+            config.userContentController.add(ScriptRelay(self), contentWorld: AdPageScript.world, name: "picker")
+            config.userContentController.add(ScriptRelay(self), contentWorld: AdPageScript.world, name: "ads")
+            config.userContentController.add(ScriptRelay(self), contentWorld: AdPageScript.world, name: "lost")
+        }
 
         let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 700), configuration: config)
         web.navigationDelegate = self
         web.uiDelegate = self
         web.allowsBackForwardNavigationGestures = true
         web.isFindInteractionEnabled = true
+        if browser != nil {
+            let pull = UIRefreshControl()
+            pull.tintColor = UIColor(Palette.accent)
+            pull.addTarget(self, action: #selector(pulled), for: .valueChanged)
+            web.scrollView.refreshControl = pull
+        }
         self.web = web
         rulesInUse = []
         scriptsInUse = ""
@@ -148,29 +202,53 @@ final class BrowserTab: NSObject, Identifiable {
             web.observe(\.isLoading) { _, _ in sync() },
             web.observe(\.canGoBack) { _, _ in sync() },
             web.observe(\.canGoForward) { _, _ in sync() },
+            web.scrollView.observe(\.contentOffset) { [weak self] _, _ in MainActor.assumeIsolated { self?.moved() } },
         ]
-        if let state {
-            expected = true
-            applyRules(for: url)
-            web.interactionState = state
-            self.state = nil
-        } else if !showsStart, let address = URL(string: url) {
-            load(address)
+    }
+
+    @objc private func pulled() {
+        if !isPicking { reload() }
+        Task {
+            try? await Task.sleep(for: .milliseconds(700))
+            web?.scrollView.refreshControl?.endRefreshing()
         }
+    }
+
+    /// Cuộn xuống thì thu thanh địa chỉ, cuộn lên hoặc về đầu trang thì hiện lại.
+    private func moved() {
+        guard let view = web?.scrollView else { return }
+        let y = view.contentOffset.y, step = y - lastOffset
+        lastOffset = y
+        // Thanh vừa đổi chiều cao thì trang cũng nhích theo: bỏ qua, không thì nó thu ra thu vào.
+        guard Date().timeIntervalSince(barMoved) > 0.5 else { return }
+        if y < 30 { return showBar() }
+        guard Options.shrinksBar, view.isDragging || view.isDecelerating, y < view.contentSize.height - view.bounds.height - 10 else { return }
+        scrolled = (step > 0) == (scrolled > 0) ? scrolled + step : step
+        if scrolled > 60 && y > 140 && !isBarSmall && !isPicking {
+            isBarSmall = true
+            barMoved = Date()
+        } else if scrolled < -30 { showBar() }
+    }
+
+    func showBar() {
+        scrolled = 0
+        guard isBarSmall else { return }
+        isBarSmall = false
+        barMoved = Date()
     }
 
     /// Các script lúc nào cũng có, không dính tới chặn quảng cáo.
     private func addBasicScripts(_ controller: WKUserContentController) {
         controller.addUserScript(
-            WKUserScript(source: CaptureScript.source, injectionTime: .atDocumentStart, forMainFrameOnly: false))
+            WKUserScript(source: CheckFrame.outside(CaptureScript.source), injectionTime: .atDocumentStart, forMainFrameOnly: false))
         controller.addUserScript(
-            WKUserScript(source: PagePlayerScript.source, injectionTime: .atDocumentStart, forMainFrameOnly: false,
+            WKUserScript(source: CheckFrame.outside(PagePlayerScript.source), injectionTime: .atDocumentStart, forMainFrameOnly: false,
                          in: PagePlayerScript.world))
         controller.addUserScript(
-            WKUserScript(source: LostFileScript.source, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: AdPageScript.world))
+            WKUserScript(source: CheckFrame.outside(LostFileScript.source), injectionTime: .atDocumentStart, forMainFrameOnly: true, in: AdPageScript.world))
         if browser == nil {
             controller.addUserScript(
-                WKUserScript(source: PagePlayerScript.starter, injectionTime: .atDocumentEnd, forMainFrameOnly: false))
+                WKUserScript(source: CheckFrame.outside(PagePlayerScript.starter), injectionTime: .atDocumentEnd, forMainFrameOnly: false))
         }
     }
 
@@ -181,6 +259,8 @@ final class BrowserTab: NSObject, Identifiable {
         watchers = []
         web.stopLoading()
         web.configuration.userContentController.removeAllScriptMessageHandlers()
+        translating?.cancel()
+        isBarSmall = false
         web.navigationDelegate = nil
         web.uiDelegate = nil
         web.removeFromSuperview()
@@ -274,6 +354,101 @@ final class BrowserTab: NSObject, Identifiable {
     func goHome() {
         web?.pauseAllMediaPlayback()
         showsStart = true
+        showBar()
+    }
+
+    /// Mở lại thẻ này không có gì của app chen vào, hoặc trở về kiểu thường.
+    func setPlain(_ on: Bool) {
+        guard isPlain != on, !showsStart else { return }
+        let page = url
+        sleep()
+        state = nil
+        isPlain = on
+        rulesInUse = []
+        scriptsInUse = ""
+        forgetPage()
+        url = page
+        wake()
+    }
+
+    // MARK: - Cỡ chữ
+
+    private static let zoomKey = "web.zoom"
+
+    func setZoom(_ value: Double) {
+        zoom = min(3, max(0.5, (value * 10).rounded() / 10))
+        web?.pageZoom = zoom
+        guard !isPrivate else { return }
+        var all = UserDefaults.standard.dictionary(forKey: Self.zoomKey) as? [String: Double] ?? [:]
+        all[site] = zoom == 1 ? nil : zoom
+        UserDefaults.standard.set(all, forKey: Self.zoomKey)
+    }
+
+    private func applyZoom() {
+        let kept = (UserDefaults.standard.dictionary(forKey: Self.zoomKey) as? [String: Double])?[site] ?? 1
+        if zoom != kept { zoom = kept }
+        if web?.pageZoom != kept { web?.pageZoom = kept }
+    }
+
+    // MARK: - Dịch trang, chế độ đọc
+
+    var isTranslating: Bool { !translatesSite.isEmpty && translatesSite == site }
+
+    func setTranslates(_ on: Bool) {
+        translatesSite = on ? site : ""
+        translating?.cancel()
+        if on { translate() } else { web?.evaluateJavaScript("window.__rpmTr&&window.__rpmTr.undo()", in: nil, in: AdPageScript.world) { _ in } }
+    }
+
+    /// Dịch phần đang nhìn thấy, rồi cứ hơn một giây xem trang có gì mới (cuộn tới, tải thêm) thì dịch tiếp.
+    private func translate() {
+        translating?.cancel()
+        translating = Task { [weak self] in
+            guard await self?.page(PageTranslator.source) as? Bool == true else { return }
+            _ = await self?.page("window.__rpmTr.go()")
+            var failures = 0
+            while !Task.isCancelled {
+                guard let self, self.isTranslating else { return }
+                let rows = (await self.page("window.__rpmTr?window.__rpmTr.next(3500):[]") as? [[Any]] ?? []).compactMap { row -> (Int, String)? in
+                    guard row.count == 2, let id = (row[0] as? NSNumber)?.intValue, let text = row[1] as? String else { return nil }
+                    return (id, text)
+                }
+                guard !rows.isEmpty else {
+                    try? await Task.sleep(for: .milliseconds(1200))
+                    continue
+                }
+                do {
+                    let done = try await PageTranslator.translate(rows.map(\.1))
+                    guard !Task.isCancelled else { return }
+                    _ = await self.page(PageTranslator.put(Array(zip(rows.map(\.0), done))))
+                    failures = 0
+                } catch {
+                    guard !Task.isCancelled else { return }
+                    // Trả các đoạn này về hàng chờ để lần sau hỏi lại.
+                    failures += 1
+                    if failures > 2 {
+                        self.browser?.notice = BrowserModel.Notice(text: "Chưa dịch được trang: \(errorText(error) ?? "bị ngắt")")
+                        self.translatesSite = ""
+                        return
+                    }
+                    _ = await self.page("window.__rpmTr.again()")
+                    try? await Task.sleep(for: .seconds(3))
+                }
+            }
+        }
+    }
+
+    /// Hỏi trang một câu, trong thế giới riêng của app.
+    private func page(_ script: String) async -> Any? {
+        guard let web else { return nil }
+        return await withCheckedContinuation { done in
+            web.evaluateJavaScript(script, in: nil, in: AdPageScript.world) { done.resume(returning: try? $0.get()) }
+        }
+    }
+
+    func readArticle() async -> ReaderArticle? {
+        guard let address = URL(string: url) else { return nil }
+        return ReaderArticle(await page(ReaderArticle.script), page: address)
     }
 
     func setDesktop(_ on: Bool) {
@@ -294,7 +469,7 @@ final class BrowserTab: NSObject, Identifiable {
 
     /// Quy tắc gắn theo từng trang: trang được cho phép thì gỡ hết.
     func applyRules(for address: String) {
-        guard let web, let blocker = browser?.blocker else { return }
+        guard let web, !isPlain, let blocker = browser?.blocker else { return }
         applyScripts(for: address)
         let wanted = blocker.isActive(on: WebAddress.site(address)) ? blocker.rules : []
         let ids = wanted.map { ObjectIdentifier($0) }
@@ -321,7 +496,7 @@ final class BrowserTab: NSObject, Identifiable {
         controller.removeAllUserScripts()
         addBasicScripts(controller)
         guard on else { return }
-        controller.addUserScript(WKUserScript(source: AdPageScript.engine(finds: blocker.findsBanners(on: site)),
+        controller.addUserScript(WKUserScript(source: CheckFrame.outside(AdPageScript.engine(finds: blocker.findsBanners(on: site))),
                                               injectionTime: .atDocumentStart, forMainFrameOnly: false, in: AdPageScript.world))
         addScripts(for: host, isFrame: false)
     }
@@ -333,7 +508,7 @@ final class BrowserTab: NSObject, Identifiable {
         let found = blocker.pageRules(host, isFrame: isFrame)
         let controller = web.configuration.userContentController
         if !found.calls.isEmpty {
-            controller.addUserScript(WKUserScript(source: Scriptlets.script(found.calls, host: host),
+            controller.addUserScript(WKUserScript(source: CheckFrame.outside(Scriptlets.script(found.calls, host: host)),
                                                   injectionTime: .atDocumentStart, forMainFrameOnly: false))
         }
         if !found.isEmpty {
@@ -346,7 +521,8 @@ final class BrowserTab: NSObject, Identifiable {
     private(set) var isPicking = false
 
     func startPicking() {
-        guard let web, !showsStart else { return }
+        guard let web, !showsStart, !isPlain else { return }
+        showBar()
         isPicking = true
         web.evaluateJavaScript(PickerScript.source, in: nil, in: AdPageScript.world) { [weak self] result in
             if (try? result.get()) as? Bool != true { self?.isPicking = false }
@@ -577,6 +753,7 @@ final class BrowserTab: NSObject, Identifiable {
         blockedPopups = 0
         blockedJumps = 0
         hiddenBanners = 0
+        showBar()
     }
 }
 
@@ -616,13 +793,19 @@ extension BrowserTab: WKNavigationDelegate {
             browser?.sendToPikPak(address)
             return (.cancel, preferences)
         }
+        if action.shouldPerformDownload, browser != nil {
+            // Trang tự tạo file thì để WebKit lưu; có link thật thì đưa qua tab Tải về để tải tiếp được.
+            guard scheme.hasPrefix("http"), action.request.httpMethod == "GET" else { return (.download, preferences) }
+            offer(target, name: target.lastPathComponent)
+            return (.cancel, preferences)
+        }
         if !inBrowser {
             browser?.askToLeave(address, from: self)
             return (.cancel, preferences)
         }
         // Tự nhảy sang trang khác mà không ai bấm link: thường là quảng cáo, giữ lại hỏi.
         if action.navigationType == .other && !expected && scheme.hasPrefix("http") && browser?.guardsJumps ?? true
-            && !url.isEmpty && WebAddress.site(address) != site {
+            && !isPopup && !isPlain && !url.isEmpty && WebAddress.site(address) != site {
             blockedJumps += 1
             browser?.askToLeave(address, from: self)
             return (.cancel, preferences)
@@ -647,22 +830,75 @@ extension BrowserTab: WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse) async -> WKNavigationResponsePolicy {
         if !response.isForMainFrame, let host = response.response.url?.host?.lowercased() { frames[host] = false }
-        if response.canShowMIMEType { return .allow }
+        let isAttachment = ((response.response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Disposition") ?? "").lowercased().hasPrefix("attachment")
+        if response.canShowMIMEType && !(isAttachment && response.isForMainFrame) { return .allow }
+        guard browser != nil, let file = response.response.url else { return .cancel }
         if response.isForMainFrame { expected = false }
-        if response.isForMainFrame, let file = response.response.url, file.scheme?.hasPrefix("http") == true {
-            let name = response.response.suggestedFilename ?? file.lastPathComponent
-            let page = url
-            let job = DownloadJob(name: name, kind: .file, url: file, headers: ["Referer": page])
-            if Options.asksBeforeWebDownload || browser?.onDownload == nil {
-                browser?.notice = BrowserModel.Notice(text: "Trang đưa file “\(name)”. Bấm để tải về máy.") { [weak self] in
-                    self?.browser?.onDownload?(job)
-                }
-            } else {
-                browser?.onDownload?(job)
-                browser?.notice = BrowserModel.Notice(text: "Đang tải “\(name)” ở tab Tải về.")
-            }
-        }
+        guard file.scheme?.hasPrefix("http") == true else { return .download }
+        guard response.isForMainFrame || isAttachment else { return .cancel }
+        // File chỉ có sau khi gửi biểu mẫu: xin lại bằng link là ra thứ khác.
+        if response.isForMainFrame && !canRepeat { return .download }
+        offer(file, name: response.response.suggestedFilename ?? file.lastPathComponent)
         return .cancel
+    }
+
+    private func offer(_ file: URL, name: String) {
+        let name = name.isEmpty ? file.host ?? "Tệp" : name
+        let job = DownloadJob(name: name, kind: .file, url: file, headers: ["Referer": url])
+        if Options.asksBeforeWebDownload || browser?.onDownload == nil {
+            browser?.notice = BrowserModel.Notice(text: "Trang đưa file “\(name)”. Bấm để tải về máy.") { [weak self] in
+                self?.browser?.onDownload?(job)
+            }
+        } else {
+            browser?.onDownload?(job)
+            browser?.notice = BrowserModel.Notice(text: "Đang tải “\(name)” ở tab Tải về.")
+        }
+    }
+
+    func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
+        expected = false
+        WebDownloads.shared.take(download, for: browser)
+    }
+
+    func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
+        WebDownloads.shared.take(download, for: browser)
+    }
+
+    /// Trang bảo vệ bằng hộp tên và mật khẩu của trình duyệt (router, trang quản lý NAS). Chứng chỉ thì để iOS tự xét.
+    func webView(_ webView: WKWebView, didReceive challenge: URLAuthenticationChallenge,
+                 completionHandler: @escaping @MainActor (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+        let space = challenge.protectionSpace
+        let kinds = [NSURLAuthenticationMethodHTTPBasic, NSURLAuthenticationMethodHTTPDigest, NSURLAuthenticationMethodNTLM]
+        guard kinds.contains(space.authenticationMethod), !space.isProxy() else { return completionHandler(.performDefaultHandling, nil) }
+        guard browser != nil, challenge.previousFailureCount < 4, let host = Self.top(of: webView) else { return completionHandler(.cancelAuthenticationChallenge, nil) }
+        var text = "\(space.host) hỏi tên và mật khẩu."
+        if !space.receivesCredentialSecurely { text += " Trang này không mã hoá, chỉ nên nhập khi đang ở mạng nhà." }
+        let box = UIAlertController(title: challenge.previousFailureCount > 0 ? "Chưa đúng, nhập lại" : "Đăng nhập", message: text, preferredStyle: .alert)
+        box.addTextField {
+            $0.placeholder = "Tên"
+            $0.textContentType = .username
+            $0.autocapitalizationType = .none
+            $0.autocorrectionType = .no
+        }
+        box.addTextField {
+            $0.placeholder = "Mật khẩu"
+            $0.textContentType = .password
+            $0.isSecureTextEntry = true
+        }
+        box.addAction(UIAlertAction(title: "Huỷ", style: .cancel) { _ in completionHandler(.cancelAuthenticationChallenge, nil) })
+        box.addAction(UIAlertAction(title: "Vào", style: .default) { [weak box] _ in
+            let typed = box?.textFields?.map { $0.text ?? "" } ?? ["", ""]
+            completionHandler(.useCredential, URLCredential(user: typed[0], password: typed[1], persistence: .forSession))
+        })
+        host.present(box, animated: true)
+    }
+
+    /// Màn đang nằm trên cùng, để hiện hộp hỏi. `nil` là đang có hộp khác.
+    fileprivate static func top(of web: WKWebView) -> UIViewController? {
+        var host = web.window?.rootViewController
+        while let next = host?.presentedViewController { host = next }
+        guard let host, !host.isBeingDismissed, !(host is UIAlertController) else { return nil }
+        return host
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
@@ -671,13 +907,16 @@ extension BrowserTab: WKNavigationDelegate {
         repeated = ""
         shownAt = Date()
         logPage("bắt đầu hiện")
+        translating?.cancel()
         forgetPage()
         sync()
+        applyZoom()
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         sync()
         browser?.visited(self)
+        if isTranslating { translate() }
         Task {
             // Trang vào bằng gì: chỗ duy nhất biết được là hỏi chính trang đó.
             guard let used = try? await webView.evaluateJavaScript("(performance.getEntriesByType('navigation')[0]||{}).nextHopProtocol||''",
@@ -712,7 +951,7 @@ extension BrowserTab: WKNavigationDelegate {
     }
 
     private func logPage(_ text: String) {
-        guard let host = URL(string: aim)?.host else { return }
+        guard !isPrivate, let host = URL(string: aim)?.host else { return }
         NetLog.shared.add("TRANG \(host) \(text), sau \(Int(Date().timeIntervalSince(aimedAt) * 1000)) ms")
     }
 
@@ -874,12 +1113,22 @@ extension BrowserTab: WKNavigationDelegate {
 extension BrowserTab: WKUIDelegate {
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-        guard let address = action.request.url?.absoluteString, !address.isEmpty, address != "about:blank" else {
-            blockedPopups += 1
-            return nil
-        }
+        let address = action.request.url?.absoluteString ?? "", isBlank = address.isEmpty || address == "about:blank"
         if BrowserModel.isPikPakLink(address) {
             browser?.sendToPikPak(address)
+            return nil
+        }
+        // Cửa sổ đăng nhập phải là cửa sổ thật thì trang mẹ mới nhận được kết quả.
+        if let browser, isPlain || !browser.guardsJumps || browser.opensPopups(site) || (!isBlank && WebAddress.isLogin(address)),
+           isBlank || address.hasPrefix("http") {
+            return browser.popup(from: self, address: isBlank ? "" : address, configuration)
+        }
+        if isBlank {
+            blockedPopups += 1
+            let place = site
+            browser?.notice = BrowserModel.Notice(text: "Đã giữ lại một cửa sổ của trang. Bấm để cho \(place) mở cửa sổ, rồi bấm lại nút trên trang.") { [weak self] in
+                self?.browser?.setOpensPopups(true, site: place)
+            }
         } else if action.navigationType == .linkActivated && WebAddress.site(address) == site {
             browser?.newTab(address)
         } else if browser?.guardsJumps == true || !address.hasPrefix("http") {
@@ -889,6 +1138,12 @@ extension BrowserTab: WKUIDelegate {
             browser?.newTab(address)
         }
         return nil
+    }
+
+    /// Cửa sổ đăng nhập làm xong thì tự đóng.
+    func webViewDidClose(_ webView: WKWebView) {
+        guard isPopup else { return }
+        browser?.close(self, keeps: false)
     }
 
     func webView(_ webView: WKWebView, contextMenuConfigurationForElement element: WKContextMenuElementInfo,
@@ -928,9 +1183,7 @@ extension BrowserTab: WKUIDelegate {
     /// `nil` là bấm Huỷ, hoặc không hiện được hộp.
     private func ask(_ web: WKWebView, _ message: String, field: String?, canCancel: Bool) async -> String? {
         if browser == nil { return nil }
-        var host = web.window?.rootViewController
-        while let next = host?.presentedViewController { host = next }
-        guard let host, !host.isBeingDismissed, !(host is UIAlertController) else { return nil }
+        guard let host = Self.top(of: web) else { return nil }
         return await withCheckedContinuation { done in
             let box = UIAlertController(title: WebAddress.host(url), message: String(message.prefix(600)),
                                         preferredStyle: .alert)
