@@ -739,3 +739,9 @@ Bài thử: "PikPak dịch", `bam-tim` (`LibraryTests/testSearch`), "cầm dọc
 - Chạy lại sau hai chỉnh nhỏ (lượt 52286313498): `testSearch` và "cầm dọc" đạt hết.
 - Bàn phím vẫn bật lại khi quay về màn tìm (iOS tự khôi phục), kéo danh sách là ẩn; chưa sửa, không ảnh hưởng gì khác.
 5. **File .mkv không mở được bằng readerPM từ app Tệp, nút Chia sẻ** (Sơn 19:12, với file mẫu em gửi; chưa rõ anh mở bằng cách nào): `project.yml` nhận `org.matroska.mkv` nhưng không khai báo loại đó (`UTImportedTypeDeclarations`), iOS không biết sẵn. Đã khai báo mkv, webm, wmv, flv, rmvb (`21e1572`). Cách tạm trên Bản 16: Thư viện → Trên máy → Mở file. Bài thử: "mở phim từ app Tệp".
+6. **"Mở file" bấm Open không có gì xảy ra** (Sơn gửi video 19:52, Bản 16, iOS 27): bảng chọn đứng im, không trả file. Khớp lỗi đã biết của app cài kiểu tự ký khi **mã ký khác mã app** (dùng profile của app khác mà giữ bundle ID): iOS cấp quyền file theo bundle ID nhưng kiểm theo mã ký (https://github.com/VoidyWay/FilePickerFixer; LiveContainer gọi là "Fix File Picker"). Chưa xác nhận trên máy Sơn, Bản 17 sẽ ghi mã ký ra dòng chữ cuối màn Trên máy.
+   - **Sửa** (`99eca7d`): `Local/FilePicker.swift`. `AppSignature.opensInPlace` đọc `application-identifier` trong `embedded.mobileprovision`, trùng bundle ID mới mở thẳng file gốc; lệch, dùng chung hay không rõ thì xin bản chép (`asCopy: true`), dời vào thư mục readerPM rồi phát, trùng tên và cỡ thì không chép hai lần. Thay mọi `.fileImporter` (phụ đề, file đăng nhập, gửi file Telegram luôn xin bản chép). "Thêm thư mục" không có cách chép: hiện lời chỉ dẫn dời thư mục bằng app Tệp. File mở từ nút Chia sẻ cũng chép vào khi mã ký lệch.
+   - **Đừng dùng lại `.fileImporter`.**
+   - Cách khác không cần sửa mã: ký lại cho bundle ID trùng với profile, nhưng app thành app mới, mất đăng nhập và dữ liệu cũ.
+   - Bài thử: "mở phim từ app Tệp", `bam-mo-file` (`-chi-chep YES` giả lập máy bị lệch).
+
