@@ -152,16 +152,24 @@ struct RootView: View {
     /// Mở phim từ app Tệp hoặc nút Chia sẻ: phát thẳng file gốc, không chép.
     private func open(_ url: URL) {
         guard url.isFileURL else { return }
+        if !AppSignature.opensInPlace, !url.resolvingSymlinksInPath().path.hasPrefix(LocalFiles.root.resolvingSymlinksInPath().path + "/") {
+            // Không nhớ chỗ file gốc được (xem `AppSignature`): chép vào thư mục readerPM rồi phát. Phim nặng nên chép ngoài luồng chính.
+            let copy = LocalFiles.freeSpot(url.lastPathComponent)
+            Task {
+                do {
+                    try await Task.detached {
+                        let scoped = url.startAccessingSecurityScopedResource()
+                        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                        try FileManager.default.copyItem(at: url, to: copy)
+                    }.value
+                    playback.play(LocalFiles.item(copy))
+                } catch { message = errorText(error) }
+            }
+            return
+        }
         do {
             let item: PlayItem
-            if !AppSignature.opensInPlace, !url.resolvingSymlinksInPath().path.hasPrefix(LocalFiles.root.resolvingSymlinksInPath().path + "/") {
-                // Không nhớ chỗ file gốc được (xem `AppSignature`): chép vào thư mục readerPM rồi phát.
-                let scoped = url.startAccessingSecurityScopedResource()
-                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                let copy = LocalFiles.freeSpot(url.lastPathComponent)
-                try FileManager.default.copyItem(at: url, to: copy)
-                item = LocalFiles.item(copy)
-            } else if let link = try LinkedFiles.shared.add(url) {
+            if let link = try LinkedFiles.shared.add(url) {
                 item = LinkedFiles.shared.item(for: link)
             } else {
                 item = LocalFiles.item(url)

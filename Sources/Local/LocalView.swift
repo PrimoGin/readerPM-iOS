@@ -131,7 +131,7 @@ struct LocalView: View {
     }
 
     private static var copyNote: String {
-        "Bản cài này ký bằng mã của app khác" + (AppSignature.signedId.map { " (\($0))" } ?? "") + " nên iPhone không cho mở thẳng file gốc: “Mở file” sẽ chép phim vào thư mục readerPM rồi phát. Muốn khỏi tốn hai chỗ thì vào app Tệp, giữ tay vào phim, chọn Di chuyển, đưa vào thư mục readerPM."
+        "Bản cài này ký bằng mã không trùng với mã app" + (AppSignature.signedId.map { " (\($0))" } ?? "") + " nên iPhone không cho mở thẳng file gốc: “Mở file” sẽ chép phim vào thư mục readerPM rồi phát. Muốn khỏi tốn hai chỗ thì vào app Tệp, giữ tay vào phim, chọn Di chuyển, đưa vào thư mục readerPM."
     }
 
     private func openFile() {
