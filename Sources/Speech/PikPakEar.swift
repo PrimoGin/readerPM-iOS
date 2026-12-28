@@ -186,7 +186,7 @@ final class PikPakEar: FilmEar, @unchecked Sendable {
                 lock.withLock { waiting += 1; sentTo = end }
                 link.send(.data(frame)) { [weak self] error in
                     guard let self else { return }
-                    lock.withLock { waiting -= 1 }
+                    lock.withLock { self.waiting -= 1 }
                     if error != nil { broke() }
                 }
                 alive = Date()
