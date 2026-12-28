@@ -736,3 +736,4 @@ Cùng bộ máy WebKit nên trang vẽ ra như nhau. Khác ở phần app phải
 Bài thử: "PikPak dịch", `bam-tim` (`LibraryTests/testSearch`), "cầm dọc", "mở bảng".
 **Kết quả thử (lượt 52283445170, iPhone giả lập):** "PikPak dịch" và năm bảng "mở bảng" đạt; ảnh `bam-tim` và "cầm dọc" cho thấy ô tìm, nền, nhãn AI đều đúng. `testSearch` báo hỏng một bước vì máy chậm, chờ chưa đủ 10 giây (các bước sau vẫn đạt); đã nới giờ chờ. Sau lượt này sửa thêm hai chi tiết nhỏ: chữ "Khoá" khi cầm dọc mà phim có chương, và không bật bàn phím khi quay lại màn tìm.
 - Chạy lại sau hai chỉnh nhỏ (lượt 52286313498): `testSearch` và "cầm dọc" đạt hết.
+- Bàn phím vẫn bật lại khi quay về màn tìm (iOS tự khôi phục), kéo danh sách là ẩn; chưa sửa, không ảnh hưởng gì khác.
