@@ -129,7 +129,6 @@ struct LoginFileScreen: View {
     @State private var repeated = ""
     @State private var asksExport = false
     @State private var document: LoginDocument?
-    @State private var picks = false
     @State private var picked: Data?
     @State private var asksPassword = false
     @State private var opened: JSONMap?
@@ -141,7 +140,7 @@ struct LoginFileScreen: View {
             SettingsGroup(note: "Để chuyển đăng nhập giữa iPhone và máy Android. File có mật khẩu PikPak (nếu app đang nhớ), khoá API Telegram và NAS; không có khoá Gemini, Groq. Ai có file và mật khẩu của file là vào được, nên anh cất kỹ, dùng xong thì xoá.") {
                 SettingButton(icon: "square.and.arrow.up", title: "Xuất ra file", note: "Đặt mật khẩu rồi lưu file .pkcred") { asksExport = true }
                 SettingsLine()
-                SettingButton(icon: "square.and.arrow.down", title: "Nhập từ file", note: "File .pkcred của bản Android hoặc iPhone", isBusy: busy) { picks = true }
+                SettingButton(icon: "square.and.arrow.down", title: "Nhập từ file", note: "File .pkcred của bản Android hoặc iPhone", isBusy: busy, action: pick)
             }
             if let opened {
                 SettingsGroup("Trong file có") {
@@ -177,10 +176,12 @@ struct LoginFileScreen: View {
             case let .failure(error): notes = [error.localizedDescription]
             }
         }
-        .fileImporter(isPresented: $picks, allowedContentTypes: [.item]) { result in
-            guard case let .success(file) = result else { return }
-            let scoped = file.startAccessingSecurityScopedResource()
-            defer { if scoped { file.stopAccessingSecurityScopedResource() } }
+    }
+
+    private func pick() {
+        Task {
+            guard let file = await FilePicker.pick().first else { return }
+            defer { try? FileManager.default.removeItem(at: file) }
             guard let size = (try? file.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, size < 2_000_000, let data = try? Data(contentsOf: file) else {
                 return notes = ["Không đọc được file này."]
             }

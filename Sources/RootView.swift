@@ -153,7 +153,14 @@ struct RootView: View {
         guard url.isFileURL else { return }
         do {
             let item: PlayItem
-            if let link = try LinkedFiles.shared.add(url) {
+            if !AppSignature.opensInPlace, !url.resolvingSymlinksInPath().path.hasPrefix(LocalFiles.root.resolvingSymlinksInPath().path + "/") {
+                // Không nhớ chỗ file gốc được (xem `AppSignature`): chép vào thư mục readerPM rồi phát.
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                let copy = LocalFiles.freeSpot(url.lastPathComponent)
+                try FileManager.default.copyItem(at: url, to: copy)
+                item = LocalFiles.item(copy)
+            } else if let link = try LinkedFiles.shared.add(url) {
                 item = LinkedFiles.shared.item(for: link)
             } else {
                 let root = LocalFiles.root.resolvingSymlinksInPath().path

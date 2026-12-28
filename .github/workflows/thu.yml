@@ -73,6 +73,7 @@ jobs:
           if [ -z "$BAI" ] || [[ "$BAI" == *bam-* ]]; then
             chi=""; [[ "$BAI" == *bam-chat* ]] && chi="-only-testing:readerPMUITests/ChatTests"; [[ "$BAI" == *bam-cai-dat* ]] && chi="-only-testing:readerPMUITests/SettingsTests"
             [[ "$BAI" == *bam-thu-vien* ]] && chi="-only-testing:readerPMUITests/LibraryTests"
+            [[ "$BAI" == *bam-mo-file* ]] && chi="-only-testing:readerPMUITests/LibraryTests/testOpenFile"
             [[ "$BAI" == *bam-tim* ]] && chi="-only-testing:readerPMUITests/LibraryTests/testSearch"
             [[ "$BAI" == *bam-web* ]] && chi="-only-testing:readerPMUITests/BrowserTests"
             mau="$(xcrun simctl get_app_container "$sim" $id data)/Documents/mau"; mkdir -p "$mau"

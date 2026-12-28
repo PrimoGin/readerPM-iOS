@@ -151,7 +151,6 @@ struct SubtitleFolderScreen: View {
     @State private var renaming: URL?
     @State private var newName = ""
     @State private var removing: URL?
-    @State private var picks = false
     @State private var error: String?
 
     private struct Page: Identifiable {
@@ -194,7 +193,7 @@ struct SubtitleFolderScreen: View {
             .listRowBackground(Palette.surface)
             .listRowSeparatorTint(Palette.border)
             if model != nil {
-                Section { Button("Chọn file ở nơi khác…", systemImage: "folder") { picks = true }.frame(minHeight: 44) }
+                Section { Button("Chọn file ở nơi khác…", systemImage: "folder", action: bring).frame(minHeight: 44) }
                     .listRowBackground(Palette.surface)
             }
         }
@@ -230,10 +229,12 @@ struct SubtitleFolderScreen: View {
         .alert("Chưa làm được", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
             Button("Đóng", role: .cancel) {}
         } message: { Text(error ?? "") }
-        .fileImporter(isPresented: $picks, allowedContentTypes: [.item]) { result in
-            guard let model, case let .success(file) = result else { return }
-            let scoped = file.startAccessingSecurityScopedResource()
-            defer { if scoped { file.stopAccessingSecurityScopedResource() } }
+    }
+
+    private func bring() {
+        Task {
+            guard let model, let file = await FilePicker.pick().first else { return }
+            defer { try? FileManager.default.removeItem(at: file) }
             attempt {
                 let ext = file.pathExtension.lowercased()
                 guard SavedSubtitles.kinds.contains(ext) else { throw NasError("App chỉ nhận file .srt, .ass, .ssa, .vtt.") }

@@ -39,14 +39,21 @@ enum LocalFiles {
         film.deletingLastPathComponent().appending(path: "." + film.lastPathComponent + ".audio")
     }
 
-    /// Chép các file anh chọn trong app Tệp. Chạy ngoài luồng chính vì phim có thể rất nặng.
-    static func bringIn(_ files: [URL]) async throws {
-        for file in files {
-            let scoped = file.startAccessingSecurityScopedResource()
-            defer { if scoped { file.stopAccessingSecurityScopedResource() } }
-            try FileManager.default.copyItem(at: file, to: freeSpot(file.lastPathComponent))
+    /// Dời bản chép iOS vừa đưa vào thư mục readerPM, không chép thêm lần nữa. Đã có đúng file đó thì dùng luôn.
+    static func takeIn(_ copy: URL) throws -> URL {
+        let had = root.appending(path: copy.lastPathComponent)
+        func size(_ file: URL) -> Int { (try? file.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? -1 }
+        if size(had) > 0 && size(had) == size(copy) {
+            try? FileManager.default.removeItem(at: copy)
+            return had
         }
+        let to = freeSpot(copy.lastPathComponent)
+        try FileManager.default.moveItem(at: copy, to: to)
+        return to
     }
+
+    /// Phim nằm ngay trong thư mục readerPM.
+    static func item(_ file: URL) -> PlayItem { PlayItem(source: .local, fileId: file.lastPathComponent, folderId: "", name: file.lastPathComponent) }
 
     /// Tên chưa ai dùng: "phim.mp4", "phim 2.mp4"...
     static func freeSpot(_ name: String) -> URL {

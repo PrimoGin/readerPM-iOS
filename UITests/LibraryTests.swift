@@ -90,6 +90,32 @@ final class LibraryTests: XCTestCase {
         shoot("bam-tv-10-bo-qua")
     }
 
+    /// Bấm "Mở file" rồi chọn phim trong bảng của hệ thống, theo cả hai cách: mở thẳng file gốc và nhận bản chép.
+    func testOpenFile() {
+        continueAfterFailure = true
+        for copies in [false, true] {
+            app.terminate()
+            app.launchArguments = ["-tab", "0", "-library.source", "Trên máy", "-movies.lookUp", "NO"] + (copies ? ["-chi-chep", "YES"] : [])
+            app.launch()
+            tap("Mở file", 30)
+            sleep(4)
+            let name = copies ? "chep" : "thang"
+            shoot("bam-mo-\(name)-1")
+            for word in ["mau", "chuong"] {
+                let cell = app.cells.matching(NSPredicate(format: "label CONTAINS %@", word)).firstMatch
+                XCTAssertTrue(cell.waitForExistence(timeout: 20), "bảng chọn không có \(word)")
+                if cell.exists { cell.tap() }
+                sleep(3)
+            }
+            shoot("bam-mo-\(name)-2")
+            let open = app.buttons.matching(NSPredicate(format: "label == 'Open' OR label == 'Mở'")).firstMatch
+            if open.waitForExistence(timeout: 5) { open.tap() }
+            sleep(7)
+            shoot("bam-mo-\(name)-3")
+            XCTAssertFalse(button("Mở file").exists && button("Mở file").isHittable, "chọn xong mà phim không phát (\(name))")
+        }
+    }
+
     /// Tìm rồi mở một thư mục trong kết quả: ô tìm không được đè lên thanh tiêu đề, quay lại vẫn còn chữ đã gõ.
     func testSearch() {
         continueAfterFailure = true

@@ -240,6 +240,22 @@ private final class SelfTest {
         await test("SubtitleCat: đọc trang, thứ tự phim Nhật") { try self.catPages() }
         await test("SubtitleCat: trang thật", seconds: 90) { try await self.catLive() }
         await test("thư mục phụ đề: cất, tìm, đổi tên, xoá") { try self.subtitleFolder() }
+        await test("mở phim từ app Tệp: nhận ra kiểu ký, nhận bản chép") {
+            func profile(_ id: String) -> Data {
+                Data([0x30, 0x82, 0x01]) + Data("rác <?xml version=\"1.0\"?><plist version=\"1.0\"><dict><key>Entitlements</key><dict><key>application-identifier</key><string>\(id)</string></dict></dict></plist> đuôi".utf8)
+            }
+            guard AppSignature.id(in: profile("TEAM123.com.khac.app")) == "com.khac.app", AppSignature.id(in: profile("TEAM123.*")) == "*", AppSignature.id(in: Data("hỏng".utf8)) == nil else { throw Wrong(text: "đọc mã ký sai") }
+            func copy(_ body: String) throws -> URL {
+                let spot = URL.temporaryDirectory.appending(path: "phim chép thử.mp4")
+                try Data(body.utf8).write(to: spot)
+                return spot
+            }
+            let first = try LocalFiles.takeIn(copy("một")), again = try LocalFiles.takeIn(copy("một")), other = try LocalFiles.takeIn(copy("khác hẳn"))
+            defer { [first, other].forEach { try? FileManager.default.removeItem(at: $0) } }
+            guard first == again, other != first, !FileManager.default.fileExists(atPath: URL.temporaryDirectory.appending(path: "phim chép thử.mp4").path),
+                  try String(contentsOf: other, encoding: .utf8) == "khác hẳn" else { throw Wrong(text: "\(first.lastPathComponent), \(again.lastPathComponent), \(other.lastPathComponent)") }
+            return "ký lệch, ký chung, không rõ đều đúng; file trùng không chép hai lần"
+        }
         await test("mở phim từ app Tệp: iOS biết loại file") {
             let mine = (Bundle.main.infoDictionary?["CFBundleDocumentTypes"] as? [JSONMap])?.first?["LSItemContentTypes"] as? [String] ?? []
             var seen: [String] = [], bad: [String] = []

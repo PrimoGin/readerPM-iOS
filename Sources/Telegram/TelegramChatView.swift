@@ -214,8 +214,13 @@ private struct TelegramTalkView: View {
 
         func body(content: Content) -> some View {
             content
-                .fileImporter(isPresented: $files, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
-                    if case let .success(got) = result { gotFiles(got) }
+                .onChange(of: files) {
+                    guard files else { return }
+                    files = false
+                    Task {
+                        let got = await FilePicker.pick(many: true)
+                        if !got.isEmpty { gotFiles(got) }
+                    }
                 }
                 .photosPicker(isPresented: $photos, selection: $picked, maxSelectionCount: 10, matching: .any(of: [.images, .videos]))
                 .onChange(of: picked) {

@@ -3,15 +3,11 @@ import SwiftUI
 
 /// Tab "Trên máy" của Thư viện: phim nằm ngoài app (phát thẳng file gốc) và phim trong thư mục readerPM.
 struct LocalView: View {
-    private enum Picking { case file, folder, copy }
-
     let loader: FolderLoader
 
     @Environment(Catalog.self) private var catalog
     @Environment(Playback.self) private var playback
     @Environment(\.scenePhase) private var scenePhase
-    @State private var picking = Picking.file
-    @State private var showsPicker = false
     @State private var showsPhotos = false
     @State private var photos: [PhotosPickerItem] = []
     @State private var busy = false
@@ -23,10 +19,10 @@ struct LocalView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
-                Button { pick(.file) } label: { action("Mở file", icon: "play.rectangle") }
-                Button { pick(.folder) } label: { action("Thêm thư mục", icon: "folder.badge.plus") }
+                Button(action: openFile) { action("Mở file", icon: "play.rectangle") }
+                Button(action: addFolder) { action("Thêm thư mục", icon: "folder.badge.plus") }
                 Menu {
-                    Button("Chép từ app Tệp vào readerPM", systemImage: "folder") { pick(.copy) }
+                    Button("Chép từ app Tệp vào readerPM", systemImage: "folder", action: copyFiles)
                     Button("Chép từ app Ảnh vào readerPM", systemImage: "photo") { showsPhotos = true }
                 } label: {
                     Image(systemName: "ellipsis")
@@ -55,19 +51,11 @@ struct LocalView: View {
             if !outside.links.isEmpty { links }
             FolderContent(title: "Trong thư mục readerPM", loader: loader)
 
-            Text("“Mở file” và “Thêm thư mục” phát thẳng file gốc, không tốn thêm chỗ. Phim tải về nằm trong thư mục readerPM của app Tệp. Giữ tay vào phim để xem thêm lựa chọn.")
+            Text((AppSignature.opensInPlace ? "“Mở file” và “Thêm thư mục” phát thẳng file gốc, không tốn thêm chỗ." : Self.copyNote) + " Phim tải về nằm trong thư mục readerPM của app Tệp. Giữ tay vào phim để xem thêm lựa chọn.")
                 .font(.footnote)
                 .foregroundStyle(Palette.textMuted)
                 .padding(.horizontal, 20)
                 .padding(.top, 14)
-        }
-        .fileImporter(isPresented: $showsPicker, allowedContentTypes: picking == .folder ? [.folder] : [.item],
-                      allowsMultipleSelection: picking != .folder) { result in
-            switch result {
-            case let .success(files):
-                if picking == .copy { copy { try await LocalFiles.bringIn(files) } } else { open(files) }
-            case let .failure(problem): error = problem.localizedDescription
-            }
         }
         .photosPicker(isPresented: $showsPhotos, selection: $photos, matching: .videos, preferredItemEncoding: .current)
         .onChange(of: photos) {
@@ -142,10 +130,46 @@ struct LocalView: View {
         .padding(.top, 14)
     }
 
-    private func pick(_ what: Picking) {
-        picking = what
+    private static var copyNote: String {
+        "Bản cài này ký bằng mã của app khác" + (AppSignature.signedId.map { " (\($0))" } ?? "") + " nên iPhone không cho mở thẳng file gốc: “Mở file” sẽ chép phim vào thư mục readerPM rồi phát. Muốn khỏi tốn hai chỗ thì vào app Tệp, giữ tay vào phim, chọn Di chuyển, đưa vào thư mục readerPM."
+    }
+
+    private func openFile() {
         error = nil
-        showsPicker = true
+        Task {
+            let files = await FilePicker.pick(many: true, copies: !AppSignature.opensInPlace)
+            guard !files.isEmpty else { return }
+            if AppSignature.opensInPlace { return open(files) }
+            do {
+                let taken = try files.map(LocalFiles.takeIn)
+                await loader.load(from: catalog)
+                if taken.count == 1, let one = taken.first {
+                    try? await Task.sleep(for: .seconds(0.6)) // chờ bảng chọn file đóng hẳn
+                    playback.play(LocalFiles.item(one), folder: loader.files ?? [])
+                }
+            } catch { self.error = "Chưa chép được: " + (errorText(error) ?? "bị ngắt") }
+        }
+    }
+
+    private func addFolder() {
+        guard AppSignature.opensInPlace else {
+            return error = "Bản cài này không thêm thư mục ngoài app được. Anh vào app Tệp, giữ tay vào thư mục phim, chọn Di chuyển, đưa vào thư mục readerPM: app thấy ngay, không tốn thêm chỗ."
+        }
+        error = nil
+        Task {
+            let files = await FilePicker.pick([.folder], copies: false)
+            if !files.isEmpty { open(files) }
+        }
+    }
+
+    private func copyFiles() {
+        error = nil
+        Task {
+            let files = await FilePicker.pick(many: true)
+            guard !files.isEmpty else { return }
+            do { for file in files { _ = try LocalFiles.takeIn(file) } } catch { self.error = "Chưa chép được: " + (errorText(error) ?? "bị ngắt") }
+            await loader.load(from: catalog)
+        }
     }
 
     /// Nhớ chỗ của file gốc; chọn đúng một phim thì phát luôn.
