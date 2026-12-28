@@ -725,7 +725,8 @@ Cùng bộ máy WebKit nên trang vẽ ra như nhau. Khác ở phần app phải
 
 ## 47. Sơn thử Bản 16 (28/12 18:12, theo danh sách 23 mục) và phần sửa cho Bản 17 (CHƯA dựng)
 **Ổn:** ô Cloudflare vào được trang thật; mạng ở nhà bình thường (một mạng khác vẫn chặn như cũ, không làm thêm); khiên; kéo tải lại; lưới, gom bản, lấy thông tin cả thư mục; Danh sách của tôi, đã xem; Xem gì hôm nay; thu nhỏ trong app; tải mô hình nghe; PikPak nghe được phim Nhật thật.
-**Chưa thử:** tải phim web hay 404; dịch trang, đọc, cỡ chữ, thẻ riêng tư; đăng nhập bằng cửa sổ; xem ảnh, chữ, PDF; chương; kiểu chữ; câu ngắn phim Nhật; mọi việc với file phụ đề (vướng lỗi văng mục 46); file đăng nhập.
+**Ổn thêm (19:07):** dịch trang, đọc, cỡ chữ, thẻ riêng tư, mở lại thẻ; xem ảnh, chữ, PDF.
+**Chưa thử:** tải phim web hay 404; đăng nhập bằng cửa sổ; chương (Sơn chưa có phim có chương, đã gửi file mẫu `research/tieng/chuong.mkv`); kiểu chữ; câu ngắn phim Nhật; mọi việc với file phụ đề (vướng lỗi văng mục 46); file đăng nhập.
 **Đã sửa:**
 1. **PikPak nghe nhưng Gemini dịch** (Sơn hỏi): bản cũ bỏ mất `target_language` của Android. Nay có hai dòng: "Nhờ PikPak nghe và dịch" (`Kind.pikpakVi`, gửi `target_language: vi`, không gọi Gemini/Groq, nhãn "AI · PikPak") và "Nhờ PikPak nghe, app dịch" (như cũ, dùng được bảng tên riêng). Hai loại cất chữ riêng. Mở lại phim thì theo loại dùng gần nhất.
    - Ghép gốc với dịch: `Speech/PairedLines.swift`. Máy chủ (Soniox) gửi khúc gốc có giờ rồi tới khúc dịch không giờ; số câu khớp thì mỗi câu một dòng, lệch thì gộp cả khúc.
