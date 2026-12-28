@@ -652,5 +652,6 @@ Cùng một trang (sau Cloudflare), cùng Wi-Fi: đi thẳng hiện sau 0,3–0,
 | 12 | Phụ đề AI của PikPak (Premium) | `AiSubtitle.java`: gửi tiếng lên PikPak, khoảng 115 MB mỗi giờ. Nhẹ máy hơn nghe trên iPhone. Giao thức không chính thức, việc lớn |
 | 13 | Vạch chương trên thanh tua | VLC đọc được chương |
 | 14 | "Xem gì hôm nay?", phim thu nhỏ trong app, xuất/nhập file đăng nhập | Thích thì làm |
+| 15 | Nút khiên trên thanh địa chỉ | Sơn hỏi 28/12 08:07. Tắt chặn theo trang đã có nhưng nằm trong ⋯ → Chặn quảng cáo → "Chặn trên <trang>". Đề xuất: khiên trong ô địa chỉ, chạm là bật/tắt cho trang đang mở rồi tải lại, giữ tay mở bảng đầy đủ; đang tắt thì khiên gạch chéo. Vẽ minh hoạ cùng mục 3. Chờ Sơn đồng ý |
 - iPhone không làm như Android: báo tải xong lúc app đóng, tải nền lâu. Bộ nghe nặng, dịch trên máy, torrent: Sơn đã bỏ.
 - Đề xuất: Bản 15 = 1 tới 9. Mục 10 tới 14 để Sơn chọn cho bản sau.
