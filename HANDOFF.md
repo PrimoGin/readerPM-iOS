@@ -781,3 +781,9 @@ Số đo: 132 mảnh chốt đều đếm là "gốc", 0 "dịch", không có ch
 - Số đo mới: kiểu nghe, bắt đầu ở giây nào, câu đầu ở giây nào, chữ sớm hay muộn so với phim.
 **Bài thử:** `FakeRelay` có kiểu "thật". Lượt 52410441022 (giả lập) đạt cả ba kiểu.
 **Chưa rõ:** "voice model" Sơn thấy trong app PikPak: chưa tìm được tài liệu nào nói tới, chờ ảnh của Sơn.
+
+**Tìm hiểu thêm "voice model" (29/12 07:10), chưa có kết luận:**
+- Sơn gửi `dcdn.log` và `config.db` trong thư mục PikPak (app Tệp): là phần mạng chia sẻ (DCDN) của PikPak, chỉ ghi lúc mở app, không dính tới phụ đề hay mô hình. Đừng đưa hai file này lên repo (có mã nhận dạng và khoá mã hoá của máy).
+- App Store: PikPak iOS có "AI Subtitles" từ 2.3.0 (7/11); ghi chú tới 2.4.0 (8/12) không nhắc voice model. Không tìm thấy tài liệu nào khác.
+- Phỏng đoán chưa kiểm: có thể là bộ nghe sẵn của iOS 26+ (`SpeechTranscriber`, tải mô hình theo từng tiếng qua `AssetInventory`, chạy trên máy) hoặc mô hình riêng của PikPak. Chờ Sơn chụp màn hình và thử tắt mạng với phim đã tải.
+- **Ý tưởng cho app mình, chưa bàn xong:** thêm bộ nghe `SpeechTranscriber` (iOS 26+; có Nhật, Trung, Hàn, Anh theo bài viết, phải hỏi `supportedLocales` trên máy), không phải tự kèm mô hình. Chưa đo với phim.
