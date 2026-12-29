@@ -585,6 +585,7 @@ private struct AddressSuggestions: View {
             .foregroundStyle(Palette.text)
             .padding(.horizontal, 20)
             .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading) // chưa có gợi ý nào thì nền vẫn phủ hết trang
         }
         .scrollDismissesKeyboard(.never)
         .background(Palette.background)
