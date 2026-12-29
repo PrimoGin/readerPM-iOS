@@ -127,6 +127,8 @@ final class HeardFilm {
     /// Phần đọc từ đĩa: hoá ra lần trước đoán nhầm tiếng thì bỏ, nghe lại.
     @ObservationIgnored private var old: (language: String, lines: Int, done: [ClosedRange<Int64>])?
     @ObservationIgnored private var position: Int64 = 0
+    @ObservationIgnored private var movedAt = Date()
+    private static let rest = 20.0
     @ObservationIgnored private var duration: Int64 = 0
     @ObservationIgnored private var lastSave = Date()
     @ObservationIgnored private var dirty = false
@@ -203,6 +205,7 @@ final class HeardFilm {
 
     /// Trình phát gọi đều đều, khoảng hai lần mỗi giây.
     func follow(_ place: Int64, of length: Int64) {
+        if place != position { movedAt = Date() }
         position = place
         if length > 0 { duration = length }
         hearer?.follow(place)
@@ -210,6 +213,11 @@ final class HeardFilm {
         if dirty && Date().timeIntervalSince(lastSave) > 20 { save() }
         guard problem == nil, opening == nil, Date() >= retryAt else { return }
 
+        // Phim đứng lâu: ngắt với máy chủ PikPak cho khỏi tốn hạn mức, phim chạy lại thì nối tiếp.
+        if kind == .pikpakVi, Date().timeIntervalSince(movedAt) > Self.rest {
+            if isReading { halt() }
+            return
+        }
         let covered = end(from: place)
         if isReading {
             // Máy đang bận mở mô hình nặng hay nghe câu dài thì không phải là hết tiếng.

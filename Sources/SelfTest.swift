@@ -269,7 +269,7 @@ private final class SelfTest {
             return seen.joined(separator: ", ")
         }
         await test("PikPak dịch: ghép lời gốc với bản dịch") { try self.pairedLines() }
-        await test("PikPak dịch: chữ chạy theo phim", seconds: 120) { try await self.pikPakLive() }
+        await test("PikPak dịch: chữ chạy theo phim", seconds: 150) { try await self.pikPakLive() }
         await test("so sánh hai phụ đề") { try await self.compareSubtitles() }
         await test("kiểu chữ: câu không mất dòng") {
             var count = 0
@@ -1965,6 +1965,14 @@ private final class SelfTest {
                 if readyAt == 0, film.ready(from: 0) >= 2500 { readyAt = now }
                 if draftAt > 0 { behind = max(behind, now - draftAt - Double(film.ready(from: 0)) / 1000) }
                 try await Task.sleep(for: .milliseconds(50))
+            }
+            if style == .real {
+                // Tạm dừng phim: sau 20 giây phải ngắt với máy chủ, chạy lại thì nối lại.
+                let place = Int64((28 - readyAt) * 1000)
+                for _ in 0..<110 { film.follow(place, of: 130_000); try await Task.sleep(for: .milliseconds(200)) }
+                guard !film.isReading else { throw Wrong(text: "phim đứng lâu mà vẫn nối với máy chủ") }
+                for i in 1..<5 { film.follow(place + Int64(i) * 200, of: 130_000); try await Task.sleep(for: .milliseconds(200)) }
+                guard film.isReading, film.problem == nil else { throw Wrong(text: "phim chạy lại mà không nghe tiếp") }
             }
             let said = film.lines.compactMap(\.vi), name = style.rawValue
             guard relay.hello.contains("\"target_language\":\"vi\"") else { throw Wrong(text: "không xin dịch: \(relay.hello)") }
