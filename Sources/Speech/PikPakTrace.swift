@@ -19,14 +19,17 @@ final class PikPakTrace: @unchecked Sendable {
     private var kind = "", from: Int64 = 0, firstAt: Int64?, messages = 0
     private var kinds: Set<String> = []
     private var shift: Int64?
-    private var origin = ""
+    private var origin = "", copy = ""
+    /// Tên các mục máy chủ trả về, và bộ nghe, bộ dịch nếu nó có nói: để biết app mình và app PikPak có dùng chung một loại không.
+    private var fields: [String: Set<String>] = [:], engines: Set<String> = []
 
     func begin() {
         lock.withLock {
             began = Date()
             marks = [:]
             (spoken, vi, viDraft, viTimed, lines, lags, kinds, shift) = (0, 0, 0, 0, 0, [], [], nil)
-            (lates, firstAt, messages, origin) = ([], nil, 0, "")
+            (lates, firstAt, messages, origin, copy) = ([], nil, 0, "", "")
+            (fields, engines) = ([:], [])
         }
     }
 
@@ -34,6 +37,18 @@ final class PikPakTrace: @unchecked Sendable {
 
     /// Lấy tiếng từ đâu; chỉ ghi loại file và cỡ khúc, không ghi tên hay link.
     func source(_ text: String) { lock.withLock { if origin.isEmpty { origin = text } } }
+
+    func film(_ text: String) { lock.withLock { copy = text } }
+
+    /// Chỉ giữ tên mục và giá trị của các mục nói về loại máy; không giữ lời phim, mã phim hay địa chỉ.
+    func shape(_ what: String, _ body: [String: Any]) {
+        lock.withLock {
+            fields[what, default: []].formUnion(body.keys.prefix(30))
+            for key in ["protocol", "provider", "model", "engine", "asr_provider", "translation_provider", "version", "source"] {
+                if let value = body[key], engines.count < 8 { engines.insert(key + " " + String("\(value)".prefix(30))) }
+            }
+        }
+    }
 
     /// Một tin chữ vừa về. `sent`: tiếng đã gửi quá đầu câu bao nhiêu; `film`: phim đã qua đầu câu bao nhiêu (mili giây).
     func line(sent: Int64?, film: Int64?, at: Int64?) {
@@ -70,13 +85,15 @@ final class PikPakTrace: @unchecked Sendable {
             func n(_ x: Double) -> String { String(format: "%.1f", x) }
             var out = ["\(kind.isEmpty ? "PikPak" : kind) · Bản \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?")"]
             out.append("bắt đầu ở giây \(from / 1000) của phim, câu đầu tiên ở giây " + (firstAt.map { String($0 / 1000) } ?? "?"))
-            if !origin.isEmpty { out.append("tiếng lấy từ: " + origin) }
+            if !origin.isEmpty { out.append("tiếng lấy từ: " + [copy, origin].filter { !$0.isEmpty }.joined(separator: ", ")) }
             out += Step.allCases.map { "\($0.rawValue): " + (marks[$0].map { n($0) + " giây" } ?? "chưa có") }
             out.append("mảnh chốt: gốc \(spoken), dịch \(vi) (có giờ \(viTimed), nháp \(viDraft)); \(messages) tin, \(lines) dòng xong")
             for (name, list) in [("chữ về sau khi gửi đầu câu", lags.sorted()), ("chữ về so với phim (số âm là sớm hơn lời nói)", lates.sorted())] where !list.isEmpty {
                 out.append("\(name): giữa \(n(list[list.count / 2])) giây, chậm nhất \(n(list[list.count - 1])) giây")
             }
             out.append("đồng hồ máy chủ: " + (shift.map { $0 == 0 ? "theo giờ phim" : "đếm riêng" } ?? "chưa rõ") + "; loại tin: " + kinds.sorted().joined(separator: ", "))
+            if !engines.isEmpty { out.append("loại máy: " + engines.sorted().joined(separator: ", ")) }
+            for (what, names) in fields.sorted(by: { $0.key < $1.key }) { out.append("mục trong \(what): " + names.sorted().joined(separator: ", ")) }
             return out.joined(separator: "\n")
         }
     }

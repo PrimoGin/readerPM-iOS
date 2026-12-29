@@ -220,6 +220,7 @@ final class Catalog {
             let file = try await pikpak.file(for: item)
             let text = track == nil && !file.smallLink.isEmpty ? file.smallLink : file.originalLink
             guard let url = URL(string: text), !text.isEmpty else { throw PikPakError.message("PikPak không trả link cho phim này.") }
+            PikPakTrace.shared.film(text == file.originalLink ? "bản gốc" : "bản nhỏ PikPak đổi sẵn")
             return HeardFilm.Sound(link: PlayLink(url: url, options: [":http-user-agent=" + PikPakAPI.userAgent]))
         }
     }

@@ -286,7 +286,9 @@ final class PikPakEar: FilmEar, @unchecked Sendable {
                 return report(.failed(PikPakVoice.explain(body.text("error"), body.text("error_description"))))
             }
             if type == "stop" { return broke() }
-            guard type == "tokens" else { return }
+            guard type == "tokens" else { return PikPakTrace.shared.shape("tin " + type, body) }
+            PikPakTrace.shared.shape("tin chữ", body)
+            if let one = body.list("tokens").first { PikPakTrace.shared.shape("mảnh chữ", one) }
             var cues: [Cue] = []
             var news = ""
             lock.withLock {

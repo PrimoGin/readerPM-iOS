@@ -4,6 +4,7 @@ Bàn giao cho phiên làm app iPhone. Viết 22/12/2026 11:30. **Đọc mục 0 
 Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ ghi tên secret.
 
 ## 0. Trạng thái
+- **Đã viết sau Bản 20, CHƯA DỰNG:** PikPak nghe và dịch ra chữ sớm hơn, số đo thêm loại máy và nguồn tiếng (mục 54). Chờ Sơn chọn hướng so bản dịch với app PikPak.
 - **Bản mới nhất: Bản 20** (29/12 17:50, thẻ `ban-20`, commit `76bed83`, CFBundleVersion 20, 56,7 MB, đã mở gói kiểm; Sơn 13:24: "1-2-3-4-5-6-7-8, màu tối. Viết xong đạt thì build luôn"). Gồm mục 52, 53. Releases còn 18, 19, 20. **ĐANG CHỜ SƠN THỬ** danh sách cuối mục 53. Bản 21 phải chờ Sơn nói "build"; để dành: nền Kem, bộ nghe Apple.
 - **Bản 19** (29/12 08:31, thẻ `ban-19`, commit `28afb92`, CFBundleVersion 19, 56,5 MB, đã mở gói kiểm; Sơn 07:48: "Build"). Gồm mục 49: PikPak nghe và dịch nhận đúng bản dịch máy chủ gửi về; phim đứng quá 20 giây thì ngắt kết nối. **CÒN CHỜ SƠN THỬ** PikPak nghe và dịch, và gửi số đo.
 - **Bản 18** (29/12 05:38, thẻ `ban-18`, commit `63ec6a8`, CFBundleVersion 18, 56,5 MB, đã mở gói kiểm; Sơn 04:54: "BUILD"). Gồm mục 48: PikPak nghe và dịch hiện chữ ngay, bớt chờ, nút Chép số đo. Sơn thử 06:10: vẫn chậm, số đo ở mục 49.
@@ -840,3 +841,10 @@ Sơn 13:24 chọn cả tám việc, màu Tối, cho phép dựng ngay khi thử 
 - Hàm có hai closure tuỳ chọn mà gọi bằng closure ở đuôi thì Swift gán vào tham số **cuối**: `Toasts.show(…) { }` từng rơi vào `keep`, thẻ báo tắt là tự huỷ việc vừa làm. `undo` nay đứng cuối.
 - XCUITest báo nút ⋯ của trình phát (`Menu`) "không bấm được" dù chạm vẫn mở: chạm bằng toạ độ. Tham số `-giu-nut YES` giữ nút trình phát, `-the-dung YES` giữ thẻ báo (chỉ bản Debug).
 **Chưa thử được, phải nhờ máy thật (iOS 27):** độ mượt và rung, thanh kính trên iOS 27, bảng ⋯ và Tải về với phim PikPak, NAS, Telegram thật, phụ đề trên trang phim thật, bộ lọc mới có ẩn nhầm trang nào không, xoay ngang trong trình duyệt.
+
+## 54. Số đo Bản 20 trên máy thật (Sơn 29/12 18:33) và câu hỏi "sao dịch khác app PikPak" (18:35)
+**Số đo:** chữ đầu 5,4 giây (Bản 18: 27 giây); chữ về sớm hơn lời nói 5,9 giây (giữa), chậm nhất trễ 1,1 giây; 18 tin, 122 mảnh đều là bản dịch có giờ, theo giờ phim. Sơn: "Tốc độ hiện chữ cũng nhanh". **Còn chậm ở lúc mở:** xin được chỗ gửi ở 0,5 giây nhưng 4,8 giây mới gửi khúc tiếng đầu.
+**Nguyên nhân (suy từ mã, chưa đo trên máy thật):** phim MP4 thì `SoundCuts` cắt riêng phần tiếng; khúc đầu xin 256 KB tiếng (khoảng 16 giây), nằm rải trong tối đa 4 MB phim, tải xong hết mới ra tiếng.
+**Đã sửa:** `Cut.size`: khúc đầu 16 KB, các khúc sau gấp đôi; `--network-caching` 300 khi tiếng lấy từ máy chủ trong máy. Bài thử "tiếng MP4 qua mạng chậm ra nhanh" (phim 4 Mb/s, mạng 10 Mb/s): tiếng đầu 0,9 giây. Phim MKV không đi đường này nên không nhanh hơn.
+**Vì sao lời dịch khác app PikPak:** đã rà, app không gọi Gemini/Groq và không sửa chữ ở kiểu này, chỉ chia dòng khi câu dài. Khác biệt có thể đến từ: (1) tiếng gửi đi: mình lấy tiếng của bản nhỏ PikPak đổi sẵn (`smallLink`) và `media_id` của bản đó; app PikPak gửi tiếng đang phát, chưa rõ là bản nào; (2) chỗ bắt đầu và cách cắt khúc khác nhau thì máy chủ dịch trực tiếp ra câu khác nhau; app iOS có "voice model" có thể để tự cắt câu; (3) tiếng đích trong app PikPak có đang để tiếng Việt không (ảnh 07:17 là English); (4) app PikPak bản mới có thể xin loại máy khác `default_v1.0` (mới đọc bản Android 2.7.1). **Chưa kiểm được cái nào.**
+**Số đo mới:** ghi "bản gốc / bản nhỏ", loại file, cỡ và thời gian khúc đầu, lúc VLC ra tiếng, tên các mục máy chủ trả về và loại máy nếu nó có nói. Không ghi lời phim, mã phim, địa chỉ.

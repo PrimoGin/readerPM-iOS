@@ -292,6 +292,7 @@ actor PikPakAPI {
         guard !film.gcid.isEmpty else { throw PikPakError.message("PikPak không cho mã nội dung của phim này") }
         let answer = try await drive("GET", "/subsrelay/v1/node", query: [("gcid", film.gcid), ("accept_protocol", "default_v1.0")])
         let node = answer.object("data").flatMap { $0["url"] == nil ? nil : $0 } ?? answer
+        PikPakTrace.shared.shape("chỗ gửi", node)
         guard let socket = URL(string: node.text("url")), socket.scheme?.hasPrefix("ws") == true else {
             throw PikPakError.message("PikPak không trả địa chỉ phụ đề AI")
         }
