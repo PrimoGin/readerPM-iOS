@@ -135,9 +135,14 @@ private struct ToastCard: View {
         })
         .task(id: one.isUndone) {
             shows = true
-            let time = one.isUndone ? 1.6 : 4.5
+            var time = one.isUndone ? 1.6 : 4.5
             left = 1
+            #if DEBUG
+            // Bài bấm thử chờ mọi hình động dừng hẳn mới tìm nút, nên lúc đó thẻ đứng lâu và không chạy vạch.
+            if UserDefaults.standard.bool(forKey: "the-dung") { time = 40 } else { withAnimation(.linear(duration: time)) { left = 0 } }
+            #else
             withAnimation(.linear(duration: time)) { left = 0 }
+            #endif
             try? await Task.sleep(for: .seconds(time))
             if !Task.isCancelled { Toasts.shared.remove(one.id) }
         }

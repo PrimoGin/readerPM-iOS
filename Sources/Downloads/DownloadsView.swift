@@ -56,7 +56,7 @@ struct DownloadsView: View {
                             .foregroundStyle(Palette.textMuted)
                     }
                     if downloads.jobs.isEmpty {
-                        Text("Chưa tải gì. Bắt video ở tab Trình duyệt, hoặc giữ tay vào một phim PikPak hoặc NAS rồi chọn Tải về máy.")
+                        Text("Chưa tải gì. Bắt video ở tab Trình duyệt, hoặc bấm ⋯ ở một phim PikPak hay NAS rồi chọn Tải về máy.")
                             .foregroundStyle(Palette.textMuted)
                     }
                 }

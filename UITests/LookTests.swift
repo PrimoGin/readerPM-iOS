@@ -28,7 +28,7 @@ final class LookTests: XCTestCase {
 
     private func start(_ extra: [String]) {
         app.terminate()
-        app.launchArguments = ["-library.source", "Trên máy", "-movies.lookUp", "NO"] + extra
+        app.launchArguments = ["-movies.lookUp", "NO", "-the-dung", "YES"] + (extra.contains("--tu-do") ? [] : ["-library.source", "Trên máy"]) + extra
         app.launch()
     }
 
@@ -37,7 +37,8 @@ final class LookTests: XCTestCase {
 
     func test1Library() {
         continueAfterFailure = true
-        start(["-tab", "0"])
+        start(["-tab", "0", "--tu-do"])
+        tap("Trên máy", 25)
         XCTAssertTrue(button("mau").waitForExistence(timeout: 25))
         shoot("01-tren-may")
         tap("NAS", then: 0.25)
@@ -47,10 +48,12 @@ final class LookTests: XCTestCase {
         tap("Telegram")
         shoot("04-telegram")
         tap("Trên máy")
+        XCTAssertTrue(button("mau").waitForExistence(timeout: 8), "quay lại Trên máy mà không thấy file")
         tap("Thêm phim hoặc nguồn")
         shoot("05-menu-them")
-        tap("Thêm NAS", then: 2)
+        tap("Thêm NAS", then: 3)
         shoot("06-them-nas")
+        XCTAssertTrue(app.switches["Dùng HTTPS"].exists || any("Địa chỉ").exists, "bấm Thêm NAS mà không mở bảng")
     }
 
     func test2FileMenu() {
@@ -73,7 +76,7 @@ final class LookTests: XCTestCase {
         sleep(2)
         shoot("14-the-bao")
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'ghi-chu'")).firstMatch.exists, "xoá rồi mà còn trong danh sách")
-        tap("Hoàn tác", 3, then: 0.6)
+        tap("Hoàn tác", 10, then: 0.6)
         shoot("15-hoan-tac")
         XCTAssertTrue(any("ghi-chu").waitForExistence(timeout: 5), "hoàn tác mà file không về")
         // Huỷ thì không mất gì.
@@ -123,8 +126,11 @@ final class LookTests: XCTestCase {
         if !button("Tạm dừng").exists { touch(0.5, 0.3) }
         XCTAssertTrue(button("Tạm dừng").waitForExistence(timeout: 4))
         shoot("30-phim")
-        button("Tạm dừng").tap()
-        sleep(1)
+        for _ in 0..<6 where !button("Phát").exists {
+            if button("Tạm dừng").exists { button("Tạm dừng").tap() } else { touch(0.5, 0.3) }
+            sleep(1)
+        }
+        XCTAssertTrue(button("Phát").exists, "bấm tạm dừng mà phim vẫn chạy")
         shoot("31-dung")
         let bar = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Vị trí phim'")).firstMatch
         XCTAssertTrue(bar.exists, "không thấy thanh tua")

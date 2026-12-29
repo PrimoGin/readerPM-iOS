@@ -44,6 +44,8 @@ struct SpeedScreen: View {
             }
             .font(.subheadline)
             .foregroundStyle(Palette.textMuted)
+            // Chừa sẵn chỗ để đồng hồ không nhảy lên lúc hiện kết quả.
+            .frame(minHeight: 96, alignment: .top)
             Spacer(minLength: 0)
             Button { if work == nil { start() } else { work?.cancel() } } label: {
                 Text(work != nil ? "Dừng" : speed == 0 ? "Bắt đầu đo" : "Đo lại")

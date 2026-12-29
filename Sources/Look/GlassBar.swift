@@ -71,6 +71,10 @@ struct GlassBar: View {
                 state.badgeBackgroundColor = .clear
             }
         }
+        // Tên màn cũng màu kem như chữ trong app.
+        let cream: [NSAttributedString.Key: Any] = [.foregroundColor: UIColor(Palette.text)]
+        UINavigationBar.appearance().titleTextAttributes = cream
+        UINavigationBar.appearance().largeTitleTextAttributes = cream
         UITabBar.appearance().standardAppearance = look
         UITabBar.appearance().scrollEdgeAppearance = look
         UITabBar.appearance().tintColor = .clear

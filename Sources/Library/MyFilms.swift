@@ -127,7 +127,7 @@ struct MyListScreen: View {
         .background(Palette.background.ignoresSafeArea())
         .overlay {
             if films.list.isEmpty {
-                Text("Giữ tay vào một phim rồi chọn “Thêm vào Danh sách của tôi”.")
+                Text("Bấm ⋯ ở cuối một phim rồi chọn “Thêm vào Danh sách của tôi”.")
                     .foregroundStyle(Palette.textMuted)
                     .multilineTextAlignment(.center)
                     .padding(40)
