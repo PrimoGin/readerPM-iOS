@@ -89,6 +89,16 @@ final class BrowserTests: XCTestCase {
         app.typeText("cang bien") // bàn phím đã đóng thì dòng này báo lỗi
         sleep(2)
         shoot("bam-d-3-go")
+        // Mũi tên ↖: đưa gợi ý lên ô, chưa tìm, bàn phím vẫn mở.
+        let arrow = button("lên thanh địa chỉ")
+        XCTAssertTrue(arrow.waitForExistence(timeout: 8), "gợi ý không có mũi tên")
+        if arrow.exists {
+            arrow.tap()
+            sleep(2)
+            XCTAssertNotEqual(field.value as? String, "cang bien", "bấm mũi tên mà chữ không lên ô")
+            XCTAssertTrue(button("Thôi nhập địa chỉ").exists, "bấm mũi tên mà thoát ra")
+            shoot("bam-d-3b-mui-ten")
+        }
         tap("Xoá chữ")
         tap("Thôi nhập địa chỉ")
         XCTAssertTrue(button("Ghim trang").waitForExistence(timeout: 4), "chưa về thanh thường")
