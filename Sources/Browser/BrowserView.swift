@@ -417,6 +417,7 @@ struct BrowserView: View {
                                   // Có bản chép thì bản chép đã là chất lượng cao nhất, trừ khi anh chọn chất lượng khác.
                                   url: video.copy != nil && best == video.playlist?.variants.first ? video.source : best?.url ?? video.url,
                                   audio: best?.audio, headers: video.headers, page: URL(string: tab.url)))
+        keepSubtitles(title, video, tab)
         sheet = nil
         browser.notice = BrowserModel.Notice(text: "Đã thêm vào tab Tải về.")
     }
@@ -425,8 +426,19 @@ struct BrowserView: View {
         guard let link = URL(string: choice.url) else { return }
         downloads.add(DownloadJob(name: DownloadManager.safe(video.title.replacingOccurrences(of: ".", with: " ")), kind: .file,
                                   url: link, audio: URL(string: choice.audio), headers: choice.headers, page: URL(string: tab.url), size: choice.size))
+        keepSubtitles(video.title, video, tab)
         sheet = nil
         browser.notice = BrowserModel.Notice(text: "Đã thêm vào tab Tải về.")
+    }
+
+    /// Phụ đề của trang tải luôn cùng phim, để lúc xem không cần mạng.
+    private func keepSubtitles(_ title: String, _ video: FoundVideo, _ tab: BrowserTab) {
+        let all = tab.subtitles, film = DownloadManager.safe(title.replacingOccurrences(of: ".", with: " "))
+        guard !all.isEmpty else { return }
+        Task {
+            let count = await WebSubtitles.keep(all, headers: video.headers, film: film)
+            if count > 0 { Toasts.shared.show("Đã cất \(count) phụ đề của trang cho phim này") }
+        }
     }
 
     /// Phóng to hoặc thu nhỏ bằng trình phát của trang.
@@ -450,7 +462,7 @@ struct BrowserView: View {
             try? await Task.sleep(for: .seconds(0.6))
             playback.play(PlayItem(source: .web, fileId: video.source.absoluteString, folderId: "", name: name,
                                    headers: video.headers, isHLS: video.kind == .hls,
-                                   audio: video.choices.first?.audio), folder: [])
+                                   audio: video.choices.first?.audio, subs: tab.subtitles.isEmpty ? nil : Array(tab.subtitles.prefix(20))), folder: [])
         }
     }
 }
@@ -717,6 +729,12 @@ private struct VideosSheet: View {
                     PageFilmCard(tab: tab, film: film, goFull: { onPage("full") }, goFloating: { onPage("float") })
                 }
                 Text(tab.videos.isEmpty ? "Chưa thấy link video" : "Tìm thấy \(tab.videos.count) video").font(.title3.bold())
+                if !tab.subtitles.isEmpty {
+                    Label("Có phụ đề của trang: " + tab.subtitles.prefix(4).map(\.title).joined(separator: ", ") + (tab.subtitles.count > 4 ? " và \(tab.subtitles.count - 4) bản nữa" : ""),
+                          systemImage: "captions.bubble")
+                        .font(.subheadline)
+                        .foregroundStyle(Palette.accent2)
+                }
                 ForEach(tab.videos) { video in card(video) }
                 Button { Task { await tab.readWithYtDlp() } } label: {
                     HStack(spacing: 10) {

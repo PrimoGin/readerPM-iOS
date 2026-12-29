@@ -53,6 +53,10 @@ final class BrowserTab: NSObject, Identifiable {
     private(set) var canGoForward = false
     private(set) var failure: String?
     private(set) var videos: [FoundVideo] = []
+    /// Phụ đề có sẵn của trang, tiếng Việt đứng đầu.
+    private(set) var subtitles: [WebSubtitle] = []
+    /// Kiểu tên file đã thấy: hàng chục file cùng kiểu là các mẩu của một luồng HLS, không phải từng phụ đề.
+    @ObservationIgnored private var subtitleKinds: [String: Int] = [:]
     /// Phim trang đang phát bằng trình phát của nó.
     private(set) var film: PageFilm?
     private(set) var isDesktop = false
@@ -559,7 +563,9 @@ final class BrowserTab: NSObject, Identifiable {
     // MARK: - Bắt video
 
     fileprivate func received(_ body: Any) {
-        guard let info = body as? JSONMap, videos.count < 20 else { return }
+        guard let info = body as? JSONMap else { return }
+        if info.text("how") == "sub" { return tookSubtitle(info) }
+        guard videos.count < 20 else { return }
         let list = info.text("text")
         let link = info.text("url")
         guard let address = link.isEmpty ? SavedPlaylist.save(list) : URL(string: link) else { return }
@@ -599,6 +605,35 @@ final class BrowserTab: NSObject, Identifiable {
         Task { await probe(video) }
     }
 
+    private func tookSubtitle(_ info: JSONMap) {
+        let text = info.text("text"), address = info.text("url")
+        guard text.isEmpty || WebSubtitles.isSpeech(text) else { return }
+        let url = address.isEmpty ? WebSubtitles.made(text) : address
+        guard URL(string: url).map({ !inner.contains($0) }) ?? false, address.range(of: #"thumb|sprite|storyboard"#, options: [.regularExpression, .caseInsensitive]) == nil else { return }
+        let kind = (URL(string: url)?.path ?? url).replacingOccurrences(of: #"\d+"#, with: "#", options: .regularExpression)
+        let new = WebSubtitle(url: url, name: String(info.text("name").prefix(60)), language: String(info.text("lang").prefix(12)))
+        if let i = subtitles.firstIndex(where: { $0.url == url }) {
+            if !text.isEmpty { WebSubtitles.remember(text, for: url) }
+            if !new.name.isEmpty { subtitles[i].name = new.name }
+            if !new.language.isEmpty { subtitles[i].language = new.language }
+            return
+        }
+        // Một nhóm tên chỉ khác con số, quá tám file mà không file nào có nhãn.
+        subtitleKinds[kind, default: 0] += 1
+        if subtitleKinds[kind, default: 0] > 8 && new.name.isEmpty && new.language.isEmpty {
+            subtitles.removeAll { $0.name.isEmpty && $0.language.isEmpty && (URL(string: $0.url)?.path ?? "").replacingOccurrences(of: #"\d+"#, with: "#", options: .regularExpression) == kind }
+            return
+        }
+        if !text.isEmpty { WebSubtitles.remember(text, for: url) }
+        addSubtitles([new])
+    }
+
+    private func addSubtitles(_ new: [WebSubtitle]) {
+        let fresh = new.filter { one in !subtitles.contains { $0.url == one.url } }
+        guard !fresh.isEmpty, subtitles.count < 60 else { return }
+        subtitles = (subtitles + fresh).enumerated().sorted { ($0.element.rank, $0.offset) < ($1.element.rank, $1.offset) }.map(\.element)
+    }
+
     /// Đọc trước chất lượng, độ dài, dung lượng để anh biết link nào là phim.
     private func probe(_ video: FoundVideo) async {
         var headers = video.headers
@@ -622,7 +657,8 @@ final class BrowserTab: NSObject, Identifiable {
                 result.detail = list.detail
                 result.isProtected = list.isProtected
                 result.playlist = list
-                let own = Set(list.variants.map(\.url))
+                addSubtitles(list.subtitles)
+                let own = Set(list.variants.map(\.url) + list.subtitles.compactMap { URL(string: $0.url) })
                 inner.formUnion(own)
                 videos.removeAll { own.contains($0.url) && $0.url != video.url }
             } catch {
@@ -745,6 +781,8 @@ final class BrowserTab: NSObject, Identifiable {
         isPicking = false
         readingNote = nil
         videos = []
+        subtitles = []
+        subtitleKinds = [:]
         film = nil
         filmFrame = nil
         seen = []

@@ -17,6 +17,8 @@ struct PlayItem: Codable, Hashable, Identifiable, Sendable {
     var isHLS: Bool?
     /// Tiếng nằm ở link riêng.
     var audio: String?
+    /// Phụ đề có sẵn của trang web.
+    var subs: [WebSubtitle]?
 
     var id: String { [source.rawValue, server, fileId].compactMap { $0 }.joined(separator: ":") }
 }

@@ -169,9 +169,9 @@ final class AdBlocker {
         if isOn && (lists.isEmpty || old || page.isEmpty || isOldFormat) { await update() }
     }
 
-    /// Bộ quy tắc giữ trên máy dựng từ bản app cũ, chưa chừa khung kiểm tra của Cloudflare.
+    /// Bộ quy tắc giữ trên máy dựng từ bản app cũ: 2 là chừa khung kiểm tra của Cloudflare, 3 là có cả các file con của uBlock.
     private var isOldFormat: Bool { UserDefaults.standard.integer(forKey: "adblock.format") < Self.format }
-    private static let format = 2
+    private static let format = 3
 
     /// Một câu cho trang Cài đặt.
     var summary: String {
@@ -316,7 +316,18 @@ final class AdBlocker {
             let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 40)
             guard let (data, response) = try? await URLSession.shared.data(for: request),
                   (response as? HTTPURLResponse)?.statusCode == 200, data.count > size else { continue }
-            return String(decoding: data, as: UTF8.self)
+            return await FilterIncludes.expand(String(decoding: data, as: UTF8.self), from: url) { await part($0) }
+        }
+        return nil
+    }
+
+    /// Một file con của danh sách; mạng chập chờn thì thử thêm lần nữa.
+    private nonisolated static func part(_ url: URL) async -> String? {
+        for _ in 0..<2 {
+            let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 40)
+            if let (data, response) = try? await URLSession.shared.data(for: request), (response as? HTTPURLResponse)?.statusCode == 200 {
+                return String(decoding: data, as: UTF8.self)
+            }
         }
         return nil
     }

@@ -12,6 +12,8 @@ final class SubtitleModel {
             case entry(LibraryEntry)
             /// Đã tải từ SubtitleCat, cất trên máy.
             case saved(URL)
+            /// Của trang web đang xem.
+            case web(WebSubtitle, [String: String])
         }
 
         let id: String
@@ -29,6 +31,14 @@ final class SubtitleModel {
             name = entry.name
             source = .entry(entry)
             self.belongs = belongs
+        }
+
+        init(web one: WebSubtitle, headers: [String: String]) {
+            id = "web:" + one.url
+            name = one.title
+            source = .web(one, headers)
+            belongs = true
+            detail = "Của trang web"
         }
 
         init(saved file: URL) {
@@ -154,6 +164,7 @@ final class SubtitleModel {
             Choice($0, belongs: onlyFilm || SubtitleMatch.belongs($0.name, to: item.name))
         }
         choices = SavedSubtitles.list(item).map { Choice(saved: $0) }
+            + (item.subs ?? []).map { Choice(web: $0, headers: item.headers ?? [:]) }
             + found.filter(\.belongs).sorted { SubtitleMatch.rank($0.name) < SubtitleMatch.rank($1.name) }
             + found.filter { !$0.belongs }
         if let first = choices.first, first.belongs {
@@ -251,6 +262,7 @@ final class SubtitleModel {
         switch source {
         case let .entry(entry): return try await catalog.data(of: entry, limit: SubtitleFile.maxBytes)
         case let .saved(file): return try Data(contentsOf: file)
+        case let .web(one, headers): return try await WebSubtitles.load(one, headers: headers)
         }
     }
 

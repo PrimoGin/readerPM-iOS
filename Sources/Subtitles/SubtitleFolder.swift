@@ -98,6 +98,15 @@ enum SavedSubtitles {
         return clean.trimmingCharacters(in: .whitespaces)
     }
 
+    /// Cho phim sắp tải về: "tên phim.vi.vtt", mở phim thì nhận theo tên.
+    static func saveBeside(_ data: Data, film: String, tail: String, ext: String) throws -> URL {
+        bringOld()
+        try makeFolder()
+        let file = free(safe(film + "." + tail) + "." + ext)
+        try data.write(to: file, options: .atomic)
+        return file
+    }
+
     static func save(_ data: Data, name: String, ext: String = "srt", for item: PlayItem) throws -> URL {
         bringOld()
         try makeFolder()

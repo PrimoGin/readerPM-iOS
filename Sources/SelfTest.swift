@@ -270,6 +270,9 @@ private final class SelfTest {
         }
         await test("PikPak dịch: ghép lời gốc với bản dịch") { try self.pairedLines() }
         await test("PikPak dịch: chữ chạy theo phim", seconds: 150) { try await self.pikPakLive() }
+        await test("phụ đề trang web: bắt, ghép mẩu HLS, bật khi xem", seconds: 60) { try await self.webSubtitles() }
+        await test("bộ lọc uBlock: ghép file con") { try await self.filterParts() }
+        await test("xoá phim rồi hoàn tác") { try self.setAside() }
         await test("so sánh hai phụ đề") { try await self.compareSubtitles() }
         await test("kiểu chữ: câu không mất dòng") {
             var count = 0
@@ -2664,6 +2667,94 @@ private final class SelfTest {
         let good = tab.videos.first { $0.url.lastPathComponent == "phim.mp4" }
         guard good != nil, good?.refused == nil else { throw Wrong(text: "link tốt bị báo nhầm") }
         return "tua tới \(Int(then.time)) giây, 1,5x, toàn màn hình: \(full), cửa sổ nhỏ: \(then.canFloat), link 404 nhận đúng"
+    }
+
+    /// Trang có thẻ `<track>`, một file phụ đề tự tải, ảnh xem trước dạng .vtt, và danh sách HLS có luồng phụ đề cắt ba mẩu, mỗi mẩu tính giờ riêng.
+    private func webSubtitles() async throws -> String {
+        func vtt(_ lines: String, _ map: String = "") -> LocalServer.Answer { LocalServer.Answer(type: "text/vtt", body: Data("WEBVTT\n\(map)\n\(lines)\n".utf8)) }
+        let server = LocalServer { path in
+            switch path {
+            case "/trang": return LocalServer.Answer(type: "text/html", body: Data(#"""
+                <title>Phim thử</title><video src="/khong.mp4" muted autoplay playsinline><track kind="subtitles" src="/anh.vtt" srclang="en" label="English"></video>
+                <script>fetch('/loi.vtt');fetch('/thumbs.vtt');fetch('/xem.vtt');fetch('/phim.m3u8')</script>
+                """#.utf8))
+            case "/anh.vtt": return vtt("00:01.000 --> 00:02.000\nHello there")
+            case "/loi.vtt": return vtt("00:01.000 --> 00:02.000\nLời của trang")
+            case "/thumbs.vtt", "/xem.vtt": return vtt("00:01.000 --> 00:02.000\na.jpg#xywh=0,0,1,1")
+            case "/phim.m3u8": return LocalServer.Answer(type: "application/vnd.apple.mpegurl", body: Data("""
+                #EXTM3U
+                #EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="s",NAME="Tiếng Việt",LANGUAGE="vi",URI="vi.m3u8"
+                #EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360,SUBTITLES="s"
+                hinh.m3u8
+                """.utf8))
+            case "/hinh.m3u8": return LocalServer.Answer(type: "application/vnd.apple.mpegurl", body: Data("#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6,\na.ts\n#EXT-X-ENDLIST\n".utf8))
+            case "/vi.m3u8": return LocalServer.Answer(type: "application/vnd.apple.mpegurl", body: Data("#EXTM3U\n#EXTINF:6,\nv1.vtt\n#EXTINF:6,\nv2.vtt\n#EXTINF:6,\nv3.vtt\n#EXT-X-ENDLIST\n".utf8))
+            case "/v1.vtt": return vtt("00:01.000 --> 00:03.000\nMột\n\n00:05.000 --> 00:07.000\nHai", "X-TIMESTAMP-MAP=MPEGTS:900000,LOCAL:00:00:00.000")
+            case "/v2.vtt": return vtt("00:05.000 --> 00:07.000\nHai\n\n00:08.000 --> 00:09.000\nBa", "X-TIMESTAMP-MAP=MPEGTS:900000,LOCAL:00:00:00.000")
+            case "/v3.vtt": return vtt("00:01.000 --> 00:02.000\nBốn", "X-TIMESTAMP-MAP=MPEGTS:1980000,LOCAL:00:00:00.000")
+            default: return LocalServer.Answer(status: 404)
+            }
+        }
+        let port = try await server.start(), tab = BrowserTab(browser: BrowserModel())
+        guard let page = URL(string: "http://127.0.0.1:\(port)/trang") else { return "" }
+        tab.open(page)
+        let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.windows.first }.first
+        if let web = tab.web { window?.addSubview(web) }
+        defer { tab.sleep() }
+        let until = Date().addingTimeInterval(30)
+        while tab.subtitles.count < 3 && Date() < until { try await Task.sleep(for: .milliseconds(200)) }
+        try await Task.sleep(for: .seconds(3))
+        let titles = tab.subtitles.map(\.title)
+        guard titles.count == 3, titles.first == "Tiếng Việt", titles.contains("Tiếng Anh · English") || titles.contains("Tiếng Anh") else { throw Wrong(text: "bắt được \(titles)") }
+        guard !tab.videos.contains(where: { $0.url.lastPathComponent == "vi.m3u8" }) else { throw Wrong(text: "luồng phụ đề bị tưởng là phim") }
+
+        let catalog = Catalog(pikpak: PikPakModel(), nas: NasModel()), model = SubtitleModel(catalog: catalog, translators: Translators())
+        let film = PlayItem(source: .web, fileId: "http://127.0.0.1:\(port)/phim.m3u8", folderId: "", name: "Phim thử", headers: ["Referer": page.absoluteString], isHLS: true, subs: tab.subtitles)
+        model.open(for: film, folder: [])
+        model.showsOriginal = true
+        func line(at time: Int64) async -> String {
+            for _ in 0..<40 {
+                model.show(at: time)
+                if !model.original.isEmpty { return model.original }
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            return "trống (\(model.note ?? ""))"
+        }
+        let two = await line(at: 6000), four = await line(at: 13_500)
+        model.close()
+        guard two == "Hai", four == "Bốn" else { throw Wrong(text: "ghép mẩu ra “\(two)”, “\(four)”") }
+
+        let kept = await WebSubtitles.keep(tab.subtitles, headers: [:], film: "Phim thử web")
+        let saved = SavedSubtitles.list(PlayItem(source: .local, fileId: "Phim thử web.mp4", folderId: "", name: "Phim thử web.mp4"))
+        defer { saved.forEach { try? SavedSubtitles.remove($0) } }
+        guard kept == 3, saved.count == 3, saved.first?.lastPathComponent == "Phim thử web.vi.srt" else { throw Wrong(text: "cất \(kept), nhận lại \(saved.map(\.lastPathComponent))") }
+        return "thấy \(titles.joined(separator: ", ")); bỏ ảnh xem trước; ba mẩu ghép đúng giờ; cất cùng phim \(kept) file"
+    }
+
+    private func filterParts() async throws -> String {
+        guard let base = URL(string: "https://vi.du/loc/filters.txt") else { return "" }
+        let inner = ["https://vi.du/loc/a.txt": "||a.com^\n!#include b.txt", "https://vi.du/loc/b.txt": "||b.com^"]
+        let text = "||x.com^\n!#include a.txt\n!#if env_firefox\n||bo.com^\n!#include a.txt\n!#else\n||giu.com^\n!#endif\n!#if env_mobile && !env_firefox\n||dt.com^\n!#endif\n!#include ../ngoai.txt\n||y.com^"
+        let out = await FilterIncludes.expand(text, from: base) { inner[$0.absoluteString] }
+        let lines = out.split(whereSeparator: \.isNewline).map(String.init)
+        guard lines == ["||x.com^", "||a.com^", "||b.com^", "||giu.com^", "||dt.com^", "||y.com^"] else { throw Wrong(text: lines.joined(separator: " ")) }
+        return "hai tầng file con, điều kiện theo máy, không ra khỏi thư mục danh sách"
+    }
+
+    private func setAside() throws -> String {
+        let folder = LocalFiles.url("thu-xoa"), film = folder.appending(path: "phim.mp4")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try Data("phim".utf8).write(to: film)
+        try Data("tieng".utf8).write(to: LocalFiles.soundFile(for: film))
+        let one = try LocalFiles.setAside("thu-xoa/phim.mp4")
+        guard !FileManager.default.fileExists(atPath: film.path), !FileManager.default.fileExists(atPath: LocalFiles.soundFile(for: film).path) else { throw Wrong(text: "chưa dời đi") }
+        try one.restore()
+        guard try String(contentsOf: film, encoding: .utf8) == "phim", FileManager.default.fileExists(atPath: LocalFiles.soundFile(for: film).path) else { throw Wrong(text: "lấy lại không đủ") }
+        let whole = try LocalFiles.setAside("thu-xoa")
+        try whole.restore()
+        guard FileManager.default.fileExists(atPath: film.path) else { throw Wrong(text: "lấy lại thư mục không đủ") }
+        return "file, tiếng đi kèm và cả thư mục đều lấy lại được"
     }
 
     private func watch() async throws -> String {

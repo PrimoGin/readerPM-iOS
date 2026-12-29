@@ -23,6 +23,9 @@ struct HLSPlaylist: Equatable, Sendable {
     /// Khoá bản quyền (FairPlay, Widevine...): app không phát và không tải.
     var isProtected = false
 
+    /// Luồng phụ đề ghi trong danh sách.
+    var subtitles: [WebSubtitle] = []
+
     private(set) var pieces = 0
     /// Độ dài mẩu dài nhất, giây.
     private(set) var target = 6.0
@@ -56,6 +59,7 @@ struct HLSPlaylist: Equatable, Sendable {
         var out = HLSPlaylist()
         out.fromPage = top.fromPage
         out.variants = variants(in: top.text, base: top.base)
+        out.subtitles = subtitles(in: top.text, base: top.base)
         if let best = out.variants.first {
             out.isProtected = hasDRM(top.text)
             let inner = try await fetch(best.url, headers, known)
@@ -85,6 +89,17 @@ struct HLSPlaylist: Equatable, Sendable {
         }
         if !body.contains("#EXT-X-ENDLIST") { lines.append("#EXT-X-ENDLIST") }
         return lines.joined(separator: "\n") + "\n"
+    }
+
+    static func subtitles(in text: String, base: URL) -> [WebSubtitle] {
+        var out: [WebSubtitle] = []
+        for raw in text.split(whereSeparator: \.isNewline) where raw.hasPrefix("#EXT-X-MEDIA:") {
+            let a = HLSSegments.attributes(String(raw))
+            guard a["TYPE"] == "SUBTITLES", a["FORCED"] != "YES", let address = a["URI"], let url = URL(string: address, relativeTo: base)?.absoluteString,
+                  !out.contains(where: { $0.url == url }) else { continue }
+            out.append(WebSubtitle(url: url, name: a["NAME"] ?? "", language: a["LANGUAGE"] ?? ""))
+        }
+        return out
     }
 
     static func variants(in text: String, base: URL) -> [Variant] {
