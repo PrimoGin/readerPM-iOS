@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>readerPM iPhone, giao diện Lucian</title>
+<meta name="claude:search" content="Bản mô phỏng bấm thử được của app xem phim readerPM trên iPhone, dùng các mẫu giao diện Lucian: công tắc co giãn, thanh chọn trượt, thẻ báo có hoàn tác, menu biến hình, hộp xoá, trình phát thu nhỏ, xem ảnh, đồng hồ đo tốc độ, thanh kính mờ. Đổi được ba bộ màu: nền tối, nền kem, tím cũ. Có danh sách 8 nhóm để đánh dấu và chép lựa chọn.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+/* Màu lấy từ icon rồng: kem #FFF3DC, san hô #EF7168, mực đen */
+:root,[data-mau=toi]{--ux-page:#130D0C;--ux-surface:#201716;--ux-surface-2:#2E211F;--ux-surface-3:#4A3430;--ux-ink:#FFF3DC;--ux-ink-2:#CDB9A8;--ux-ink-3:#B09C8E;--ux-line:rgba(255,243,220,.1);--ux-line-2:rgba(255,243,220,.2);--ux-accent:#EF7168;--ux-accent-ink:#1A0E0C;--link:#FF9086;--cat:#EBC994;--ok:#EBC994;--ok-ink:#1A0E0C;--glass:rgba(24,17,16,.74);--glass-line:rgba(255,243,220,.14);--vien:none;--ux-shadow:rgba(0,0,0,.45);--ux-shadow-strong:rgba(0,0,0,.72);color-scheme:dark}
+[data-mau=kem]{--ux-page:#FFF3DC;--ux-surface:#FFFCF5;--ux-surface-2:#FBE0CC;--ux-surface-3:#EBC4AE;--ux-ink:#1A0E0C;--ux-ink-2:#6A5247;--ux-ink-3:#7A6154;--ux-line:rgba(26,14,12,.12);--ux-line-2:rgba(26,14,12,.22);--ux-accent:#EF7168;--ux-accent-ink:#1A0E0C;--link:#AD3634;--cat:#F5CF90;--ok:#1A0E0C;--ok-ink:#FFF3DC;--glass:rgba(255,249,236,.76);--glass-line:rgba(255,255,255,.9);--vien:#1A0E0C;--ux-shadow:rgba(90,50,30,.16);--ux-shadow-strong:rgba(90,50,30,.36);color-scheme:light}
+[data-mau=tim]{--ux-page:#15122B;--ux-surface:#211D40;--ux-surface-2:#2E2955;--ux-surface-3:#4A4280;--ux-ink:#FFF4FA;--ux-ink-2:#C9BCD9;--ux-ink-3:#A99CC0;--ux-line:rgba(255,255,255,.1);--ux-line-2:rgba(255,255,255,.2);--ux-accent:#C42E73;--ux-accent-ink:#FFFFFF;--link:#FF7DB4;--cat:#B98AE0;--ok:#B98AE0;--ok-ink:#15122B;--glass:rgba(27,23,53,.74);--glass-line:rgba(255,255,255,.14);--vien:none;--ux-shadow:rgba(0,0,0,.45);--ux-shadow-strong:rgba(0,0,0,.72);color-scheme:dark}
+:root{--ux-ease:cubic-bezier(.2,.8,.2,1);--ux-spring:cubic-bezier(.34,1.45,.64,1)}
+*,*::before,*::after{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--ux-page);color:var(--ux-ink);font:16px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,"Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent;overflow:hidden;-webkit-font-smoothing:antialiased;transition:background-color .35s,color .35s}
+button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
+h1,h2,h3,p,ul{margin:0}ul{padding:0;list-style:none}
+:focus-visible{outline:2px solid var(--link);outline-offset:2px}
+[hidden]{display:none!important}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body data-mau="toi">
+<style>
+.khung{height:100%;display:flex;flex-direction:column}
+.thanh{flex:none;display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--ux-line)}
+.nhom{margin-left:auto;height:44px;padding:0 14px;border:0;border-radius:14px;background:var(--ux-surface-2);font-size:14px;font-weight:650;white-space:nowrap}
+/* Lucian UX/UI Prompt #416 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#416 */
+.u416-tl{position:relative;display:flex;padding:4px;border-radius:14px;background:var(--ux-surface-2);box-shadow:inset 0 0 0 1px var(--ux-line)}
+.u416-th{position:absolute;top:4px;bottom:4px;left:var(--l,4px);right:var(--r,4px);border-radius:10px;background:var(--ux-accent);box-shadow:0 1px 2px var(--ux-shadow),0 6px 14px -8px var(--ux-shadow-strong);transition:left var(--tl,.5s) cubic-bezier(.3,1.25,.45,1),right var(--tr,.5s) cubic-bezier(.3,1.25,.45,1)}
+.u416-tab{position:relative;z-index:1;flex:1;height:36px;border:0;border-radius:10px;background:none;padding:0 13px;font-size:14px;font-weight:650;color:var(--ux-ink-2);white-space:nowrap;transition:color .25s}
+.u416-tab[aria-selected=true]{color:var(--ux-accent-ink)}
+.san{flex:1;min-height:0;display:flex;justify-content:center;gap:40px}
+.app{position:relative;width:100%;max-width:480px;overflow:hidden;background:var(--ux-page);isolation:isolate;transition:background-color .35s}
+.man{position:absolute;inset:0;overflow-y:auto;overscroll-behavior:contain;padding:14px 16px 150px;scrollbar-width:none;visibility:hidden;opacity:0;transform:translateY(8px);transition:opacity .2s,transform .35s var(--ux-ease),visibility 0s .2s}
+.man::-webkit-scrollbar{display:none}
+.man.on{visibility:visible;opacity:1;transform:none;transition:opacity .25s,transform .4s var(--ux-ease)}
+.man h1{font-size:34px;line-height:42px;font-weight:750;letter-spacing:-.6px}
+.man h2{margin:20px 4px 9px;font-size:15px;font-weight:650;color:var(--ux-ink-2)}
+.the{background:var(--ux-surface);border-radius:20px;padding:0 16px}
+.dau{display:flex;align-items:center;justify-content:space-between;min-height:48px;position:relative;z-index:3}
+.chu{font-size:13px;line-height:19px;color:var(--ux-ink-2);margin:10px 4px 0}
+@media(min-width:900px) and (min-height:640px){
+ .thanh{justify-content:center;border:0;padding-top:16px}.nhom,#dong8{display:none}
+ .san{padding:12px 24px 24px}.app{width:390px;border-radius:44px;box-shadow:0 0 0 8px #000,0 0 0 9px var(--ux-line-2),0 40px 80px -30px var(--ux-shadow-strong);max-height:844px}
+}
+</style>
+<div class="khung">
+ <header class="thanh">
+  <div class="u416-tl" id="mau" role="tablist" aria-label="Bộ màu"><span class="u416-th" aria-hidden="true"></span><button class="u416-tab" role="tab" aria-selected="true" data-v="toi">Tối</button><button class="u416-tab" role="tab" aria-selected="false" data-v="kem">Kem</button><button class="u416-tab" role="tab" aria-selected="false" data-v="tim">Tím cũ</button></div>
+  <button class="nhom" id="moNhom" type="button">Chọn mẫu</button>
+ </header>
+ <div class="san">
+ <main class="app" id="app">
+
+<!-- ===== Thư viện ===== -->
+<style>
+/* Lucian UX/UI Prompt #475 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#475 */
+.u475-sh{--u475-w:96px;position:absolute;right:0;top:2px;width:var(--u475-w);height:44px;border-radius:22px;overflow:hidden;background:var(--ux-surface-2);box-shadow:0 0 0 1px var(--ux-line-2),0 2px 4px -2px var(--ux-shadow);transition:width .5s cubic-bezier(.34,1.3,.5,1),height .46s cubic-bezier(.4,0,.25,1.1),border-radius .45s var(--ux-ease),box-shadow .4s var(--ux-ease)}
+.u475-sh.is-open{width:248px;height:244px;border-radius:22px;box-shadow:0 0 0 1px var(--ux-line-2),0 30px 50px -24px var(--ux-shadow-strong);transition:width .52s cubic-bezier(.32,1.32,.5,1),height .56s cubic-bezier(.32,1.25,.5,1),border-radius .45s var(--ux-ease),box-shadow .4s var(--ux-ease)}
+.u475-tg{position:absolute;left:0;top:0;right:0;height:44px;padding:0;border:0;border-radius:22px;background:none}
+.u475-pi{position:absolute;left:12px;top:12px;width:20px;height:20px;border-radius:50%;background:var(--ux-accent);color:var(--ux-accent-ink);display:grid;place-items:center;transition:transform .55s cubic-bezier(.34,1.7,.5,1),background-color .3s,color .3s}
+.u475-pi svg{position:absolute;left:5px;top:5px;width:10px;height:10px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;transition:opacity .2s,transform .45s cubic-bezier(.34,1.7,.5,1)}
+.u475-pi .k{opacity:0;transform:scale(.3) rotate(-45deg)}
+.u475-sh.is-open .u475-pi{transform:rotate(135deg);background:var(--ux-surface-3);color:var(--ux-ink)}
+.u475-sh.is-done .u475-pi{background:var(--ok);color:var(--ok-ink);transform:rotate(360deg)}
+.u475-sh.is-done .p{opacity:0}.u475-sh.is-done .k{opacity:1;transform:none}
+.u475-lb{position:absolute;left:40px;top:0;height:44px;display:flex;align-items:center;font-size:15px;font-weight:650;white-space:nowrap;transition:opacity .16s,filter .16s}
+.u475-lb.is-swap{opacity:0;filter:blur(4px)}
+.u475-mn{position:absolute;left:6px;right:6px;top:46px;visibility:hidden;transition:visibility 0s .25s}
+.u475-sh.is-open .u475-mn{visibility:visible;transition:visibility 0s}
+.u475-it{display:flex;align-items:center;gap:12px;width:100%;height:47px;padding:0 10px;border:0;border-radius:14px;background:none;font-size:15px;font-weight:600;text-align:left;opacity:0;transform:translateY(-8px) scale(.97);filter:blur(3px);transition:opacity .12s,transform .2s,filter .12s}
+.u475-it:active{background:var(--ux-surface-3)}
+.u475-sh.is-open .u475-it{opacity:1;transform:none;filter:none;transition:opacity .3s var(--ux-ease),transform .5s cubic-bezier(.34,1.5,.5,1),filter .3s;transition-delay:calc(var(--i)*45ms + 110ms)}
+.u475-it i,.lenh i{flex:none;display:grid;place-items:center;width:32px;height:32px;border-radius:10px;background:color-mix(in srgb,var(--ux-accent) 20%,transparent);color:var(--link)}
+.bt svg,.u475-it i svg,.lenh i svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+/* Lucian UX/UI Prompt #039 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#039 */
+.u039-tabs{position:relative;display:flex;margin-top:12px;padding:5px;border-radius:999px;background:var(--ux-surface);box-shadow:0 0 0 1px var(--ux-line)}
+.u039-pill{position:absolute;left:0;top:5px;bottom:5px;width:var(--w,80px);border-radius:999px;background:var(--ux-accent);transform:translateX(var(--x,5px));box-shadow:0 8px 16px -10px var(--ux-shadow-strong);transition:transform .5s var(--ux-spring),width .5s var(--ux-spring)}
+.u039-tab{position:relative;flex:1;height:44px;border:0;padding:0;border-radius:999px;background:none;font-size:14.5px;font-weight:650;color:var(--ux-ink-2);white-space:nowrap;transition:color .35s var(--ux-ease)}
+.u039-tab[aria-selected=true]{color:var(--ux-accent-ink)}
+.tiep{width:100%;margin-top:14px;padding:13px;border:0;border-radius:22px;background:var(--ux-surface-2);display:flex;gap:14px;align-items:center;text-align:left}
+.tiep:active{transform:scale(.985)}.tiep{transition:transform .3s var(--ux-spring)}
+.anhnho{position:relative;flex:none;width:118px;height:67px;border-radius:14px;overflow:hidden;background:#CD5352}
+.tiep small{display:block;font-size:12.5px;color:var(--ux-ink-2)}.tiep b{display:block;font-size:16.5px;font-weight:650}
+.vach{display:block;height:4px;margin-top:8px;border-radius:2px;background:var(--ux-surface-3);overflow:hidden}.vach i{display:block;height:100%;background:var(--ux-accent)}
+.tieude{display:flex;align-items:center;justify-content:space-between;margin:10px 0 4px}.tieude h2{margin:0 4px}
+.nutchu{min-height:44px;padding:0 6px;border:0;background:none;color:var(--link);font-size:15px;font-weight:600}
+.ds{position:relative}
+.hang{display:flex;align-items:center;gap:13px;min-height:66px;padding:0 4px 0 14px;margin-bottom:8px;border-radius:18px;background:var(--ux-surface);transition:transform .55s var(--ux-spring),opacity .35s var(--ux-ease)}
+.hang.bay{transform:translateX(-110%)!important;opacity:0;transition:transform .35s cubic-bezier(.5,0,.75,0),opacity .3s}
+.hang>button.mo{flex:1;min-width:0;min-height:66px;display:flex;align-items:center;gap:13px;border:0;padding:0;background:none;text-align:left}
+.hang b{display:block;font-size:16px;font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hang small{display:block;margin-top:1px;font-size:12.5px;color:var(--ux-ink-2)}
+.hang .ic{flex:none;width:30px;height:30px}
+.ba{flex:none;width:44px;height:44px;border:0;border-radius:50%;background:none;color:var(--ux-ink-2)}.ba svg{width:20px;height:20px;fill:currentColor;display:block;margin:auto}
+/* Lucian UX/UI Prompt #014 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#014 */
+.u014-box{position:relative;display:block;width:26px;height:26px;flex:none;border-radius:50%;box-shadow:inset 0 0 0 2px var(--ux-line-2);transition:box-shadow .3s var(--ux-ease),transform .45s var(--ux-spring)}
+.u014-box::before{content:"";position:absolute;inset:0;border-radius:50%;background:var(--ux-accent);transform:scale(0);transition:transform .45s var(--ux-spring)}
+.u014-box svg{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke:var(--ux-accent-ink);stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round}
+.u014-box path{stroke-dasharray:18;stroke-dashoffset:18;transition:stroke-dashoffset .35s var(--ux-ease)}
+[aria-pressed=true]>.u014-box,[aria-checked=true]>.u014-box{box-shadow:none}
+[aria-pressed=true]>.u014-box::before,[aria-checked=true]>.u014-box::before{transform:scale(1)}
+[aria-pressed=true]>.u014-box path,[aria-checked=true]>.u014-box path{stroke-dashoffset:0;transition-delay:.12s}
+.o{display:none;flex:none;width:44px;height:44px;margin-left:-9px;padding:9px;border:0;background:none}
+.chon .o{display:block}.chon .ba,.chon .thay{display:none}
+.thay{flex:none;width:20px;height:20px}
+.anh{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:8px}
+.anh button{position:relative;height:92px;border:0;padding:0;border-radius:18px;overflow:hidden;background:var(--ux-surface-2);transition:transform .35s var(--ux-spring),opacity .2s}
+.anh button.away{opacity:0}.anh svg,.u061-img svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+/* Lucian UX/UI Prompt #343 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#343 */
+.u343-up{position:absolute;right:16px;bottom:98px;z-index:6;width:52px;height:52px;border:0;padding:0;border-radius:50%;background:var(--ux-ink);color:var(--ux-page);box-shadow:0 12px 24px -10px var(--ux-shadow-strong);opacity:0;transform:translateY(20px) scale(.6);pointer-events:none;transition:opacity .3s,transform .5s var(--ux-spring)}
+.u343-up.show{opacity:1;transform:none;pointer-events:auto}
+.u343-up svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.u343-ring{fill:none;stroke:var(--ux-accent);stroke-width:3;stroke-linecap:round;transform:rotate(-90deg);transform-origin:26px 26px}
+.u343-ar{fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;transition:opacity .2s}
+.u343-rk{opacity:0}.u343-rk .b{fill:currentColor}.u343-rk .w{fill:var(--ux-accent)}.u343-rk .f{fill:#FF922B;transform-box:fill-box;transform-origin:50% 0}
+.fly .u343-ar{opacity:0}.fly .u343-rk{opacity:1}.fly .f{animation:u343-fl .12s linear infinite alternate}
+@keyframes u343-fl{to{transform:scaleY(1.6)}}
+.xoaNhieu{position:absolute;left:16px;right:16px;bottom:96px;z-index:7;display:flex;gap:10px;padding:8px;border-radius:20px;background:var(--glass);backdrop-filter:blur(20px) saturate(1.6);-webkit-backdrop-filter:blur(20px) saturate(1.6);box-shadow:inset 0 0 0 1px var(--glass-line),0 20px 40px -20px var(--ux-shadow-strong);transform:translateY(160px);opacity:0;transition:transform .5s var(--ux-spring),opacity .25s}
+.xoaNhieu.on{transform:none;opacity:1}
+.bt{flex:1;min-height:46px;border:0;border-radius:14px;background:var(--ux-surface-2);font-size:15px;font-weight:650;display:flex;align-items:center;justify-content:center;gap:8px;transition:transform .35s var(--ux-spring)}
+.bt:active{transform:scale(.95)}.bt.chinh{background:var(--ux-accent);color:var(--ux-accent-ink)}.bt.xoa{background:#C0293A;color:#fff}
+.bt:disabled{opacity:.45}
+</style>
+<section class="man on" id="m0">
+ <div class="dau"><h1>Thư viện</h1>
+  <div class="u475-sh" id="them"><button type="button" class="u475-tg" aria-haspopup="menu" aria-expanded="false"><span class="u475-pi" aria-hidden="true"><svg class="p" viewBox="0 0 10 10"><path d="M5 1.5v7M1.5 5h7"/></svg><svg class="k" viewBox="0 0 10 10"><path d="m2 5.2 2 2 4-4.4"/></svg></span><span class="u475-lb">Thêm</span></button><div class="u475-mn" role="menu" aria-label="Thêm"></div></div>
+ </div>
+ <div class="u039-tabs" id="nguon" role="tablist" aria-label="Nguồn phim"><span class="u039-pill" aria-hidden="true"></span><button class="u039-tab" role="tab" aria-selected="true">PikPak</button><button class="u039-tab" role="tab" aria-selected="false">NAS</button><button class="u039-tab" role="tab" aria-selected="false">Telegram</button><button class="u039-tab" role="tab" aria-selected="false">Trên máy</button></div>
+ <button class="tiep" id="tiep" type="button"><span class="anhnho" aria-hidden="true"><svg viewBox="0 0 116 66" width="118" height="67"><path d="M0 0L62 0L28 66L0 66z" fill="#EF7168"/><path d="M62 0L116 0L116 26L46 32z" fill="#A14442"/><path d="M62 0L28 66M46 32L116 26" stroke="#1A0E0C" stroke-width="3" fill="none"/><circle cx="58" cy="33" r="16" fill="#1A0E0C"/><path d="M53 25v16l13-8z" fill="#FFF3DC"/></svg></span><span style="flex:1;min-width:0"><small>Tiếp tục xem</small><b>Phim mẫu, tập 3</b><small>Còn 38 phút, có phụ đề Việt</small><span class="vach"><i style="width:46%"></i></span></span></button>
+ <div class="tieude"><h2>Tất cả</h2><button class="nutchu" id="chonNhieu" type="button">Chọn nhiều</button></div>
+ <div class="ds" id="ds"></div>
+ <p class="chu">Tên phim và con số trong bản này là ví dụ.</p>
+</section>
+<button class="u343-up" id="len" type="button" aria-label="Về đầu trang"><svg viewBox="0 0 52 52" aria-hidden="true"><circle class="u343-ring" cx="26" cy="26" r="24"/><path class="u343-ar" d="M26 34V18M19 25l7-7 7 7"/><g class="u343-rk"><path class="f" d="M23 33h6l-3 7z"/><path class="b" d="M26 13c4 3 5 9 4 16h-8c-1-7 0-13 4-16z"/><circle class="w" cx="26" cy="22" r="2.2"/><path class="b" d="M22 26l-3 6h4zM30 26l3 6h-4z"/></g></svg></button>
+<div class="xoaNhieu" id="xoaNhieu" aria-hidden="true"><button class="bt" id="xemHet" type="button">Đã xem</button><button class="bt xoa" id="xoaHet" type="button">Xoá</button></div>
+
+<!-- ===== Tải về ===== -->
+<style>
+/* Lucian UX/UI Prompt #438 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#438 (nút đang tải thành xong) */
+.o-link{display:flex;gap:10px;margin-top:12px;padding:12px;background:var(--ux-surface);border-radius:20px}
+.o-link input{flex:1;min-width:0;height:46px;border:1px solid var(--ux-ink-3);border-radius:14px;background:var(--ux-page);color:var(--ux-ink);padding:0 13px;font:inherit;font-size:16px}
+.o-link input::placeholder{color:var(--ux-ink-3);opacity:1}
+.o-link .bt{flex:none;width:92px}
+.viec{display:flex;align-items:center;gap:12px;margin-bottom:10px;padding:14px 12px 14px 16px;border-radius:20px;background:var(--ux-surface)}
+.viec>div{flex:1;min-width:0}.viec b{display:block;font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.viec small{display:block;margin-top:7px;font-size:13px;color:var(--ux-ink-2);font-variant-numeric:tabular-nums}
+.tron{flex:none;width:46px;height:46px;border:0;border-radius:50%;background:var(--ux-surface-2);display:grid;place-items:center;transition:transform .4s var(--ux-spring)}
+.tron:active{transform:scale(.88)}.tron .u474-ic{color:var(--ux-ink)}
+/* Lucian UX/UI Prompt #474 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#474 */
+.u474-ic{position:relative;display:block;width:15px;height:17px;transform:translateX(1.5px);transition:transform .4s cubic-bezier(.5,0,.2,1)}
+.u474-ic i{position:absolute;inset:0;background:currentColor;transition:clip-path .38s cubic-bezier(.5,0,.2,1.2)}
+.u474-ic i:first-child{clip-path:polygon(0% 0%,50% 25%,50% 75%,0% 100%)}
+.u474-ic i:last-child{clip-path:polygon(50% 25%,100% 50%,100% 50%,50% 75%)}
+.is-play .u474-ic{transform:none}
+.is-play .u474-ic i:first-child{clip-path:polygon(4% 0%,36% 0%,36% 100%,4% 100%)}
+.is-play .u474-ic i:last-child{clip-path:polygon(64% 0%,96% 0%,96% 100%,64% 100%)}
+</style>
+<section class="man" id="m2">
+ <div class="dau"><h1>Tải về</h1></div>
+ <form class="o-link" id="timLink"><input id="link" aria-label="Dán link video" placeholder="Dán link video"><button class="bt chinh">Tìm</button></form>
+ <h2>Đang tải</h2><div id="viec"></div>
+ <p class="chu">Giữ app mở khi đang tải. Thoát ra thì tạm dừng, mở lại sẽ tải tiếp.</p>
+</section>
+<section class="man" id="m1"><div class="dau"><h1>Trình duyệt</h1></div><div class="the" style="margin-top:12px;padding:18px 16px;color:var(--ux-ink-2)">Màn này giữ như bản đang dùng, chỉ đổi màu và dùng chung thẻ báo, menu, thanh dưới kính mờ.</div></section>
+
+<!-- ===== Cài đặt ===== -->
+<style>
+.dong{display:flex;align-items:center;gap:12px;width:100%;min-height:58px;padding:0;border:0;border-bottom:1px solid var(--ux-line);background:none;text-align:left;font-size:16px}
+.dong:last-child{border-bottom:0}.dong>span:first-child{flex:1}.dong small{color:var(--ux-ink-2);font-size:14px}
+/* Lucian UX/UI Prompt #013 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#013 (thu nhỏ còn 58 x 32) */
+.u013-sw{position:relative;flex:none;width:58px;height:32px;border:0;padding:0;border-radius:999px;background:var(--ux-surface-3);touch-action:none;box-shadow:inset 0 1px 3px rgba(0,0,0,.14),inset 0 0 0 1px var(--ux-line);transition:box-shadow .5s var(--ux-ease)}
+.u013-sw::after{content:"";position:absolute;inset:-8px}
+.u013-sw::before{content:"";position:absolute;inset:0;border-radius:inherit;background:var(--ux-accent);opacity:0;transition:opacity .45s var(--ux-ease)}
+.u013-sw.is-on::before{opacity:1}
+.u013-knob{position:absolute;z-index:1;top:3px;left:3px;width:26px;height:26px;border-radius:999px;background:#fff;display:grid;place-items:center;box-shadow:0 3px 7px -2px rgba(0,0,0,.35),0 0 0 .5px rgba(0,0,0,.06);transition:left .5s var(--ux-spring),width .32s var(--ux-ease)}
+.is-on .u013-knob{left:29px}
+.is-stretch .u013-knob{width:37px;transition:left .5s var(--ux-spring),width .18s var(--ux-ease)}
+.is-on.is-stretch .u013-knob{left:18px}
+.is-drag .u013-knob{transition:width .2s var(--ux-ease)}
+.u013-knob svg{width:15px;height:15px;fill:none;stroke-width:3.4;stroke-linecap:round;stroke-linejoin:round}
+.u013-x{stroke:#8E857F;stroke-dasharray:14;transition:stroke-dashoffset .3s var(--ux-ease) .1s}
+.u013-v{stroke:#B23F38;stroke-dasharray:20;stroke-dashoffset:20;transition:stroke-dashoffset .35s var(--ux-ease)}
+[data-mau=tim] .u013-v{stroke:#C42E73}
+.is-on .u013-x{stroke-dashoffset:14;transition-delay:0s}.is-on .u013-v{stroke-dashoffset:0;transition-delay:.18s}
+</style>
+<section class="man" id="m3">
+ <div class="dau"><h1>Cài đặt</h1></div>
+ <h2>Dịch phụ đề</h2>
+ <div class="the" style="padding:14px 16px 4px"><div style="margin-bottom:10px">Dịch bằng</div>
+  <div class="u416-tl" id="dich" role="tablist" aria-label="Bộ dịch"><span class="u416-th" aria-hidden="true"></span><button class="u416-tab" role="tab" aria-selected="true">Gemini</button><button class="u416-tab" role="tab" aria-selected="false">Groq</button><button class="u416-tab" role="tab" aria-selected="false">PikPak</button></div>
+  <p class="chu" id="dichNoi" style="margin:10px 0 12px">Dùng được bảng tên riêng.</p></div>
+ <h2>Xem phim</h2>
+ <div class="the" id="cong"></div>
+ <h2>Khác</h2>
+ <div class="the"><button class="dong" id="doToc" type="button"><span>Đo tốc độ</span><small>PikPak, NAS, Telegram</small></button><button class="dong" id="xoaChuyen" type="button"><span style="color:var(--link)">Xoá phụ đề đã lưu</span><small>86 file</small></button></div>
+</section>
+
+<!-- ===== Thanh dưới, kính mờ ===== -->
+<style>
+/* Kính mờ theo Lucian UX/UI Prompt #212, #474 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#212 */
+.duoi{position:absolute;left:10px;right:10px;bottom:12px;z-index:8;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:6px;border-radius:28px;background:var(--glass);backdrop-filter:blur(22px) saturate(1.7);-webkit-backdrop-filter:blur(22px) saturate(1.7);box-shadow:inset 0 0 0 1px var(--glass-line),0 24px 44px -26px var(--ux-shadow-strong)}
+.duoi .vet{position:absolute;top:6px;bottom:6px;left:6px;width:calc((100% - 12px)/4);border-radius:22px;background:color-mix(in srgb,var(--ux-accent) 24%,transparent);transform:translateX(calc(var(--t,0)*100%));transition:transform .5s var(--ux-spring)}
+.duoi button{position:relative;height:54px;border:0;background:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:11.5px;font-weight:600;color:var(--ux-ink-2)}
+.duoi button[aria-current]{color:var(--link)}
+.duoi svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;transition:transform .5s var(--ux-spring)}
+.duoi button[aria-current] svg{transform:translateY(-1px) scale(1.08)}
+</style>
+<nav class="duoi" id="duoi" aria-label="Màn chính"><span class="vet" aria-hidden="true"></span>
+ <button aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h5v14H4zM9 5h5v14H9zM15 6l4-1 3 13-4 1z"/></svg>Thư viện</button>
+ <button><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg>Trình duyệt</button>
+ <button><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M4 20h16"/></svg>Tải về</button>
+ <button><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>Cài đặt</button></nav>
+
+<!-- ===== Thẻ báo ===== -->
+<style>
+/* Lucian UX/UI Prompt #435 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#435 */
+.u435-rg{position:absolute;left:14px;right:14px;bottom:94px;height:0;z-index:29}
+.u435-t{position:absolute;left:0;right:0;bottom:0;height:58px;display:flex;align-items:center;gap:11px;padding:0 8px 0 14px;border-radius:18px;background:var(--ux-surface-2);box-shadow:0 0 0 1px var(--ux-line-2),0 14px 30px -14px var(--ux-shadow-strong);transform-origin:50% 100%;transform:translate3d(var(--x,0px),var(--y,0px),0) scale(var(--s,1));opacity:var(--o,1);transition:transform .62s cubic-bezier(.3,1.42,.52,1),opacity .3s var(--ux-ease);touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.u435-t.is-drag{transition:opacity .3s var(--ux-ease)}.u435-t>*{transition:opacity .25s var(--ux-ease)}.u435-t.is-back>*{opacity:0}
+.u435-ic{position:relative;flex:none;width:24px;height:24px}
+.u435-ic>span{position:absolute;inset:0;border-radius:50%;display:grid;place-items:center;transition:opacity .25s var(--ux-ease),transform .45s cubic-bezier(.34,1.6,.5,1)}
+.u435-ic .ok{background:var(--ok);color:var(--ok-ink)}.u435-ic .bk{background:var(--ux-surface-3);opacity:0;transform:scale(.4) rotate(-90deg)}
+.u435-ic svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round}
+.u435-ic .ok path{stroke-dasharray:18;stroke-dashoffset:0;animation:u435-draw .4s var(--ux-ease) .22s backwards}
+.u435-t.is-in .ok{animation:u435-pop .5s cubic-bezier(.34,1.7,.5,1) .08s both}
+@keyframes u435-draw{from{stroke-dashoffset:18}}@keyframes u435-pop{from{transform:scale(.3)}}
+.is-undo .u435-ic .ok{opacity:0;transform:scale(.4) rotate(90deg);animation:none}.is-undo .u435-ic .bk{opacity:1;transform:none}
+.u435-tx{flex:1;min-width:0;display:grid}
+.u435-tx b{grid-area:1/1;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:opacity .25s var(--ux-ease),transform .35s var(--ux-ease)}
+.u435-tx b+b,.is-undo .u435-tx b:first-child{opacity:0;transform:translateY(7px)}.is-undo .u435-tx b+b{opacity:1;transform:none}
+.u435-un{flex:none;height:44px;padding:0 13px;border:0;border-radius:12px;background:none;font-size:15px;font-weight:700;color:var(--link)}
+.is-undo .u435-un{opacity:0;pointer-events:none}
+.u435-pb{position:absolute;left:18px;right:18px;bottom:0;height:2px;border-radius:2px;overflow:hidden}.u435-pb i{display:block;height:100%;background:var(--ok);opacity:.75;transform-origin:0 50%;animation:u435-pb linear forwards}
+@keyframes u435-pb{to{transform:scaleX(0)}}
+</style>
+<section class="u435-rg" id="bao" aria-label="Thẻ báo" aria-live="polite"></section>
+
+<!-- ===== Trình phát, thu nhỏ ===== -->
+<style>
+/* Lucian UX/UI Prompt #347 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#347 */
+.phat{position:absolute;inset:0;z-index:20;background:#050303;color:#fff;visibility:hidden;opacity:0;transition:opacity .3s,visibility 0s .3s;padding:10px 18px}
+.phat.on{visibility:visible;opacity:1;transition:opacity .3s}
+.phat .hd{display:flex;align-items:center;gap:8px;height:48px}.phat .hd b{flex:1;min-width:0;font-size:16px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nb{flex:none;width:46px;height:46px;border:0;border-radius:50%;background:none;color:#fff;display:grid;place-items:center}
+.nb:active{background:rgba(255,255,255,.14)}
+.nb svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.phim{flex:none;padding:7px 13px;border-radius:99px;background:var(--ux-accent);color:var(--ux-accent-ink);font-size:13.5px;font-weight:700}
+.dk{position:absolute;left:0;right:0;padding:0 22px}
+.u347-vid{position:absolute;left:0;top:0;transform-origin:0 0;border-radius:var(--r,0);overflow:hidden;background:#0B0706;touch-action:none;box-shadow:0 18px 30px -12px rgba(0,0,0,var(--sh,0));z-index:21;user-select:none;-webkit-user-select:none}
+.canh{position:absolute;inset:0;background:linear-gradient(#FFC48A 0,#EF7168 46%,#A14442 58%,#3A1D1B 59%,#170B0A);filter:brightness(var(--sang,1))}
+.canh::before{content:"";position:absolute;left:62%;top:26%;width:20%;aspect-ratio:1;border-radius:50%;background:radial-gradient(#FFF3DC,#FFDC9A 55%,rgba(255,212,120,0) 72%);animation:u347-sun 9s ease-in-out infinite alternate}
+.canh::after{content:"";position:absolute;left:-20%;right:-20%;top:59%;bottom:0;background:repeating-linear-gradient(170deg,rgba(255,255,255,.08) 0 2px,transparent 2px 12px);animation:u347-wave 3s linear infinite}
+@keyframes u347-sun{to{transform:translateY(16px)}}@keyframes u347-wave{to{transform:translateX(24px)}}
+.dung .canh::before,.dung .canh::after{animation-play-state:paused}
+.pd{position:absolute;left:8px;right:8px;bottom:12px;text-align:center;font-size:18px;font-weight:650;color:#fff;text-shadow:0 1px 3px #000,0 0 6px #000}.pd small{display:block;font-size:13px;font-weight:500;color:#FFE9CF}
+.u347-ov{position:absolute;inset:0;display:flex;align-items:center;justify-content:space-evenly;background:rgba(0,0,0,.45);opacity:0;pointer-events:none;transition:opacity .25s;color:#fff}
+.is-ov .u347-ov{opacity:1;pointer-events:auto}
+.u347-ov button{width:104px;height:104px;border:0;border-radius:50%;background:rgba(255,255,255,.2);color:#fff;display:grid;place-items:center}
+.u347-ov .u474-ic{transform:scale(2.2)}.u347-ov svg{width:52px;height:52px;fill:none;stroke:#fff;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.u347-tab{position:absolute;top:0;width:28px;height:60px;border:0;padding:0;background:var(--ux-ink);color:var(--ux-page);display:grid;place-items:center;font-size:19px;font-weight:800;z-index:22;opacity:0;pointer-events:none;transition:opacity .2s}.u347-tab.on{opacity:1;pointer-events:auto}
+.muc{position:absolute;top:50%;left:50%;width:170px;height:46px;margin:-23px 0 0 -85px;border-radius:23px;background:rgba(20,12,11,.62);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);overflow:hidden;opacity:0;transform:scale(.9);transition:opacity .25s,transform .4s var(--ux-spring);pointer-events:none;color:#fff}
+.muc.on{opacity:1;transform:none}.muc i{position:absolute;inset:0;background:#EF7168;transform-origin:0 50%;transform:scaleX(var(--m,.5))}.muc svg{position:absolute;left:13px;top:12px;width:22px;height:22px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.muc b{position:absolute;right:15px;top:0;line-height:46px;font-size:15px;font-variant-numeric:tabular-nums}
+/* Lucian UX/UI Prompt #017 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#017 */
+.u017-track{position:relative;height:8px;margin:58px 0 0;border-radius:999px;background:#4A3430;cursor:pointer;touch-action:none}.u017-track::before{content:"";position:absolute;inset:-18px 0}
+.u017-fill{position:absolute;left:0;top:0;bottom:0;width:calc(var(--v)*100%);border-radius:inherit;background:#EF7168}
+.u017-thumb{position:absolute;left:calc(var(--v)*100%);top:50%;width:24px;height:24px;margin:-12px 0 0 -12px;border-radius:50%;background:#FFF3DC;transition:transform .35s var(--ux-spring),box-shadow .3s var(--ux-ease)}
+.is-keo .u017-thumb{transform:scale(1.2);box-shadow:0 0 0 9px rgba(239,113,104,.28)}
+.u017-bub{position:absolute;left:calc(var(--v)*100%);bottom:24px;transform-origin:50% 100%;transform:translateX(-50%) rotate(var(--tilt,0deg)) scale(var(--bs,0));opacity:0;transition:transform .55s var(--ux-spring),opacity .2s;pointer-events:none}
+.is-keo .u017-bub{--bs:1.05;opacity:1;transition:transform .12s linear,opacity .15s}
+.u017-bub span{display:block;padding:8px 13px;border-radius:13px;background:#FFF3DC;color:#1A0E0C;font-size:16px;font-weight:750;white-space:nowrap;font-variant-numeric:tabular-nums}.u017-bub::after{content:"";position:absolute;left:50%;bottom:-5px;width:12px;height:12px;margin-left:-6px;border-radius:2px;background:#FFF3DC;transform:rotate(45deg)}
+.gio{display:flex;justify-content:space-between;margin-top:16px;font-size:13px;color:#E3D2BF;font-variant-numeric:tabular-nums}
+.nutp{display:flex;align-items:center;justify-content:center;gap:30px;margin-top:20px}.nutp .nb{width:60px;height:60px}.nutp .nb svg{width:32px;height:32px}
+.u474-pl{flex:none;display:grid;place-items:center;width:78px;height:78px;border:0;border-radius:50%;background:#EF7168;color:#1A0E0C;transition:transform .5s cubic-bezier(.34,1.8,.5,1)}.u474-pl:active{transform:scale(.9);transition-duration:.12s}.u474-pl .u474-ic{width:25px;height:28px}
+.hangp{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:26px}.hangp .bt{background:rgba(255,243,220,.12);color:#fff}
+.meo{margin-top:16px;text-align:center;font-size:13px;color:#CDB9A8}
+</style>
+<div class="phat" id="phat"><div class="hd"><button class="nb" id="nho" type="button" aria-label="Thu nhỏ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg></button><b id="tenPhim">Phim mẫu, tập 3</b><span class="phim">AI · PikPak</span></div>
+ <div class="dk" id="dk"><div class="u017-track" id="tua"><span class="u017-fill"></span><span class="u017-bub" aria-hidden="true"><span></span></span><span class="u017-thumb" role="slider" tabindex="0" aria-label="Chỗ đang xem" aria-valuemin="0" aria-valuemax="4224"></span></div><div class="gio"><span id="g1"></span><span id="g2"></span></div>
+ <div class="nutp"><button class="nb" id="lui" type="button" aria-label="Lùi 10 giây"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 6l-7 6 7 6zM20 6l-7 6 7 6z"/></svg></button><button class="u474-pl" id="choi" type="button" aria-label="Tạm dừng"><span class="u474-ic" aria-hidden="true"><i></i><i></i></span></button><button class="nb" id="toi" type="button" aria-label="Tới 10 giây"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 6l7 6-7 6zM4 6l7 6-7 6z"/></svg></button></div>
+ <div class="hangp"><button class="bt" id="tocdo" type="button">Tốc độ 1x</button><button class="bt" id="phude" type="button">Phụ đề</button><button class="bt" id="tapke" type="button">Tập kế</button></div>
+ <p class="meo">Vuốt dọc: trái chỉnh sáng, phải chỉnh tiếng.</p></div></div>
+<div class="u347-vid" id="vid" tabindex="0" role="group" aria-label="Hình phim" hidden><div class="canh"></div><div class="pd" id="pd">Mình về bây giờ nhé?<small>そろそろ帰ろうか。</small></div><div class="muc" id="muc" aria-hidden="true"><i></i><svg viewBox="0 0 24 24"><path></path></svg><b></b></div><div class="u347-ov"><button id="ovChoi" type="button" aria-label="Phát hoặc dừng"><span class="u474-ic"><i></i><i></i></span></button><button id="ovTo" type="button" aria-label="Mở to"><svg viewBox="0 0 30 30"><path d="M8 13V8h5M22 17v5h-5M8 8l6 6M22 22l-6-6"/></svg></button><button id="ovTat" type="button" aria-label="Tắt phim"><svg viewBox="0 0 30 30"><path d="M9 9l12 12M21 9L9 21"/></svg></button></div></div>
+<button class="u347-tab" id="keoRa" type="button" aria-label="Kéo phim ra lại"></button>
+
+<!-- ===== Bảng trượt từ dưới ===== -->
+<style>
+/* Lucian UX/UI Prompt #336 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#336 */
+.mo-toi{position:absolute;inset:0;z-index:30;background:#000;opacity:calc(.5*var(--p,0));pointer-events:none}.mo-toi.on{pointer-events:auto}
+.u336-sh{position:absolute;left:0;right:0;top:100%;z-index:31;padding:0 16px 60px;border-radius:28px 28px 0 0;background:var(--ux-surface);box-shadow:0 -8px 30px -10px rgba(0,0,0,.35);visibility:hidden}
+.u336-hd{padding:24px 4px 10px;margin:0 -16px;padding-inline:20px;touch-action:none;user-select:none;-webkit-user-select:none;position:relative}.u336-hd::before{content:"";position:absolute;left:50%;top:9px;width:38px;height:5px;margin-left:-19px;border-radius:3px;background:var(--ux-line-2)}
+.u336-hd b{display:block;font-size:18px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.u336-hd small{font-size:13px;color:var(--ux-ink-2)}
+.lenh{display:flex;align-items:center;gap:13px;width:100%;min-height:54px;padding:0 4px;border:0;border-radius:14px;background:none;font-size:16px;text-align:left}.lenh:active{background:var(--ux-surface-2)}.lenh.do i{background:rgba(192,41,58,.2);color:var(--link)}.lenh em{margin-left:auto;font-style:normal}
+/* Lucian UX/UI Prompt #277 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#277 */
+.u277{position:relative;height:330px;max-width:340px;margin:0 auto;color:var(--ux-ink)}
+.u277-sv{position:absolute;left:50%;top:6px;width:260px;height:210px;margin-left:-130px;overflow:visible}.u277-tl{font-size:10.5px;font-weight:700;fill:var(--ux-ink-2);text-anchor:middle}
+.u277-nd{transition:opacity .4s}.is-idle .u277-nd,.is-idle .u277-ro{opacity:0}
+.u277-ro{position:absolute;left:0;right:0;top:160px;text-align:center;pointer-events:none}.u277-num{font-size:32px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}.u277-ph{margin-top:4px;font-size:13px;color:var(--ux-ink-2)}
+.u277-go{position:absolute;left:50%;top:136px;width:94px;height:94px;margin:-47px 0 0 -47px;border:0;border-radius:50%;background:var(--ux-accent);color:var(--ux-accent-ink);font-size:18px;font-weight:800;transition:transform .45s cubic-bezier(.3,1.4,.5,1),opacity .3s,top .45s,width .45s,height .45s,margin .45s,border-radius .45s,font-size .3s}
+.is-idle .u277-go{animation:u277-pu 1.8s ease-in-out infinite}@keyframes u277-pu{50%{box-shadow:0 0 0 14px color-mix(in srgb,var(--ux-accent) 22%,transparent)}}
+.is-run .u277-go{transform:scale(.2);opacity:0;pointer-events:none}.is-done .u277-go{top:236px;width:120px;height:44px;margin:-10px 0 0 -60px;border-radius:99px;font-size:15px}
+.u277-kq{position:absolute;left:0;right:0;bottom:0;text-align:center;font-size:14px;color:var(--ux-ink-2)}
+</style>
+<div class="mo-toi" id="moToi"></div>
+<section class="u336-sh" id="bang" role="dialog" aria-modal="true" aria-labelledby="bangTen"><div class="u336-hd" id="bangHd"><b id="bangTen"></b><small id="bangPhu"></small></div><div id="bangRuot"></div></section>
+
+<!-- ===== Hộp xoá ===== -->
+<style>
+/* Lucian UX/UI Prompt #436 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#436 */
+.u436{position:absolute;inset:0;z-index:35;display:grid;place-items:center;background:rgba(0,0,0,.5);transition:opacity .25s}
+.u436-d{width:300px;padding:22px 20px 20px;border-radius:24px;background:var(--ux-surface);box-shadow:0 0 0 1px var(--ux-line-2),0 28px 56px -24px var(--ux-shadow-strong);transition:transform .55s cubic-bezier(.3,1.45,.5,1),opacity .3s var(--ux-ease)}
+.u436.is-pre{opacity:0}.u436.is-pre .u436-d{transform:translateY(14px) scale(.9);opacity:0;transition:transform .32s cubic-bezier(.5,0,.75,0),opacity .26s}
+.u436-ic{width:62px;height:62px;margin-bottom:15px;border-radius:19px;display:grid;place-items:center;background:color-mix(in srgb,#C0293A 20%,transparent);color:var(--link)}
+.u436-ic svg{width:39px;height:39px;overflow:visible;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.lid{transform-box:view-box;transform-origin:6px 9.5px}.bd{transform-box:view-box;transform-origin:16px 27px}.doc{opacity:0}.doc path{fill:var(--ux-surface);stroke-width:1.5}
+.is-del .lid{animation:u436-lid 1.25s cubic-bezier(.3,1.3,.5,1)}.is-del .doc{animation:u436-doc 1.25s cubic-bezier(.5,0,.6,1)}.is-del .bd{animation:u436-bd 1.25s ease-out}
+@keyframes u436-lid{0%{transform:none}22%,58%{transform:rotate(-38deg)}74%{transform:rotate(7deg)}86%,100%{transform:none}}
+@keyframes u436-doc{0%,14%{opacity:0;transform:translateY(-14px) rotate(-8deg)}26%{opacity:1;transform:translateY(-12px) rotate(-4deg)}52%{opacity:1;transform:translateY(9px) rotate(0)}60%,100%{opacity:1;transform:translateY(14px)}}
+@keyframes u436-bd{0%,72%{transform:none}80%{transform:scale(1.07,.9)}90%{transform:scale(.97,1.04)}100%{transform:none}}
+.u436 h3{font-size:18px;font-weight:700}.u436 p{margin:6px 0 18px;font-size:15px;color:var(--ux-ink-2)}.u436-bs{display:flex;gap:9px}
+/* Lucian UX/UI Prompt #061 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#061 */
+.u061-scrim{position:absolute;inset:0;z-index:36;background:#0B0706;opacity:0;pointer-events:none;transition:opacity .45s}.u061-scrim.on{opacity:var(--so,1);pointer-events:auto}
+.u061-view{position:absolute;z-index:37;left:0;top:0;width:100%;height:100%;overflow:hidden;visibility:hidden;touch-action:none}.u061-view.on{visibility:visible}
+.u061-img{position:absolute;inset:0;transform-origin:0 0;transition:transform .45s var(--ux-ease)}.u061-img.now{transition:none}
+.u061-ui{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .3s;color:#fff}.u061-view.ready .u061-ui{opacity:1}
+.u061-x{position:absolute;right:14px;top:14px;width:46px;height:46px;border:0;border-radius:50%;display:grid;place-items:center;background:rgba(0,0,0,.45);color:#fff;pointer-events:auto}.u061-x svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round}
+.u061-cap{position:absolute;left:18px;right:18px;bottom:26px;display:flex;justify-content:space-between;align-items:center;font-weight:650;text-shadow:0 1px 10px rgba(0,0,0,.6)}
+</style>
+<div class="u436 is-pre" id="hop" hidden><div class="u436-d" role="alertdialog" aria-labelledby="hopT" aria-describedby="hopP" tabindex="-1"><div class="u436-ic" aria-hidden="true"><svg viewBox="0 0 32 32"><defs><clipPath id="hopc"><rect x="-10" y="-30" width="52" height="40.5"/></clipPath></defs><g clip-path="url(#hopc)"><g class="doc"><path d="M12.5 -1.5h5l3 3v8h-8z"/><path d="M14.5 3.5h3.5M14.5 6h3.5" stroke-width="1.2"/></g></g><g class="lid"><path d="M5.5 9.5h21"/><path d="M12.5 9V7a1.5 1.5 0 0 1 1.5-1.5h4A1.5 1.5 0 0 1 19.5 7v2"/></g><g class="bd"><path d="M8 10.5l1.3 14.6a2.4 2.4 0 0 0 2.4 2.2h8.6a2.4 2.4 0 0 0 2.4-2.2L24 10.5"/><path d="M13.5 15v7.5M18.5 15v7.5"/></g></svg></div><h3 id="hopT"></h3><p id="hopP"></p><div class="u436-bs"><button class="bt" id="hopKhong" type="button">Huỷ</button><button class="bt xoa" id="hopCo" type="button">Xoá</button></div></div></div>
+<div class="u061-scrim" id="anhNen"></div>
+<div class="u061-view" id="anhXem" role="dialog" aria-modal="true" aria-label="Xem ảnh"><div class="u061-img"></div><div class="u061-ui"><button class="u061-x" type="button" aria-label="Đóng"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button><div class="u061-cap"><span></span><span></span></div></div></div>
+ </main>
+
+<!-- ===== Bảng chọn 8 nhóm ===== -->
+<style>
+.bangchon{display:flex;flex-direction:column;min-height:0}
+.bangchon h2{font-size:19px;font-weight:700;margin-bottom:4px}
+.mucchon{display:flex;align-items:center;gap:6px;border-bottom:1px solid var(--ux-line)}.mucchon:last-of-type{border:0}
+.mucchon .tick{flex:none;width:46px;height:58px;padding:0 10px;border:0;background:none}
+.mucchon .di{flex:1;min-width:0;min-height:58px;border:0;background:none;padding:6px 0;text-align:left}
+.mucchon b{display:block;font-size:15.5px;font-weight:650}.mucchon small{display:block;font-size:13px;color:var(--ux-ink-2)}
+.xem{color:var(--link);font-size:14px;font-weight:650;flex:none;border:0;background:none;min-width:52px;min-height:44px}
+@media(min-width:900px) and (min-height:640px){.bangchon{width:380px;overflow-y:auto;padding:18px 0}}
+@media(max-width:899px),(max-height:639px){.bangchon{position:fixed;inset:auto 0 0;z-index:60;max-height:88%;overflow-y:auto;padding:20px 16px 24px;border-radius:28px 28px 0 0;background:var(--ux-surface);box-shadow:0 -20px 60px rgba(0,0,0,.5);transform:translateY(105%);visibility:hidden;transition:transform .5s cubic-bezier(.3,1.1,.4,1),visibility 0s .4s}.bangchon.on{transform:none;visibility:visible;transition:transform .5s cubic-bezier(.3,1.1,.4,1)}}
+.nhay{animation:nhay 1s ease-in-out 2}@keyframes nhay{50%{box-shadow:0 0 0 4px var(--link)}}
+</style>
+<aside class="bangchon" id="chon8" aria-label="Chọn mẫu"><h2>Chọn mẫu anh thích</h2><p class="chu" style="margin:0 0 8px">Bấm Thử để tới đúng chỗ. Đánh dấu cái nào muốn đưa vào app, rồi chép gửi em.</p><div id="ds8"></div><div style="display:flex;gap:10px;margin-top:14px"><button class="bt chinh" id="chep" type="button">Chép lựa chọn</button><button class="bt" id="dong8" type="button">Đóng</button></div><p class="chu" id="chepRa" aria-live="polite"></p></aside>
+ </div>
+</div>
+<script src="app.js"></script>
+</body>
+</html>

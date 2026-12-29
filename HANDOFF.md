@@ -4,7 +4,7 @@ Bàn giao cho phiên làm app iPhone. Viết 22/12/2026 11:30. **Đọc mục 0 
 Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ ghi tên secret.
 
 ## 0. Trạng thái
-- **Đang chờ Sơn chọn màu (29/12):** mô phỏng màu theo icon rồng, nền tối (A) hay nền kem (B), xem mục 50. Chưa viết vào app.
+- **Đang chờ Sơn chọn (29/12):** màu theo icon rồng (mục 50) và nhóm mẫu Lucian (mục 51), đã có trang mô phỏng bấm thử. Chưa viết vào app.
 - **Bản mới nhất: Bản 19** (29/12 08:31, thẻ `ban-19`, commit `28afb92`, CFBundleVersion 19, 56,5 MB, đã mở gói kiểm; Sơn 07:48: "Build"). Gồm mục 49: PikPak nghe và dịch nhận đúng bản dịch máy chủ gửi về; phim đứng quá 20 giây thì ngắt kết nối. Releases còn 17, 18, 19. **ĐANG CHỜ SƠN THỬ** và gửi số đo. Bản 20 phải chờ Sơn nói "build".
 - **Bản 18** (29/12 05:38, thẻ `ban-18`, commit `63ec6a8`, CFBundleVersion 18, 56,5 MB, đã mở gói kiểm; Sơn 04:54: "BUILD"). Gồm mục 48: PikPak nghe và dịch hiện chữ ngay, bớt chờ, nút Chép số đo. Sơn thử 06:10: vẫn chậm, số đo ở mục 49.
 - **Bản 17** (28/12 21:57, thẻ `ban-17`, commit `f0c7efd`, CFBundleVersion 17, 56,4 MB, đã mở gói kiểm; Sơn 21:43: "build"). Gồm mục 46 (hết văng khi tìm SubtitleCat trong trình phát) và mục 47. **CÒN CHỜ SƠN THỬ** danh sách cuối mục 47.
@@ -799,3 +799,9 @@ Số đo: 132 mảnh chốt đều đếm là "gốc", 0 "dịch", không có ch
 - **A, nền tối:** nền `#130D0C`, thẻ `#201716`, nút phụ `#2E211F`, viền `#483532`, chữ `#FFF3DC`, chữ phụ `#CDB9A8`, nút chính `#EF7168`, chữ bấm `#FF9086`, thư mục `#EBC994`, thanh dưới `#181110`, nền ảnh `#4A3430`, viền ô `#8A6C64`.
 - **B, nền kem:** `#FFF3DC`, `#FFFCF5`, `#FBE0CC`, `#E8D5BA`, `#1A0E0C`, `#6A5247`, `#EF7168`, `#AD3634`, chữ thay tím `#8C5A17`, `#FFF9EC`, `#EBC4AE`, `#9A7F6E`; thanh tiến độ `#D9544D`; biểu tượng có viền đen như icon.
 - **Khi viết:** chữ trên nút san hô phải là đen `#1A0E0C` (chữ trắng chỉ đạt 2,9:1): thêm `Palette.onAccent`, thay mọi `.white` đi cùng `accentButton`. Nút xoá dùng `#B3202C` chữ trắng. Biểu tượng phim, thư mục đổi sang loại tô đặc. Trình phát luôn nền đen. A chỉ cần đổi `Theme.swift` và chữ trên nút; B phải bỏ `preferredColorScheme(.dark)` và rà các chỗ ghi thẳng `.white`.
+
+## 51. Mô phỏng giao diện Lucian (Sơn 29/12 09:56: "làm mô phỏng cho anh trước giao diện lucian trước đi, làm lại màu để tính tiếp"), CHƯA VIẾT VÀO APP
+- Trang bấm thử được, nguồn ở `research/mockup-lucian/` (`index.html`, `app.js`). Có nút đổi màu Tối, Kem (mục 50) và Tím cũ, bảng "Chọn mẫu" 8 nhóm để đánh dấu và chép lựa chọn.
+- Mẫu Lucian (MIT, giữ dòng ghi nguồn khi viết sang Swift): 1 công tắc #013, dấu chọn #014; 2 thanh chọn #039, #416; 3 thẻ báo #435; 4 menu #475, bảng dưới #336, hộp xoá #436; 5 danh sách vào từng dòng #039, về đầu trang #343; 6 trình phát #474, tua #017, thu nhỏ ném về góc #347; 7 xem ảnh #061, đồng hồ #277; 8 kính mờ theo #212, #474.
+- Khi viết sang SwiftUI: lấy đúng thời gian và độ nảy trong CSS của từng mẫu; tôn trọng Reduce Motion; thêm Lucian vào màn Giới thiệu.
+- Chờ Sơn chọn nhóm và màu.
