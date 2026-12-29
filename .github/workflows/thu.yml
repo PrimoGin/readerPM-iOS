@@ -130,7 +130,7 @@ jobs:
           fi
           if [[ "$BAI" == *cầm\ dọc* ]]; then
             cp research/tieng/chuong.mkv "$(xcrun simctl get_app_container "$sim" $id data)/Documents/chuong.mkv"
-            chup doc-1 14 -nhan "AI · Gemini" --so-sanh --mo doc; chup doc-2 24 -nhan "AI · PikPak" --so-sanh --mo doc
+            chup doc-1 14 -nhan "AI · Gemini" --so-sanh --mo doc; chup doc-the 20 -giu-nut YES --so-sanh --mo the-doc; chup doc-2 24 -nhan "AI · PikPak" --so-sanh --mo doc
           fi
           if [[ "$BAI" == *so\ sánh* ]]; then
             cp research/tieng/chuong.mkv "$(xcrun simctl get_app_container "$sim" $id data)/Documents/chuong.mkv"

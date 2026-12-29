@@ -32,7 +32,8 @@ struct PlayerView: View {
             } else if let next = model.upNext {
                 nextCard(next.item, next.left)
             } else {
-                SubtitleOverlay(subtitles: model.subtitles, lifted: showsControls && !locked, isInside: model.showsInsideSubtitle)
+                SubtitleOverlay(subtitles: model.subtitles, lifted: showsControls && !locked, isInside: model.showsInsideSubtitle,
+                                extra: model.loop == nil ? 0 : 46)
                 if model.isLoading {
                     ProgressView().controlSize(.large).tint(.white).allowsHitTesting(false)
                 }
@@ -88,6 +89,11 @@ struct PlayerView: View {
                 model.startLoop()
                 try? await Task.sleep(for: .seconds(4))
                 model.setLoopEnd()
+            case "the-doc":
+                model.rotate()
+                model.pause()
+                try? await Task.sleep(for: .seconds(2))
+                panel = .subtitle
             case "doc":
                 model.rotate()
                 model.pause()

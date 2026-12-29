@@ -73,7 +73,7 @@ struct PopRow: View {
                 }
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
+                Spacer(minLength: 0).layoutPriority(-2) // nhường chỗ cho giá trị trước
                 if !value.isEmpty { Text(value).font(.footnote).foregroundStyle(Palette.textMuted).lineLimit(1).truncationMode(.middle).layoutPriority(-1) }
                 if isOn { Image(systemName: "checkmark").font(.subheadline.weight(.bold)).foregroundStyle(Palette.tabActive) }
                 if downloads { Image(systemName: "arrow.down.circle").foregroundStyle(Palette.tabActive) }

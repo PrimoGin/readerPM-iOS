@@ -7,6 +7,8 @@ struct SubtitleOverlay: View {
     let lifted: Bool
     /// Đang xem phụ đề do VLC vẽ: khỏi hiện câu mẫu.
     var isInside = false
+    /// Phía trên thanh tua còn một hàng nút (lặp đoạn): nhấc chữ lên thêm.
+    var extra: CGFloat = 0
 
     @Environment(\.verticalSizeClass) private var height
 
@@ -32,7 +34,7 @@ struct SubtitleOverlay: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .padding(.horizontal, 24)
-            .padding(.bottom, max(lifted ? 112 : 14, raised))
+            .padding(.bottom, max(lifted ? 112 + extra : 14, raised))
         }
         .animation(.easeOut(duration: 0.2), value: lifted)
         .allowsHitTesting(false)
