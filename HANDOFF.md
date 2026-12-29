@@ -4,8 +4,8 @@ Bàn giao cho phiên làm app iPhone. Viết 22/12/2026 11:30. **Đọc mục 0 
 Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ ghi tên secret.
 
 ## 0. Trạng thái
-- **Đang làm Bản 20** (mục 53). Sơn 29/12 13:24: "1-2-3-4-5-6-7-8, màu tối. Viết xong đạt thì build luôn, a dậy cài test".
-- **Bản mới nhất: Bản 19** (29/12 08:31, thẻ `ban-19`, commit `28afb92`, CFBundleVersion 19, 56,5 MB, đã mở gói kiểm; Sơn 07:48: "Build"). Gồm mục 49: PikPak nghe và dịch nhận đúng bản dịch máy chủ gửi về; phim đứng quá 20 giây thì ngắt kết nối. Releases còn 17, 18, 19. **ĐANG CHỜ SƠN THỬ** và gửi số đo. Bản 20 phải chờ Sơn nói "build".
+- **Bản mới nhất: Bản 20** (29/12 17:50, thẻ `ban-20`, commit `76bed83`, CFBundleVersion 20, 56,7 MB, đã mở gói kiểm; Sơn 13:24: "1-2-3-4-5-6-7-8, màu tối. Viết xong đạt thì build luôn"). Gồm mục 52, 53. Releases còn 18, 19, 20. **ĐANG CHỜ SƠN THỬ** danh sách cuối mục 53. Bản 21 phải chờ Sơn nói "build"; để dành: nền Kem, bộ nghe Apple.
+- **Bản 19** (29/12 08:31, thẻ `ban-19`, commit `28afb92`, CFBundleVersion 19, 56,5 MB, đã mở gói kiểm; Sơn 07:48: "Build"). Gồm mục 49: PikPak nghe và dịch nhận đúng bản dịch máy chủ gửi về; phim đứng quá 20 giây thì ngắt kết nối. **CÒN CHỜ SƠN THỬ** PikPak nghe và dịch, và gửi số đo.
 - **Bản 18** (29/12 05:38, thẻ `ban-18`, commit `63ec6a8`, CFBundleVersion 18, 56,5 MB, đã mở gói kiểm; Sơn 04:54: "BUILD"). Gồm mục 48: PikPak nghe và dịch hiện chữ ngay, bớt chờ, nút Chép số đo. Sơn thử 06:10: vẫn chậm, số đo ở mục 49.
 - **Bản 17** (28/12 21:57, thẻ `ban-17`, commit `f0c7efd`, CFBundleVersion 17, 56,4 MB, đã mở gói kiểm; Sơn 21:43: "build"). Gồm mục 46 (hết văng khi tìm SubtitleCat trong trình phát) và mục 47. **CÒN CHỜ SƠN THỬ** danh sách cuối mục 47.
 - **Bản 16** (28/12 16:16, thẻ `ban-16`, commit `de8f61f`, CFBundleVersion 16, đã mở gói kiểm; Sơn 15:03: "Dựng và build cả 4 đi em"). Gồm 4 việc ở mục 45. Kết quả thử ở mục 47.
@@ -806,7 +806,7 @@ Số đo: 132 mảnh chốt đều đếm là "gốc", 0 "dịch", không có ch
 - Khi viết sang SwiftUI: lấy đúng thời gian và độ nảy trong CSS của từng mẫu; tôn trọng Reduce Motion; thêm Lucian vào màn Giới thiệu.
 - Chờ Sơn chọn nhóm và màu.
 
-## 52. Thanh địa chỉ có dấu x như Safari (Sơn 29/12 10:09, kèm hai ảnh Safari), đã viết, CHƯA DỰNG
+## 52. Thanh địa chỉ có dấu x như Safari (Sơn 29/12 10:09, kèm hai ảnh Safari), có trong Bản 20
 - `BrowserView.bar`: dấu x tròn trong ô (chỉ hiện khi đang gõ và ô có chữ) xoá hết chữ, bàn phím vẫn mở; nút tròn x bên ngoài thay chữ "Huỷ", thôi nhập và giữ nguyên trang.
 - Sửa lỗi cũ: chạm vào thanh địa chỉ thì bôi đen sẵn cả dòng. Trước đó chờ `typing` nên không chạy; nay nhận ra ô bằng `keyboardType == .webSearch` (chỉ ô này dùng) rồi đặt `selectedTextRange` sau 80 mili giây.
 - Sửa: chưa có lịch sử thì nền bảng gợi ý co thành vạch hẹp giữa trang (`AddressSuggestions`, thêm `maxWidth: .infinity`).
@@ -835,3 +835,8 @@ Sơn 13:24 chọn cả tám việc, màu Tối, cho phép dựng ngay khi thử 
 **Phụ đề của trang web** (`WebSubtitle.swift`, `CaptureScript`, `BrowserTab.tookSubtitle`): bắt thẻ `<track>`, file .vtt/.srt/.ass trang tự tải, và luồng `SUBTITLES` trong HLS (ghép các mẩu, tính `X-TIMESTAMP-MAP`). Bỏ ảnh xem trước (`#xywh`), bỏ nhóm file đánh số không nhãn. Xem ngay thì nằm ở "File phụ đề rời", tiếng Việt tự bật; Tải về thì cất vào "Phu de" với tên phim. `PlayItem.subs`. Chưa làm: phụ đề chữ nằm sẵn trong hình, phụ đề trang giữ trong JSON riêng.
 **Bộ lọc:** `FilterIncludes` ghép `!#include` và hiểu `!#if`; `AdBlocker.format` = 3 nên lần đầu mở trình duyệt tự tải lại. Từ 77.743 lên 93.197 quy tắc, WebKit từ chối 0.
 **Bài thử mới:** `bam-moi` (`LookTests`, có `-the-dung YES` cho thẻ báo đứng lâu), "phụ đề trang web", "bộ lọc uBlock", "xoá phim rồi hoàn tác".
+**Đã đạt trên giả lập iOS 26.2** (mã cuối, 29/12): `bam-moi`, `bam-phat`, `bam-thu-vien`, `bam-dia-chi`, `bam-chat`, năm bảng "mở bảng", bộ lọc, HLS, phụ đề trang web.
+**Bài học:**
+- Hàm có hai closure tuỳ chọn mà gọi bằng closure ở đuôi thì Swift gán vào tham số **cuối**: `Toasts.show(…) { }` từng rơi vào `keep`, thẻ báo tắt là tự huỷ việc vừa làm. `undo` nay đứng cuối.
+- XCUITest báo nút ⋯ của trình phát (`Menu`) "không bấm được" dù chạm vẫn mở: chạm bằng toạ độ. Tham số `-giu-nut YES` giữ nút trình phát, `-the-dung YES` giữ thẻ báo (chỉ bản Debug).
+**Chưa thử được, phải nhờ máy thật (iOS 27):** độ mượt và rung, thanh kính trên iOS 27, bảng ⋯ và Tải về với phim PikPak, NAS, Telegram thật, phụ đề trên trang phim thật, bộ lọc mới có ẩn nhầm trang nào không, xoay ngang trong trình duyệt.
