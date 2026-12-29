@@ -13,7 +13,8 @@ var mk=URL.createObjectURL;URL.createObjectURL=function(b){var r=mk.apply(this,a
  try{if(b instanceof Blob&&b.size<4e6)b.slice(0,64).text().then(function(t){if(M3.test(t))b.text().then(function(x){list(r,x);});});}catch(e){}return r;};
 // phụ đề: file .vtt/.srt/.ass trang tự tải, thẻ <track>, hoặc nhận ra theo nội dung
 var SX=/\.(vtt|srt|ass|ssa)(?:[?#]|$)/i,SB=/^\uFEFF?\s*(?:WEBVTT|\[Script Info\]|\d+\s*\r?\n\d\d?:\d\d:\d\d[,.]\d{3}\s*-->)/,subs={};
-function sub(u,text,name,lang){try{u=u?new URL(u,location.href).href:'';}catch(e){return;}if(!/^https?:/.test(u))u='';if(!u&&!text||text&&(text.length>4e6||/#xywh=/.test(text)))return;
+function sub(u,text,name,lang){try{u=u?new URL(u,location.href).href:'';}catch(e){return;}if(!/^https?:/.test(u))u='';if(!u&&!text||text&&text.length>4e6)return;
+ if(text&&/#xywh=/.test(text)){if(u&&subs[u]!==9){subs[u]=9;window.webkit.messageHandlers.media.postMessage({how:'nosub',url:u,type:'',text:'',page:location.href});}return;}
  var k=u||text.length+text.slice(-200),h=(text?2:0)+(name||lang?1:0);if(k in subs&&(subs[k]|h)===subs[k])return;subs[k]=(subs[k]||0)|h;
  window.webkit.messageHandlers.media.postMessage({how:'sub',url:u,type:'',text:text||'',name:name||'',lang:lang||'',page:location.href,ua:navigator.userAgent,top:window===top});}
 function look(u,how){if(typeof u!=='string')return;if(EXT.test(u))send(u,how);else if(SX.test(u))sub(u);}

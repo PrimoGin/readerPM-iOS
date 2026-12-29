@@ -149,7 +149,7 @@ struct SettingsView: View {
 
     private var movieInfo: some View {
         SettingsGroup("Thông tin phim", note: looksUp ? "App gửi mã phim, không gửi tên file, tới r18.dev và JavBus. Đổi cách dịch hay tên miền thì phim tra từ lúc này mới theo." : nil) {
-            SettingToggle(icon: "info.circle", title: "Tra thông tin phim", note: "Theo mã trong tên file; giữ tay vào phim để xem", isOn: $looksUp)
+            SettingToggle(icon: "info.circle", title: "Tra thông tin phim", note: "Theo mã trong tên file; bấm ⋯ ở phim để xem", isOn: $looksUp)
             if looksUp {
                 SettingsLine()
                 SettingToggle(icon: "photo.on.rectangle", title: "Ảnh bìa trong danh sách", note: "Tra ngay khi mở thư mục",

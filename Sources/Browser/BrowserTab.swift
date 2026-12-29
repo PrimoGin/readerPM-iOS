@@ -57,6 +57,7 @@ final class BrowserTab: NSObject, Identifiable {
     private(set) var subtitles: [WebSubtitle] = []
     /// Kiểu tên file đã thấy: hàng chục file cùng kiểu là các mẩu của một luồng HLS, không phải từng phụ đề.
     @ObservationIgnored private var subtitleKinds: [String: Int] = [:]
+    @ObservationIgnored private var notSubtitles = Set<String>()
     /// Phim trang đang phát bằng trình phát của nó.
     private(set) var film: PageFilm?
     private(set) var isDesktop = false
@@ -565,6 +566,11 @@ final class BrowserTab: NSObject, Identifiable {
     fileprivate func received(_ body: Any) {
         guard let info = body as? JSONMap else { return }
         if info.text("how") == "sub" { return tookSubtitle(info) }
+        if info.text("how") == "nosub" {
+            // Đọc nội dung mới biết là ảnh xem trước của thanh tua.
+            notSubtitles.insert(info.text("url"))
+            return subtitles.removeAll { notSubtitles.contains($0.url) }
+        }
         guard videos.count < 20 else { return }
         let list = info.text("text")
         let link = info.text("url")
@@ -609,7 +615,7 @@ final class BrowserTab: NSObject, Identifiable {
         let text = info.text("text"), address = info.text("url")
         guard text.isEmpty || WebSubtitles.isSpeech(text) else { return }
         let url = address.isEmpty ? WebSubtitles.made(text) : address
-        guard URL(string: url).map({ !inner.contains($0) }) ?? false, address.range(of: #"thumb|sprite|storyboard"#, options: [.regularExpression, .caseInsensitive]) == nil else { return }
+        guard !notSubtitles.contains(url), URL(string: url).map({ !inner.contains($0) }) ?? false, address.range(of: #"thumb|sprite|storyboard"#, options: [.regularExpression, .caseInsensitive]) == nil else { return }
         let kind = (URL(string: url)?.path ?? url).replacingOccurrences(of: #"\d+"#, with: "#", options: .regularExpression)
         let new = WebSubtitle(url: url, name: String(info.text("name").prefix(60)), language: String(info.text("lang").prefix(12)))
         if let i = subtitles.firstIndex(where: { $0.url == url }) {
@@ -783,6 +789,7 @@ final class BrowserTab: NSObject, Identifiable {
         videos = []
         subtitles = []
         subtitleKinds = [:]
+        notSubtitles = []
         film = nil
         filmFrame = nil
         seen = []
