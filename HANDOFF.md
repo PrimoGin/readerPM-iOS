@@ -4,8 +4,8 @@ Bàn giao cho phiên làm app iPhone. Viết 22/12/2026 11:30. **Đọc mục 0 
 Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ ghi tên secret.
 
 ## 0. Trạng thái
-- **Đã viết sau Bản 20, CHƯA DỰNG:** PikPak nghe và dịch ra chữ sớm hơn, số đo thêm loại máy và nguồn tiếng (mục 54). Chờ Sơn chọn hướng so bản dịch với app PikPak.
-- **Đang bàn cho Bản 21 (29/12 tối, chưa duyệt):** thẻ nhỏ thay bảng che cả màn trong trình phát; kính thật của iOS 26 (mục 55, nháp ở nhánh `thu-kinh`).
+- **ĐÃ VIẾT CHO BẢN 21, CHƯA DỰNG** (Sơn 29/12 20:54 chọn "1-2-3-4-5-9-10"): mục 54, 55, 56. Mã nằm trên `main`. Chờ Sơn nói "build". Nên xin kết quả thử Bản 20 trước để sửa chung.
+- **Từ Bản 21 dựng bằng Xcode 26** (`build.yml`, `thu.yml` đều có bước chọn).
 - **Bản mới nhất: Bản 20** (29/12 17:50, thẻ `ban-20`, commit `76bed83`, CFBundleVersion 20, 56,7 MB, đã mở gói kiểm; Sơn 13:24: "1-2-3-4-5-6-7-8, màu tối. Viết xong đạt thì build luôn"). Gồm mục 52, 53. Releases còn 18, 19, 20. **ĐANG CHỜ SƠN THỬ** danh sách cuối mục 53. Bản 21 phải chờ Sơn nói "build"; để dành: nền Kem, bộ nghe Apple.
 - **Bản 19** (29/12 08:31, thẻ `ban-19`, commit `28afb92`, CFBundleVersion 19, 56,5 MB, đã mở gói kiểm; Sơn 07:48: "Build"). Gồm mục 49: PikPak nghe và dịch nhận đúng bản dịch máy chủ gửi về; phim đứng quá 20 giây thì ngắt kết nối. **CÒN CHỜ SƠN THỬ** PikPak nghe và dịch, và gửi số đo.
 - **Bản 18** (29/12 05:38, thẻ `ban-18`, commit `63ec6a8`, CFBundleVersion 18, 56,5 MB, đã mở gói kiểm; Sơn 04:54: "BUILD"). Gồm mục 48: PikPak nghe và dịch hiện chữ ngay, bớt chờ, nút Chép số đo. Sơn thử 06:10: vẫn chậm, số đo ở mục 49.
@@ -856,3 +856,15 @@ Sơn 13:24 chọn cả tám việc, màu Tối, cho phép dựng ngay khi thử 
 **Nháp ở nhánh `thu-kinh`** (chưa vào `main`): dựng bằng Xcode 26 (`xcode-select` trong `thu.yml`), `Look/Liquid.swift` (`Liquid.isReal`, `.liquid(shape)`; dựng bằng Xcode 16 hay máy iOS 17, 18 thì về kính mờ), iOS 26 trở lên thì dùng thẳng thanh của iOS và bỏ `GlassBar`. Lượt 52529565659 đạt: biên dịch được bằng SDK 26, kéo ngón tay trên thanh đổi tab được. Màn `--kinh` (Debug) là mẫu nút trình phát và thẻ phụ đề.
 - Nền app gần đen nên kính trên thanh dưới khó thấy; trên phim thì thấy rõ.
 - Đưa vào thật thì phải: đổi Xcode trong cả `build.yml`, soi lại mọi màn (SDK 26 đổi hình thanh trên, bảng, menu), chạy lại các bài thử. Chưa làm. Video quay giả lập nằm trong artifact, phiên này không tải được (mạng chặn chỗ chứa).
+
+## 56. Bản 21: bảy việc Sơn chọn 29/12 20:54 ("1-2-3-4-5-9-10"), CHƯA DỰNG
+1. **PikPak ra chữ sớm hơn, số đo chi tiết:** mục 54.
+2. **"Nghe từ bản gốc"** (thẻ Phụ đề → Thêm; `Options.sendsOriginal`, `Catalog.sound(original:)`): gửi PikPak tiếng của phim gốc thay cho bản nhỏ. Hai nguồn cất câu riêng (tên phim thêm `|goc`) nên bật tắt là so được. Chỉ áp cho hai kiểu PikPak.
+3. **Nền Tối, Kem, Theo iPhone** (Cài đặt → Giao diện; `Look/Appearance.swift`, khoá `look.scheme`, có sẵn là Tối): `Palette` nay là màu động (`night`, `day`), đổi bằng `overrideUserInterfaceStyle` của cửa sổ; đã bỏ `UIUserInterfaceStyle` trong Info. Trình phát, khung thu nhỏ, xem ảnh luôn tối (`preferredColorScheme(.dark)`). Bóng đổ dùng `Palette.shade`. Chế độ đọc đổi màu theo nền. Màn chờ lúc mở app vẫn nền tối.
+4. **Màn hình khoá, tai nghe** (`Player/NowPlaying.swift`): tên phim, giờ, dừng, phát, tua 10 giây, kéo giờ. Khoá máy thì phim dừng như cũ; bấm phát trên màn hình khoá thì chỉ nghe tiếng (tắt rãnh hình, mở máy lại thì trả hình). Rút tai nghe là dừng phim. Đang Kín đáo thì chỉ ghi "readerPM". Hết phim lúc khoá máy thì không tự sang tập kế.
+5. **Lặp một đoạn** (⋯ → Lặp một đoạn; `PlayerModel.loop`): đầu là chỗ đang xem, bấm "Đặt cuối" thì lặp; bấm lại Đầu, Cuối để dời; × để thôi.
+9. **Thẻ nhỏ** (`Look/PopCard.swift`: `PopCard`, `PopRow`, `PopLine`; `Subtitles/SubtitlePanel.swift` nhiều trang): mọi bảng bung từ đúng nút (`PanelSpots`, `.spot(_:)`), nút ở trên mở xuống, nút ở dưới mở lên. `AISubtitleRows` đã gộp vào `SubtitlePanel`.
+10. **Kính thật** (`Look/Liquid.swift`: `.liquid(shape, touch:, tint:)`, `GlassGroup`): thanh dưới là thanh của iOS, nút trình phát, thẻ, bảng chờ. Máy iOS 17, 18 vẫn dùng `GlassBar` và kính mờ. Sửa luôn ô hồng trượt lố của `GlassBar`.
+**Đã đạt trên giả lập iOS 26.2:** mười hai bảng "mở bảng" (tối), 23 màn "nền kem", `bam-moi` với nền kem (sáu trên bảy bài; bài trình phát hỏng do bài thử bấm nhầm nút ⋯ cũng tên "Thêm", đã sửa bài), "màn hình khoá và lặp đoạn" (lặp 4 lần trong 14 giây, lố 0 ms).
+**Chưa thử được, phải nhờ máy thật:** màn hình khoá và tai nghe thật, nghe tiếng lúc khoá máy rồi mở lại có hình, độ mượt của kính, "Nghe từ bản gốc" với PikPak thật, máy iOS 17, 18.
+**Từ khoá bài thử mới:** "nền kem", "màn hình khoá", "máy thật" (dịch thử cho iPhone, không phát hành); thêm chữ `kem` vào các bài `bam-…` thì bấm thử trên nền kem.

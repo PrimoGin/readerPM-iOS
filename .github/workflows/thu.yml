@@ -40,6 +40,14 @@ jobs:
           for f in vi ja; do [ -f research/tieng/$f.m4a ] && echo "TIENG $f $(base64 -i research/tieng/$f.m4a | tr -d '\n')"; done; true
       - name: Chuẩn bị Python và yt-dlp
         run: scripts/python.sh
+      - name: Dịch thử cho iPhone thật (không đóng gói, không phát hành)
+        if: contains(inputs.bai, 'máy thật')
+        run: |
+          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+          xcodegen generate
+          xcodebuild -project readerPM.xcodeproj -scheme readerPM -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build-that \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build > that.log 2>&1 || { grep -E "error:|Undefined|ld: " that.log | sort -u | head -60; exit 1; }
+          a=build-that/Build/Products/Release-iphoneos/readerPM.app; echo "ĐẠT  dịch cho iPhone thật: $(du -sh $a | cut -f1), $(ls $a/Frameworks | tr '\n' ' ')"; vtool -show-build $a/readerPM | grep -E "minos|sdk"; rm -rf build-that
       - name: Dựng cho giả lập
         run: |
           brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
