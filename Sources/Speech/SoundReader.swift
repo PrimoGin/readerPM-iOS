@@ -34,7 +34,9 @@ final class SoundReader: @unchecked Sendable {
             options.remove(at: i)
         }
         address = url
-        let player = VLCMediaPlayer(options: ["--http-reconnect", "--network-caching=1500", "--no-sub-autodetect-file"])
+        // Tiếng MP4 lấy từ máy chủ trong chính iPhone, không cần VLC gom sẵn lâu.
+        let isCut = start.link != nil
+        let player = VLCMediaPlayer(options: ["--http-reconnect", "--network-caching=\(isCut ? 300 : 1500)", "--no-sub-autodetect-file"])
         let media = VLCMedia(url: url)
         for option in options { media.addOption(option) }
         var text = [CChar](repeating: 0, count: 700)
@@ -52,6 +54,7 @@ final class SoundReader: @unchecked Sendable {
     func read(_ out: inout [Int16]) -> (count: Int, at: Int64) {
         var at: Int64 = 0
         let n = Int(pcm_tap_read(tap, &out, Int32(out.count), 300, &at))
+        if n > 0 { PikPakTrace.shared.mark(.first) }
         // VLC đôi khi nhả vài mẩu tiếng đầu phim rồi mới nhảy. Khi đó giờ của nó vọt lên đúng bằng `base`, và từ đó
         // giờ của VLC chính là giờ trong phim.
         if n > 0 && !settled {
@@ -269,10 +272,17 @@ actor SoundCuts {
         }
         deinit { mp4_sound_free(raw) }
 
+        /// Tiếng nằm rải trong phần hình: 256 KB tiếng (chừng 16 giây) có khi phải tải 4 MB phim. Khúc đầu xin chừng một giây cho
+        /// tiếng ra ngay, các khúc sau lớn dần gấp đôi.
+        static func size(at: Int64, most: Int) -> Int { min(most, Int(clamping: max(16_384, at))) }
+
         func piece(_ at: Int64, _ most: Int) async throws -> Data {
+            let most = Self.size(at: at, most: most)
             var from: Int64 = 0, to: Int64 = 0
             guard mp4_sound_need(raw, at, Int64(most), &from, &to) == 1 else { return Data() }
+            let began = Date()
             let got = [UInt8](try await source(from...to))
+            if at == 0 { PikPakTrace.shared.source("MP4, khúc đầu \((to - from) / 1024) KB trong \(Int(Date().timeIntervalSince(began) * 1000)) mili giây") }
             var out = [UInt8](repeating: 0, count: most)
             let count = mp4_sound_cut(raw, at, Int64(most), got, from, Int64(got.count), &out)
             guard count > 0 else { throw NasError("Đọc thiếu phần tiếng của phim.") }

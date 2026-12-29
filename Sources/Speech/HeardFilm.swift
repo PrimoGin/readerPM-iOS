@@ -306,7 +306,10 @@ final class HeardFilm {
                 stallAt = Date().addingTimeInterval(patience)
                 let reader = try SoundReader(start.link ?? from.link, start: start, track: start.link == nil ? track : nil)
                 sound = reader
-                if kind.isPikPak { PikPakTrace.shared.mark(.sound) }
+                if kind.isPikPak {
+                    PikPakTrace.shared.mark(.sound)
+                    if start.link == nil { PikPakTrace.shared.source(from.isHLS ? "HLS" : start.base > 0 ? "phim gốc, nhảy thẳng tới chỗ xem" : "phim gốc, phải đọc từ đầu phim") }
+                }
                 if hearer == nil, kind.isPikPak {
                     guard let voice else { throw NasError("phim này không nằm trong kho PikPak") }
                     ear += 1

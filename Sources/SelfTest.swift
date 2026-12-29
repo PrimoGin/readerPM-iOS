@@ -233,6 +233,7 @@ private final class SelfTest {
         await test("xem ngay HLS giấu trong ảnh", seconds: 90) { try await self.watch() }
         await test("điều khiển trình phát của trang", seconds: 120) { try await self.pageFilm() }
         await test("đọc trước tiếng phim đúng mốc giờ", seconds: 200) { try await self.soundTimes() }
+        await test("tiếng MP4 qua mạng chậm ra nhanh", seconds: 60) { try await self.soundStartsFast() }
         await test("file đang tải phát qua máy chủ trong máy") { try await self.streaming() }
         await test("chỉnh chữ nghe được") { try self.speechText() }
         await test("file đăng nhập của Android") { try self.loginFile() }
@@ -2114,6 +2115,50 @@ private final class SelfTest {
     }
 
     /// Đọc từ giữa phim bằng nhiều kiểu file; tần số của tiếng thử cho biết giây thật.
+    /// Giả một phim 4 Mb/s trên đường truyền 10 Mb/s, chờ 80 mili giây mỗi lần hỏi: từ lúc mở tới mẩu tiếng đầu mất bao lâu.
+    private func soundStartsFast() async throws -> String {
+        guard let url = URL(string: "http://127.0.0.1:8090/chirp.mp4") else { return "" }
+        let film = try await URLSession.shared.data(from: url).0
+        let length = 90.0, link = PlayLink(url: url)
+        let log = Asked()
+        let read: SoundStart.Read = { span in
+            // Tính theo phần phim phải tải, như thể mỗi giây phim nặng 4 Mb.
+            let share = Double(span.upperBound - span.lowerBound + 1) / Double(film.count)
+            await log.add(share * length)
+            try await Task.sleep(for: .seconds(0.08 + min(3.2, share * length * 0.4)))
+            let end = min(Int(span.upperBound) + 1, film.count)
+            return Int(span.lowerBound) < end ? film.subdata(in: Int(span.lowerBound)..<end) : Data()
+        }
+        let start = await SoundStart.find(link, wanted: 30_000, isHLS: false, read: read)
+        guard start.link != nil else { throw Wrong(text: "không cắt được phần tiếng") }
+        await log.clear()
+        let began = Date(), sound = try SoundReader(start.link ?? link, start: start, track: nil)
+        defer { sound.stop() }
+        func wait(_ to: Int64) async throws -> Double {
+            while Date().timeIntervalSince(began) < 25 {
+                sound.check()
+                let at = await Task.detached { () -> Int64 in
+                    var out = [Int16](repeating: 0, count: 3200)
+                    let got = sound.read(&out)
+                    return got.count > 0 ? got.at : -1
+                }.value
+                if at >= to { return Date().timeIntervalSince(began) }
+            }
+            throw Wrong(text: "chờ mãi không tới giây \(to / 1000); đã hỏi \(await log.text)")
+        }
+        let first = try await wait(0), later = try await wait(start.base + 15_000)
+        let asked = await log.text
+        guard first < 2.5 else { throw Wrong(text: "tiếng đầu sau \(String(format: "%.1f", first)) giây; hỏi \(asked)") }
+        return "tiếng đầu sau \(String(format: "%.1f", first)) giây, đủ 15 giây tiếng sau \(String(format: "%.1f", later)) giây; các khúc (giây phim): \(asked)"
+    }
+
+    private actor Asked {
+        private var list: [Double] = []
+        func add(_ x: Double) { list.append(x) }
+        func clear() { list = [] }
+        var text: String { list.prefix(8).map { String(format: "%.1f", $0) }.joined(separator: ", ") }
+    }
+
     private func soundTimes() async throws -> String {
         let site = "http://127.0.0.1:8090/"
         guard let mp4 = URL(string: site + "chirp.mp4"), let mkv = URL(string: site + "chirp.mkv"), let hls = URL(string: site + "chirp.m3u8") else { return "" }
