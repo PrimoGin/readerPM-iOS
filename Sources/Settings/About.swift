@@ -124,6 +124,7 @@ struct AboutScreen: View {
         Source(name: "AMSMB2, libsmb2", note: "NAS SMB · LGPL 2.1", link: "https://github.com/amosavian/AMSMB2"),
         Source(name: "sherpa-onnx (k2-fsa)", note: "Nghe tiếng ra chữ · Apache 2.0", link: "https://github.com/k2-fsa/sherpa-onnx"),
         Source(name: "ONNX Runtime (Microsoft)", note: "Chạy mô hình · MIT", link: "https://github.com/microsoft/onnxruntime"),
+        Source(name: "Lucian UX/UI Prompt (Seokwoooo)", note: "Mẫu giao diện và chuyển động · MIT", link: "https://lucianlabs.dev/uxui-prompt/"),
         Source(name: "Python", note: "Chạy yt-dlp · PSF", link: "https://www.python.org"),
         Source(name: "Readability (Mozilla)", note: "Chế độ đọc · Apache 2.0", link: "https://github.com/mozilla/readability"),
         Source(name: "Be Vietnam Pro, Nunito, Lora, Oswald, Patrick Hand", note: "Phông phụ đề · SIL OFL 1.1", link: "https://openfontlicense.org"),

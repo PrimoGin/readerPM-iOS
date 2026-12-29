@@ -2671,7 +2671,7 @@ private final class SelfTest {
 
     /// Trang có thẻ `<track>`, một file phụ đề tự tải, ảnh xem trước dạng .vtt, và danh sách HLS có luồng phụ đề cắt ba mẩu, mỗi mẩu tính giờ riêng.
     private func webSubtitles() async throws -> String {
-        func vtt(_ lines: String, _ map: String = "") -> LocalServer.Answer { LocalServer.Answer(type: "text/vtt", body: Data("WEBVTT\n\(map)\n\(lines)\n".utf8)) }
+        @Sendable func vtt(_ lines: String, _ map: String = "") -> LocalServer.Answer { LocalServer.Answer(type: "text/vtt", body: Data("WEBVTT\n\(map)\n\(lines)\n".utf8)) }
         let server = LocalServer { path in
             switch path {
             case "/trang": return LocalServer.Answer(type: "text/html", body: Data(#"""
