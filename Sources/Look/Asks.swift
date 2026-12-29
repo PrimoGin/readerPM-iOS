@@ -3,19 +3,19 @@ import SwiftUI
 /// Hỏi trước khi làm. Từ iOS 26, `confirmationDialog` thành bong bóng bám vào mép danh sách, xa chỗ vừa bấm và không có nút Huỷ,
 /// nên máy đó dùng hộp thoại đứng giữa màn; máy cũ vẫn là bảng trượt từ dưới lên.
 extension View {
-    func asks<A: View>(_ title: String, isPresented: Binding<Bool>, titleVisibility: Visibility, @ViewBuilder actions: () -> A) -> some View {
+    func asksFirst<A: View>(_ title: String, isPresented: Binding<Bool>, titleVisibility: Visibility, @ViewBuilder actions: () -> A) -> some View {
         modifier(Asker(title: title, isPresented: isPresented, titleVisibility: titleVisibility, actions: actions(), message: EmptyView()))
     }
 
-    func asks<A: View, M: View>(_ title: String, isPresented: Binding<Bool>, titleVisibility: Visibility, @ViewBuilder actions: () -> A, @ViewBuilder message: () -> M) -> some View {
+    func asksFirst<A: View, M: View>(_ title: String, isPresented: Binding<Bool>, titleVisibility: Visibility, @ViewBuilder actions: () -> A, @ViewBuilder message: () -> M) -> some View {
         modifier(Asker(title: title, isPresented: isPresented, titleVisibility: titleVisibility, actions: actions(), message: message()))
     }
 
-    func asks<T, A: View>(_ title: String, isPresented: Binding<Bool>, titleVisibility: Visibility, presenting: T?, @ViewBuilder actions: @escaping (T) -> A) -> some View {
+    func asksFirst<T, A: View>(_ title: String, isPresented: Binding<Bool>, titleVisibility: Visibility, presenting: T?, @ViewBuilder actions: @escaping (T) -> A) -> some View {
         modifier(AskerAbout(title: title, isPresented: isPresented, titleVisibility: titleVisibility, about: presenting, actions: actions, message: { _ in EmptyView() }))
     }
 
-    func asks<T, A: View, M: View>(_ title: String, isPresented: Binding<Bool>, titleVisibility: Visibility, presenting: T?,
+    func asksFirst<T, A: View, M: View>(_ title: String, isPresented: Binding<Bool>, titleVisibility: Visibility, presenting: T?,
                                    @ViewBuilder actions: @escaping (T) -> A, @ViewBuilder message: @escaping (T) -> M) -> some View {
         modifier(AskerAbout(title: title, isPresented: isPresented, titleVisibility: titleVisibility, about: presenting, actions: actions, message: message))
     }

@@ -196,7 +196,7 @@ struct SharePanel: View {
         .padding(.horizontal, 20)
         .padding(.top, 14)
         .onChange(of: playback.current == nil) { _, closed in if closed { actions.closed() } }
-        .asks("Lưu “\(actions.asking?.name ?? "")” vào kho rồi phát?", isPresented: bind(\.asking), titleVisibility: .visible, presenting: actions.asking) { file in
+        .asksFirst("Lưu “\(actions.asking?.name ?? "")” vào kho rồi phát?", isPresented: bind(\.asking), titleVisibility: .visible, presenting: actions.asking) { file in
             Button("Lưu và phát") { actions.saveAndPlay(file, share: share, pikpak, playback) }
             Button("Huỷ", role: .cancel) {}
         } message: { file in
