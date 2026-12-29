@@ -73,6 +73,29 @@ final class BrowserTests: XCTestCase {
         shoot("bam-w-9-cac-the")
     }
 
+    /// Hai dấu x như Safari: trong ô thì xoá chữ mà bàn phím vẫn mở, ngoài ô thì thôi nhập và giữ nguyên trang.
+    func testAddress() {
+        continueAfterFailure = true
+        open("https://en.wikipedia.org/wiki/Container_port")
+        let field = app.textFields["Địa chỉ trang"]
+        XCTAssertFalse(button("Xoá chữ").exists, "chưa gõ mà đã hiện dấu x")
+        field.tap()
+        sleep(2)
+        shoot("bam-d-1-cham")
+        tap("Xoá chữ")
+        XCTAssertFalse((field.value as? String ?? "").contains("wikipedia"), "chưa xoá hết chữ")
+        XCTAssertFalse(button("Xoá chữ").exists, "ô trống mà vẫn còn dấu x")
+        shoot("bam-d-2-xoa")
+        app.typeText("cang bien") // bàn phím đã đóng thì dòng này báo lỗi
+        sleep(2)
+        shoot("bam-d-3-go")
+        tap("Xoá chữ")
+        tap("Thôi nhập địa chỉ")
+        XCTAssertTrue(button("Ghim trang").waitForExistence(timeout: 4), "chưa về thanh thường")
+        XCTAssertFalse(button("Thôi nhập địa chỉ").exists)
+        shoot("bam-d-4-thoi")
+    }
+
     /// Chỉ mở trang thử của Cloudflare để xem ô kiểm tra có hiện ra không, không bấm vào ô.
     func testCheckShows() {
         open("https://demo.turnstile.workers.dev/")

@@ -173,6 +173,17 @@ struct BrowserView: View {
                             }
                         }
                         .accessibilityLabel("Địa chỉ trang")
+                    if typing && !text.isEmpty {
+                        // Như Safari: xoá hết chữ, bàn phím vẫn mở để gõ tiếp.
+                        Button { text = "" } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: 18))
+                                .foregroundStyle(Palette.textMuted)
+                                .frame(width: 40, height: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .accessibilityLabel("Xoá chữ")
+                    }
                     if !typing && !tab.showsStart {
                         let pinned = browser.store.isPinned(tab.url)
                         Button { browser.store.togglePin(tab.url, title: tab.title) } label: {
@@ -191,7 +202,15 @@ struct BrowserView: View {
                 .contentShape(Rectangle())
                 .onTapGesture { typing = true }
                 if typing {
-                    Button("Huỷ") { typing = false }.frame(minHeight: 44).padding(.horizontal, 8)
+                    Button { typing = false } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 17, weight: .medium))
+                            .frame(width: 44, height: 44)
+                            .background(Palette.surface, in: Circle())
+                            .contentShape(Circle())
+                    }
+                    .padding(.leading, 4)
+                    .accessibilityLabel("Thôi nhập địa chỉ")
                 } else {
                     Button {
                         Task {
