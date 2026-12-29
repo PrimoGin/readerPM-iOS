@@ -159,11 +159,14 @@ final class LookTests: XCTestCase {
         tap("Chỉnh chữ", 4, then: 1.5)
         shoot("33e-chinh-chu")
         tap("Chỉnh chữ", 4) // dòng tiêu đề có mũi tên quay lại
-        tap("Thêm", 4, then: 1.5)
+        // Nút ⋯ của trình phát cũng tên "Thêm": lấy dòng nằm trong thẻ.
+        app.buttons.matching(NSPredicate(format: "label == 'Thêm'")).allElementsBoundByIndex.last?.tap()
+        sleep(2)
         shoot("33f-them")
+        XCTAssertTrue(button("Máy nghe bằng").exists, "bấm Thêm mà không sang trang")
         touch(0.1, 0.75)
         sleep(1)
-        XCTAssertFalse(button("File phụ đề").exists, "chạm ra ngoài mà thẻ còn mở")
+        XCTAssertFalse(button("Máy nghe bằng").exists, "chạm ra ngoài mà thẻ còn mở")
         for name in ["Đóng", "Xoay màn hình", "Phụ đề", "Âm thanh", "Thêm", "Tới 10 giây", "Phát", "Tập kế"] {
             let all = app.buttons.matching(NSPredicate(format: "label == %@", name))
             print("BAM-TEP", name, "có \(all.count), bấm được \(all.firstMatch.isHittable), khung \(all.firstMatch.frame)")
