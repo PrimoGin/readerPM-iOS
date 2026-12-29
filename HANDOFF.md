@@ -4,6 +4,7 @@ Bàn giao cho phiên làm app iPhone. Viết 22/12/2026 11:30. **Đọc mục 0 
 Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ ghi tên secret.
 
 ## 0. Trạng thái
+- **Đang chờ Sơn chọn màu (29/12):** mô phỏng màu theo icon rồng, nền tối (A) hay nền kem (B), xem mục 50. Chưa viết vào app.
 - **Bản mới nhất: Bản 19** (29/12 08:31, thẻ `ban-19`, commit `28afb92`, CFBundleVersion 19, 56,5 MB, đã mở gói kiểm; Sơn 07:48: "Build"). Gồm mục 49: PikPak nghe và dịch nhận đúng bản dịch máy chủ gửi về; phim đứng quá 20 giây thì ngắt kết nối. Releases còn 17, 18, 19. **ĐANG CHỜ SƠN THỬ** và gửi số đo. Bản 20 phải chờ Sơn nói "build".
 - **Bản 18** (29/12 05:38, thẻ `ban-18`, commit `63ec6a8`, CFBundleVersion 18, 56,5 MB, đã mở gói kiểm; Sơn 04:54: "BUILD"). Gồm mục 48: PikPak nghe và dịch hiện chữ ngay, bớt chờ, nút Chép số đo. Sơn thử 06:10: vẫn chậm, số đo ở mục 49.
 - **Bản 17** (28/12 21:57, thẻ `ban-17`, commit `f0c7efd`, CFBundleVersion 17, 56,4 MB, đã mở gói kiểm; Sơn 21:43: "build"). Gồm mục 46 (hết văng khi tìm SubtitleCat trong trình phát) và mục 47. **CÒN CHỜ SƠN THỬ** danh sách cuối mục 47.
@@ -790,3 +791,11 @@ Số đo: 132 mảnh chốt đều đếm là "gốc", 0 "dịch", không có ch
 - **Ảnh Sơn gửi 07:17 (PikPak iOS, bảng AI Subtitle):** Off / Auto-Detect Language / Auto-Translate, dòng con "Downloading... >> English", dưới cùng "Downloading Voice Model... 0%". Không ghi tên hay cỡ mô hình. Chỗ tiếng gốc cũng hiện "Downloading..." nên mô hình ít nhất dính tới việc nhận ra tiếng phim; có nghe trọn trên máy hay không thì chưa biết. Nhờ Sơn xem dung lượng app trước và sau khi tải (Cài đặt iPhone → Dung lượng).
 - **Sơn báo 07:23:** tải xong voice model thì PikPak tăng "từ hơn chục MB đổ lên". Nhỏ hơn nhiều so với bộ nghe nhiều tiếng đang dùng (SenseVoice tải khoảng 160 MB), nên nghiêng về bộ dò giọng nói và nhận ra tiếng phim, còn nghe và dịch vẫn ở máy chủ. Suy đoán, chưa kiểm được.
 - **Thêm trước khi dựng Bản 19 (`28afb92`):** kiểu có dịch chỉ đi trước phim 15 giây nên không còn tự ngắt lúc phim đứng; nay `HeardFilm.follow` ngắt sau 20 giây phim không chạy (`rest`), chạy lại thì nối tiếp. Lượt 52419985917 đạt "PikPak dịch" và "mở bảng".
+
+## 50. Màu mới theo icon rồng (Sơn 29/12 09:31: "Thiết kế lại màu cho em reader ios nào, theo màu chủ đạo của logo icon ios"), MỚI CÓ MÔ PHỎNG, CHƯA VIẾT VÀO APP
+- Trước đó Sơn hỏi app đã theo Lucian chưa: **chưa**, chỉ giống Android ở màu và bố cục. Đã đề xuất 8 nhóm mẫu Lucian (công tắc, thanh chọn, thẻ báo, menu, danh sách, trình phát, xem ảnh và đồng hồ, kính mờ), Sơn chưa chọn số.
+- Mô phỏng: https://claude.ai/artifact/Dtpbd23mGzjmLz49LHCuWN (riêng tư), nguồn ở `research/mockup-mau-icon/`.
+- Màu đo từ icon: kem `#FFF3DC` (72%), san hô `#EF7168`, san hô đậm `#CD5352`, đen.
+- **A, nền tối:** nền `#130D0C`, thẻ `#201716`, nút phụ `#2E211F`, viền `#483532`, chữ `#FFF3DC`, chữ phụ `#CDB9A8`, nút chính `#EF7168`, chữ bấm `#FF9086`, thư mục `#EBC994`, thanh dưới `#181110`, nền ảnh `#4A3430`, viền ô `#8A6C64`.
+- **B, nền kem:** `#FFF3DC`, `#FFFCF5`, `#FBE0CC`, `#E8D5BA`, `#1A0E0C`, `#6A5247`, `#EF7168`, `#AD3634`, chữ thay tím `#8C5A17`, `#FFF9EC`, `#EBC4AE`, `#9A7F6E`; thanh tiến độ `#D9544D`; biểu tượng có viền đen như icon.
+- **Khi viết:** chữ trên nút san hô phải là đen `#1A0E0C` (chữ trắng chỉ đạt 2,9:1): thêm `Palette.onAccent`, thay mọi `.white` đi cùng `accentButton`. Nút xoá dùng `#B3202C` chữ trắng. Biểu tượng phim, thư mục đổi sang loại tô đặc. Trình phát luôn nền đen. A chỉ cần đổi `Theme.swift` và chữ trên nút; B phải bỏ `preferredColorScheme(.dark)` và rà các chỗ ghi thẳng `.white`.
