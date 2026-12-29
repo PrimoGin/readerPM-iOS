@@ -146,10 +146,10 @@ struct SubtitlePanel: View {
         hear(PickedEar.vietnamese, "Phim nói tiếng Việt", "Hiện lời nói thành chữ")
         if isPikPak {
             cloud(.pikpak, "PikPak nghe, app dịch", "Dịch bằng Gemini hoặc Groq, dùng được bảng tên riêng")
-            toggle("waveform.badge.magnifyingglass", "PikPak nghe từ bản gốc", Binding(get: { sendsOriginal }, set: {
+            toggle("waveform.badge.magnifyingglass", "Nghe từ bản gốc", Binding(get: { sendsOriginal }, set: {
                 sendsOriginal = $0
                 model.voiceSourceChanged()
-            }), "Bật để so lời dịch với app PikPak. Tốn mạng hơn")
+            }), "PikPak nghe tiếng của phim gốc thay cho bản nhỏ. Tốn mạng hơn")
             if subtitles.heard?.kind.isPikPak == true {
                 PopRow(icon: copied ? "checkmark" : "doc.on.doc", title: copied ? "Đã chép số đo" : "Chép số đo", note: "Chữ về nhanh hay chậm") {
                     UIPasteboard.general.string = PikPakTrace.shared.text()
