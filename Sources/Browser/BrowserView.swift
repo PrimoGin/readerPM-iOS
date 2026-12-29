@@ -31,6 +31,8 @@ struct BrowserView: View {
                 }
                 if tab.showsStart { StartPage(browser: browser) }
                 if let failure = tab.failure, !tab.showsStart { failed(failure, tab) }
+                // Bàn phím iOS 26 bo góc, thấy trang web trắng ở hai góc sau nó.
+                if typing { Palette.background.ignoresSafeArea(.keyboard, edges: .bottom) }
                 if typing { AddressSuggestions(browser: browser, text: text, choose: go, fill: { text = $0 + " " }) }
                 if !typing && !tab.isPicking { overlays(tab) }
             }
