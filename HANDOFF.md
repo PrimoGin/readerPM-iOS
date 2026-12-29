@@ -5,6 +5,7 @@ Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ gh
 
 ## 0. Trạng thái
 - **Đang chờ Sơn chọn (29/12):** màu theo icon rồng (mục 50) và nhóm mẫu Lucian (mục 51), đã có trang mô phỏng bấm thử. Chưa viết vào app.
+- **Đã viết sau Bản 19, CHƯA DỰNG:** thanh địa chỉ có dấu x như Safari (mục 52).
 - **Bản mới nhất: Bản 19** (29/12 08:31, thẻ `ban-19`, commit `28afb92`, CFBundleVersion 19, 56,5 MB, đã mở gói kiểm; Sơn 07:48: "Build"). Gồm mục 49: PikPak nghe và dịch nhận đúng bản dịch máy chủ gửi về; phim đứng quá 20 giây thì ngắt kết nối. Releases còn 17, 18, 19. **ĐANG CHỜ SƠN THỬ** và gửi số đo. Bản 20 phải chờ Sơn nói "build".
 - **Bản 18** (29/12 05:38, thẻ `ban-18`, commit `63ec6a8`, CFBundleVersion 18, 56,5 MB, đã mở gói kiểm; Sơn 04:54: "BUILD"). Gồm mục 48: PikPak nghe và dịch hiện chữ ngay, bớt chờ, nút Chép số đo. Sơn thử 06:10: vẫn chậm, số đo ở mục 49.
 - **Bản 17** (28/12 21:57, thẻ `ban-17`, commit `f0c7efd`, CFBundleVersion 17, 56,4 MB, đã mở gói kiểm; Sơn 21:43: "build"). Gồm mục 46 (hết văng khi tìm SubtitleCat trong trình phát) và mục 47. **CÒN CHỜ SƠN THỬ** danh sách cuối mục 47.
@@ -805,3 +806,8 @@ Số đo: 132 mảnh chốt đều đếm là "gốc", 0 "dịch", không có ch
 - Mẫu Lucian (MIT, giữ dòng ghi nguồn khi viết sang Swift): 1 công tắc #013, dấu chọn #014; 2 thanh chọn #039, #416; 3 thẻ báo #435; 4 menu #475, bảng dưới #336, hộp xoá #436; 5 danh sách vào từng dòng #039, về đầu trang #343; 6 trình phát #474, tua #017, thu nhỏ ném về góc #347; 7 xem ảnh #061, đồng hồ #277; 8 kính mờ theo #212, #474.
 - Khi viết sang SwiftUI: lấy đúng thời gian và độ nảy trong CSS của từng mẫu; tôn trọng Reduce Motion; thêm Lucian vào màn Giới thiệu.
 - Chờ Sơn chọn nhóm và màu.
+
+## 52. Thanh địa chỉ có dấu x như Safari (Sơn 29/12 10:09, kèm hai ảnh Safari), đã viết, CHƯA DỰNG
+- `BrowserView.bar`: dấu x tròn trong ô (chỉ hiện khi đang gõ và ô có chữ) xoá hết chữ, bàn phím vẫn mở; nút tròn x bên ngoài thay chữ "Huỷ", thôi nhập và giữ nguyên trang.
+- Sửa lỗi cũ: chạm vào thanh địa chỉ thì bôi đen sẵn cả dòng. Trước đó chờ `typing` nên không chạy; nay nhận ra ô bằng `keyboardType == .webSearch` (chỉ ô này dùng) rồi đặt `selectedTextRange` sau 80 mili giây.
+- Bài bấm thử: từ khoá `bam-dia-chi` (`BrowserTests.testAddress`).

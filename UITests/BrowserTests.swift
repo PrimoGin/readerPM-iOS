@@ -94,6 +94,12 @@ final class BrowserTests: XCTestCase {
         XCTAssertTrue(button("Ghim trang").waitForExistence(timeout: 4), "chưa về thanh thường")
         XCTAssertFalse(button("Thôi nhập địa chỉ").exists)
         shoot("bam-d-4-thoi")
+        field.tap() // chạm lại: cả dòng phải được bôi sẵn, gõ là đè lên
+        sleep(2)
+        shoot("bam-d-5-boi-den")
+        app.typeText("tau")
+        sleep(1)
+        XCTAssertEqual(field.value as? String, "tau", "chưa bôi hết dòng khi chạm vào")
     }
 
     /// Chỉ mở trang thử của Cloudflare để xem ô kiểm tra có hiện ra không, không bấm vào ô.

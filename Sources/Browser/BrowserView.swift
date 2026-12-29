@@ -68,8 +68,13 @@ struct BrowserView: View {
         .onChange(of: browser.blocker.stamp) { browser.refreshRules() }
         .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)) { note in
             // Bấm vào thanh địa chỉ là chọn hết, gõ đè luôn.
-            guard typing, let field = note.object as? UITextField else { return }
-            Task { @MainActor in field.selectAll(nil) }
+            // Lúc tin này tới thì `typing` chưa kịp đổi và chữ còn được gán lại, nên nhận ra ô bằng kiểu bàn phím rồi chờ một nhịp.
+            guard let field = note.object as? UITextField, field.keyboardType == .webSearch else { return }
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(80))
+                guard field.isFirstResponder else { return }
+                field.selectedTextRange = field.textRange(from: field.beginningOfDocument, to: field.endOfDocument)
+            }
         }
         .sheet(item: $sheet) { which in
             switch which {
