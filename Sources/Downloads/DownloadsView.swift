@@ -69,14 +69,8 @@ struct DownloadsView: View {
             .navigationTitle("Tải về")
             .toolbarBackground(Palette.background, for: .navigationBar)
         }
-        .confirmationDialog("Bỏ tải “\(removing?.name ?? "")”?",
-                            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
-                            titleVisibility: .visible, presenting: removing) { job in
-            Button("Bỏ tải", role: .destructive) { downloads.remove(job.id) }
-            Button("Để đó", role: .cancel) {}
-        } message: { _ in
-            Text("Phần đã tải sẽ bị xoá.")
-        }
+        .asksToDelete($removing, title: { Privacy.shared.isOn ? "Bỏ tải phim này?" : "Bỏ tải “\($0.name)”?" }, message: { _ in "Phần đã tải sẽ bị xoá." },
+                      confirm: "Bỏ tải", cancel: "Để đó") { downloads.remove($0.id) }
     }
 
     private var input: some View {
@@ -86,13 +80,13 @@ struct DownloadsView: View {
                     .keyboardType(.URL)
                     .submitLabel(.go)
                     .onSubmit(add)
+                    .clearable($link)
                     .modifier(FieldBox())
                 Button(action: add) {
                     Text("Tải")
                         .font(.body.weight(.semibold))
                         .frame(width: 72, height: 52)
-                        .background(Palette.accentButton, in: RoundedRectangle(cornerRadius: 14))
-                        .foregroundStyle(.white)
+                        .accentPlate(in: RoundedRectangle(cornerRadius: 14))
                 }
             }
             if let message { Text(message).font(.footnote).foregroundStyle(Palette.tabActive) }
@@ -111,6 +105,7 @@ struct DownloadsView: View {
         let isHLS = url.pathExtension.lowercased() == "m3u8"
         let name = isHLS ? (last as NSString).deletingPathExtension : last
         downloads.add(DownloadJob(name: name.isEmpty ? url.host ?? "Video" : name, kind: isHLS ? .hls : .file, url: url))
+        Toasts.shared.show("Đã bắt đầu tải")
     }
 
     // MARK: - Các dòng
@@ -128,10 +123,15 @@ struct DownloadsView: View {
             if job.state == .failed, job.item == nil, let page = job.page {
                 icon("globe", "Mở lại trang của \(job.name)") { downloads.pageToOpen = page }
             }
-            if job.state == .running || job.state == .waiting {
-                icon("pause.fill", "Tạm dừng \(job.name)") { downloads.pause(job.id) }
+            if job.state == .failed {
+                icon("arrow.clockwise", "Tải tiếp \(job.name)") { downloads.resume(job.id) }
             } else {
-                icon(job.state == .failed ? "arrow.clockwise" : "play.fill", "Tải tiếp \(job.name)") { downloads.resume(job.id) }
+                let runs = job.state == .running || job.state == .waiting
+                Button { if runs { downloads.pause(job.id) } else { downloads.resume(job.id) } } label: {
+                    PlayPauseIcon(isPlaying: runs, size: 14).frame(width: 44, height: 44).background(Palette.surfaceRaised, in: Circle()).contentShape(Circle())
+                }
+                .buttonStyle(PressIn(scale: 0.88))
+                .accessibilityLabel((runs ? "Tạm dừng " : "Tải tiếp ") + job.name)
             }
             icon("xmark", "Bỏ tải \(job.name)") { removing = job }
         }

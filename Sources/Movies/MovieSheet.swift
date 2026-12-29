@@ -75,8 +75,7 @@ struct MovieSheet: View {
             Label("Xem phim", systemImage: "play.fill")
                 .font(.body.weight(.semibold))
                 .frame(maxWidth: .infinity, minHeight: 50)
-                .background(Palette.accentButton, in: RoundedRectangle(cornerRadius: 14))
-                .foregroundStyle(.white)
+                .accentPlate(in: RoundedRectangle(cornerRadius: 14))
         }
         .buttonStyle(.plain)
         VStack(spacing: 0) {

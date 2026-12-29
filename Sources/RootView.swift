@@ -31,13 +31,13 @@ struct RootView: View {
     var body: some View {
         TabView(selection: $tab) {
             LibraryView()
-                .tabChrome("Thư viện", icon: "books.vertical").tag(0)
+                .tabChrome(0).tag(0)
             BrowserView()
-                .tabChrome("Trình duyệt", icon: "globe").tag(1)
+                .tabChrome(1).tag(1)
             DownloadsView()
-                .tabChrome("Tải về", icon: "arrow.down.to.line").tag(2)
+                .tabChrome(2).tag(2)
             SettingsView()
-                .tabChrome("Cài đặt", icon: "slider.horizontal.3").tag(3)
+                .tabChrome(3).tag(3)
         }
         .tint(Palette.tabActive)
         .onChange(of: scenePhase, initial: true) {
@@ -57,6 +57,7 @@ struct RootView: View {
             if scenePhase != .inactive { PickedEar.inBackground(scenePhase == .background) }
         }
         .task { if let text = PickedEar.recover() { message = text } }
+        .overlay { BottomLayer(tab: $tab) }
         .overlay { if playback.isSmall, let film = playback.current { MiniPlayer(model: film).id(ObjectIdentifier(film)) } }
         .overlay { if Privacy.shared.isOn && scenePhase != .active { PrivacyCover() } }
         .onChange(of: downloads.pageToOpen) { if downloads.pageToOpen != nil { tab = 1 } }
@@ -179,13 +180,51 @@ struct RootView: View {
     }
 }
 
+private let tabNames = [("Thư viện", "books.vertical"), ("Trình duyệt", "globe"), ("Tải về", "arrow.down.to.line"), ("Cài đặt", "slider.horizontal.3")]
+
 private extension View {
-    /// Nền thanh dưới phải đặt trên từng tab, đặt trên TabView thì không ăn.
-    func tabChrome(_ title: String, icon: String) -> some View {
-        self
-            .toolbarBackground(Palette.tabBar, for: .tabBar)
-            .toolbarBackground(.visible, for: .tabBar)
-            .tabItem { Label(title, systemImage: icon) }
+    /// Thanh thật của iOS để trong suốt, `GlassBar` vẽ đè lên.
+    func tabChrome(_ i: Int) -> some View {
+        toolbarBackground(.hidden, for: .tabBar).tabItem { Label(tabNames[i].0, systemImage: tabNames[i].1) }
+    }
+}
+
+/// Thanh dưới kính mờ và thẻ báo, nằm trên mọi tab.
+private struct BottomLayer: View {
+    @Binding var tab: Int
+    @Environment(\.verticalSizeClass) private var height
+
+    var body: some View {
+        GeometryReader { room in
+            let home = room.safeAreaInsets.bottom, low = height == .compact
+            let drop: CGFloat = home > 0 ? (low ? 14 : 22) : -4
+            ZStack(alignment: .bottom) {
+                GlassBar(titles: tabNames.map { (name: $0.0, icon: $0.1) }, picked: tab) { i in
+                    if i == tab { TabRoot.back() } else { tab = i }
+                }
+                .offset(y: drop)
+                ToastStack().padding(.bottom, (low ? 32 : 49) + 10)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+        }
+        .ignoresSafeArea(.keyboard)
+    }
+}
+
+/// Bấm lại tab đang mở thì về màn đầu của tab, như thanh của iOS.
+@MainActor
+private enum TabRoot {
+    static func back() {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        guard let root = scenes.flatMap(\.windows).first(where: \.isKeyWindow)?.rootViewController, let tabs = find(UITabBarController.self, in: root),
+              let shown = tabs.selectedViewController, let stack = find(UINavigationController.self, in: shown), stack.viewControllers.count > 1 else { return }
+        stack.popToRootViewController(animated: true)
+    }
+
+    private static func find<T: UIViewController>(_ type: T.Type, in root: UIViewController) -> T? {
+        if let it = root as? T { return it }
+        for child in root.children { if let it = find(type, in: child) { return it } }
+        return nil
     }
 }
 

@@ -18,14 +18,14 @@ struct TorrentScreen: View {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(spacing: 10) {
                     TextField("", text: $magnet, prompt: Text("Dán magnet để NAS tải").foregroundStyle(Palette.textMuted))
+                        .clearable($magnet)
                         .modifier(FieldBox())
                     Button { add() } label: {
                         Text("Thêm")
                             .font(.body.weight(.semibold))
                             .padding(.horizontal, 18)
                             .frame(minHeight: 52)
-                            .background(Palette.accentButton, in: RoundedRectangle(cornerRadius: 14))
-                            .foregroundStyle(.white)
+                            .accentPlate(in: RoundedRectangle(cornerRadius: 14))
                     }
                     .disabled(busy || !magnet.contains(":"))
                 }

@@ -20,16 +20,25 @@ struct LibraryView: View {
     @State private var adds = false
     @State private var root = FolderLoader(.pikPak(id: ""))
     @State private var local = FolderLoader(.local(path: ""))
+    @State private var wave = Wave()
+    @State private var added: String?
+    @State private var addsNas = false
+    /// Tăng lên để `LocalView` mở bảng chọn file.
+    @State private var opensFile = 0
 
     var body: some View {
         NavigationStack(path: $path) {
-            ScrollView {
+            TopScroll {
                 VStack(alignment: .leading, spacing: 0) {
-                    sourcePicker
+                    header.zIndex(1)
+                    SlideTabs(items: LibrarySource.allCases, picked: $source, look: .pill) { $0.rawValue }
+                        .padding(.horizontal, 16)
+                        .padding(.top, 12)
                     LibraryShortcuts(source: source, canPick: canSearch)
                     content
                 }
                 .padding(.bottom, 24)
+                .environment(\.wave, wave)
             }
             .scrollDismissesKeyboard(.interactively)
             .refreshable {
@@ -41,18 +50,9 @@ struct LibraryView: View {
             }
             .background(Palette.background.ignoresSafeArea())
             .navigationTitle("Thư viện")
-            .toolbarBackground(Palette.background, for: .navigationBar)
-            .toolbar {
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    PrivacyButton()
-                    if source == .pikPak && pikpak.isLoggedIn {
-                        Button("Thêm link vào PikPak", systemImage: "plus") { adds = true }
-                    }
-                    if canSearch {
-                        Button("Tìm kiếm", systemImage: "magnifyingglass") { path.append(SearchRoute(source: source)) }
-                    }
-                }
-            }
+            // Tiêu đề và nút Thêm nằm trong trang, thanh của iOS chỉ hiện ở các màn bên trong.
+            .toolbar(.hidden, for: .navigationBar)
+            .overlay(alignment: .top) { StatusBarShade() }
             .navigationDestination(for: FolderPlace.self) { FolderScreen(place: $0) }
             .navigationDestination(for: ShareListRoute.self) { _ in ShareListScreen() }
             .navigationDestination(for: TelegramPlace.self) { TelegramScreen(place: $0) }
@@ -64,8 +64,14 @@ struct LibraryView: View {
         .sheet(isPresented: $adds) {
             AddLinksSheet {
                 index.stop()
+                added = "Đã thêm link"
                 Task { await root.load(from: catalog) }
             }
+        }
+        .sheet(isPresented: $addsNas) { NasForm(server: NasServer(), isNew: true) }
+        .onChange(of: source) { from, to in
+            let all = LibrarySource.allCases
+            wave.start((all.firstIndex(of: to) ?? 0) > (all.firstIndex(of: from) ?? 0) ? 1 : -1)
         }
         .onChange(of: pikpak.shareToOpen, initial: true) {
             guard let id = pikpak.shareToOpen else { return }
@@ -79,6 +85,44 @@ struct LibraryView: View {
             root.reset()
             index.stop()
         }
+    }
+
+    private var header: some View {
+        HStack(spacing: 2) {
+            Text("Thư viện").font(.system(size: 34, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7).accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 4)
+            PrivacyButton().frame(width: 44, height: 44)
+            if canSearch {
+                Button("Tìm kiếm", systemImage: "magnifyingglass") { path.append(SearchRoute(source: source)) }.frame(width: 44, height: 44)
+            }
+            MorphMenu(items: addItems, done: $added).padding(.leading, 6)
+        }
+        .labelStyle(.iconOnly)
+        .font(.system(size: 19, weight: .medium))
+        .foregroundStyle(Palette.text)
+        .frame(minHeight: 52)
+        .padding(.leading, 20)
+        .padding(.trailing, 16)
+        .padding(.top, 4)
+    }
+
+    private var addItems: [MorphMenu.Item] {
+        var items: [MorphMenu.Item] = []
+        if pikpak.isLoggedIn {
+            items.append(.init(name: "Link vào PikPak", icon: "link") {
+                source = .pikPak
+                adds = true
+            })
+        }
+        items.append(.init(name: "Mở file trên iPhone", icon: "play.rectangle") {
+            source = .local
+            opensFile += 1
+        })
+        items.append(.init(name: "Thêm NAS", icon: "externaldrive.badge.plus") {
+            source = .nas
+            addsNas = true
+        })
+        return items
     }
 
     private var canSearch: Bool {
@@ -105,56 +149,30 @@ struct LibraryView: View {
                         .padding(.horizontal, 20)
                         .padding(.top, 14)
                 }
-                if let entry = recent(.pikPak) { ContinueCard(entry: entry) }
-                ShareLinksRow()
+                if let entry = recent(.pikPak) { SlideIn(index: 0) { ContinueCard(entry: entry) } }
+                SlideIn(index: 1) { ShareLinksRow() }
                 FolderContent(title: "Thư mục của anh", loader: root)
             } else {
                 PikPakLoginForm()
             }
         case .nas:
-            if let entry = recent(.nas) { ContinueCard(entry: entry) }
-            NasList(opens: true)
-                .padding(.horizontal, 16)
-                .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20))
-                .padding(.horizontal, 16)
-                .padding(.top, 18)
+            if let entry = recent(.nas) { SlideIn(index: 0) { ContinueCard(entry: entry) } }
+            SlideIn(index: 1) {
+                NasList(opens: true)
+                    .padding(.horizontal, 16)
+                    .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20))
+                    .padding(.horizontal, 16)
+                    .padding(.top, 18)
+            }
         case .local:
             if let entry = [recent(.local), recent(.linked)].compactMap({ $0 }).max(by: { $0.updated < $1.updated }) {
-                ContinueCard(entry: entry)
+                SlideIn(index: 0) { ContinueCard(entry: entry) }
             }
-            LocalView(loader: local)
+            LocalView(loader: local, opensFile: opensFile)
         case .telegram:
-            if let entry = recent(.telegram) { ContinueCard(entry: entry) }
-            TelegramHome()
+            if let entry = recent(.telegram) { SlideIn(index: 0) { ContinueCard(entry: entry) } }
+            SlideIn(index: 1) { TelegramHome() }
         }
-    }
-
-    private var sourcePicker: some View {
-        HStack(spacing: 2) {
-            ForEach(LibrarySource.allCases) { item in
-                Button {
-                    source = item
-                } label: {
-                    Text(item.rawValue)
-                        .font(.subheadline.weight(source == item ? .semibold : .regular))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .background(
-                            source == item ? Palette.accentButton : Palette.surface,
-                            in: RoundedRectangle(cornerRadius: 12)
-                        )
-                        .foregroundStyle(source == item ? Color.white : Palette.textMuted)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(source == item ? .isSelected : [])
-            }
-        }
-        .padding(4)
-        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 16))
-        .padding(.horizontal, 16)
-        .padding(.top, 14)
     }
 }
 
@@ -171,7 +189,7 @@ private struct ContinueCard: View {
                 Image(systemName: "play.fill")
                     .font(.system(size: 22))
                     .frame(width: 88, height: 66)
-                    .background(Palette.thumb, in: RoundedRectangle(cornerRadius: 12))
+                    .accentPlate(in: RoundedRectangle(cornerRadius: 14))
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Tiếp tục xem").font(.caption).foregroundStyle(Palette.textMuted)
                     Text(entry.item.name).font(.headline).lineLimit(1).truncationMode(.middle).secret()
@@ -188,7 +206,7 @@ private struct ContinueCard: View {
             .background(Palette.surfaceRaised, in: RoundedRectangle(cornerRadius: 20))
             .contentShape(RoundedRectangle(cornerRadius: 20))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressIn(scale: 0.985))
         .contextMenu {
             Button("Bỏ khỏi Tiếp tục xem", systemImage: "xmark", role: .destructive) {
                 playback.history.remove(entry.id)
@@ -196,5 +214,18 @@ private struct ContinueCard: View {
         }
         .padding(.horizontal, 16)
         .padding(.top, 18)
+    }
+}
+
+/// Màn không có thanh tiêu đề: phủ mờ phần giờ và pin để chữ trong danh sách cuộn lên không đè vào.
+struct StatusBarShade: View {
+    var body: some View {
+        GeometryReader { room in
+            LinearGradient(colors: [Palette.background, Palette.background.opacity(0.92), Palette.background.opacity(0)], startPoint: .top, endPoint: .bottom)
+                .frame(height: room.safeAreaInsets.top + 10)
+                .offset(y: -room.safeAreaInsets.top)
+        }
+        .frame(height: 1)
+        .allowsHitTesting(false)
     }
 }

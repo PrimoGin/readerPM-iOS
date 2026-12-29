@@ -71,7 +71,7 @@ struct PikPakLoginForm: View {
                         .foregroundStyle(Palette.textMuted)
                 }
             }
-            .tint(Palette.accentButton)
+            .toggleStyle(LucianSwitch())
 
             if let error {
                 Text(error)
@@ -82,14 +82,13 @@ struct PikPakLoginForm: View {
             Button(action: submit) {
                 Group {
                     if busy {
-                        ProgressView().tint(.white)
+                        ProgressView().tint(Palette.onAccent)
                     } else {
                         Text("Đăng nhập").font(.body.weight(.semibold))
                     }
                 }
                 .frame(maxWidth: .infinity, minHeight: 52)
-                .background(Palette.accentButton, in: RoundedRectangle(cornerRadius: 14))
-                .foregroundStyle(.white)
+                .accentPlate(in: RoundedRectangle(cornerRadius: 14))
             }
             .buttonStyle(.plain)
             .disabled(busy)

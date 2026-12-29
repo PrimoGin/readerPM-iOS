@@ -324,6 +324,7 @@ final class DownloadManager {
             $0.bytes = Int64(size)
             $0.date = Date()
         }
+        Toasts.shared.show(Privacy.shared.isOn ? "Tải xong một phim" : "Tải xong \(spot.lastPathComponent)")
     }
 
     private static func isFileType(_ ext: String) -> Bool {

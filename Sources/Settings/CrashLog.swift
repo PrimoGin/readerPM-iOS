@@ -67,7 +67,7 @@ struct CrashLogScreen: View {
                         copied = true
                     }
                     .frame(maxWidth: .infinity, minHeight: 48)
-                    .background(Palette.accentButton, in: Capsule())
+                    .accentPlate(in: Capsule())
                     Button("Xoá") {
                         CrashLog.clear()
                         text = ""

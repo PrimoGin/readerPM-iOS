@@ -162,7 +162,7 @@ struct SubtitlePanel: View {
                         .padding(.vertical, 6)
                 }
             }
-            .tint(Palette.accentButton)
+            .tint(Palette.tabActive).toggleStyle(LucianSwitch())
             .padding(.bottom, 16)
         }
     }
@@ -203,7 +203,7 @@ struct SubtitlePanel: View {
                 }
                 Spacer()
                 if let mark {
-                    Text(mark).font(.subheadline.weight(.bold)).foregroundStyle(mark == "A" ? .white : Color(hex: 0x2A2105))
+                    Text(mark).font(.subheadline.weight(.bold)).foregroundStyle(mark == "A" ? Palette.onAccent : Color(hex: 0x2A2105))
                         .frame(width: 26, height: 26).background(mark == "A" ? Palette.accentButton : Color(hex: 0xFFE45C), in: Circle())
                         .accessibilityLabel("Bản " + mark)
                 } else if selected { Image(systemName: "checkmark").foregroundStyle(Palette.tabActive) }
@@ -247,13 +247,12 @@ struct KeyForm: View {
                     if let message { Text(message).font(.subheadline) }
                     Button(action: save) {
                         HStack(spacing: 10) {
-                            if busy { ProgressView().tint(.white) }
+                            if busy { ProgressView().tint(Palette.onAccent) }
                             Text(busy ? "Đang thử…" : key.isEmpty ? "Thử khoá" : "Lưu và thử")
                                 .font(.body.weight(.semibold))
                         }
                         .frame(maxWidth: .infinity, minHeight: 52)
-                        .background(Palette.accentButton, in: RoundedRectangle(cornerRadius: 14))
-                        .foregroundStyle(.white)
+                        .accentPlate(in: RoundedRectangle(cornerRadius: 14))
                     }
                     .disabled(busy || (key.isEmpty && translators.hints[engine] == nil))
                     if translators.hints[engine] != nil {

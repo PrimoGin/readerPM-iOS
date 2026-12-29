@@ -158,7 +158,7 @@ struct PageFilmCard: View {
     private func wide(_ text: String, _ color: Color) -> some View {
         Text(text)
             .font(.subheadline.weight(.semibold))
-            .foregroundStyle(.white)
+            .foregroundStyle(Palette.ink(on: color))
             .frame(maxWidth: .infinity, minHeight: 44)
             .background(color, in: RoundedRectangle(cornerRadius: 12))
     }

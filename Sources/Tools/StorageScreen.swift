@@ -79,11 +79,7 @@ struct StorageScreen: View {
             if pikpak.isLoggedIn { cloud = try? await pikpak.quota() }
             for server in nas.servers { shares[server.id] = try? await nas.space(server: server.id) }
         }
-        .confirmationDialog("Dọn “\(cleaning?.name ?? "")”?", isPresented: Binding(get: { cleaning != nil }, set: { if !$0 { cleaning = nil } }),
-                            titleVisibility: .visible, presenting: cleaning) { part in
-            Button("Dọn", role: .destructive) { clean(part) }
-            Button("Huỷ", role: .cancel) {}
-        } message: { Text($0.note) }
+        .asksToDelete($cleaning, title: { "Dọn “\($0.name)”?" }, message: { $0.note }, confirm: "Dọn") { clean($0) }
     }
 
     private func value(_ name: String, _ size: Int64?) -> some View {

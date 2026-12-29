@@ -188,6 +188,7 @@ struct SubtitleLookRows: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                         .frame(maxWidth: .infinity, minHeight: 44)
+                        .foregroundStyle(i == picked ? Palette.onAccent : Palette.text)
                         .background(i == picked ? Palette.accentButton : Palette.surfaceRaised, in: RoundedRectangle(cornerRadius: 10))
                         .contentShape(Rectangle())
                 }

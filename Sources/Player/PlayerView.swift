@@ -137,12 +137,12 @@ struct PlayerView: View {
                 Button {
                     model.togglePlay()
                 } label: {
-                    Image(systemName: model.isPlaying ? "pause.fill" : "play.fill")
-                        .font(.system(size: 32))
-                        .frame(width: 76, height: 76)
-                        .background(Palette.surfaceRaised.opacity(0.9), in: Circle())
+                    PlayPauseIcon(isPlaying: model.isPlaying)
+                        .frame(width: 78, height: 78)
+                        .accentPlate(in: Circle())
+                        .contentShape(Circle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressIn(scale: 0.9))
                 .accessibilityLabel(model.isPlaying ? "Tạm dừng" : "Phát")
                 icon("goforward.10", "Tới 10 giây", size: 28, box: 56) { model.jump(1); hideLater() }
             }
@@ -175,7 +175,7 @@ struct PlayerView: View {
                     .fixedSize()
                     .padding(.horizontal, 14)
                     .frame(minHeight: 34)
-                    .background(Palette.accentButton, in: Capsule())
+                    .accentPlate(in: Capsule())
                     .frame(minHeight: 44)
             }
             .buttonStyle(.plain)
@@ -231,7 +231,7 @@ struct PlayerView: View {
                 .font(.body.weight(.semibold))
                 .padding(.horizontal, 26)
                 .frame(minHeight: 44)
-                .background(Palette.accentButton, in: Capsule())
+                .accentPlate(in: Capsule())
                 .buttonStyle(.plain)
         }
         .padding(20)
@@ -241,42 +241,29 @@ struct PlayerView: View {
 
     private var bottomBar: some View {
         VStack(spacing: 2) {
-            HStack(spacing: 12) {
+            HStack(spacing: 16) {
                 Text(clock(shownPosition))
-                Slider(value: scrubBinding, in: 0...1) { editing in
-                    if editing {
-                        scrub = progress
-                    } else {
-                        if let scrub { model.seek(to: Int64(scrub * Double(model.duration))) }
-                        scrub = nil
-                        hideLater()
-                    }
-                }
-                .tint(Palette.accent)
-                .background { chapterMarks }
+                SeekBar(value: progress, marks: marks, label: { clock(Int64($0 * Double(model.duration))) }) { scrub = $0 } end: { to in
+                    model.seek(to: Int64(to * Double(model.duration)))
+                    scrub = nil
+                    hideLater()
+                } nudge: { model.jump($0) }
                 .disabled(model.duration <= 0)
-                .accessibilityLabel("Vị trí phim")
                 Text(clock(model.duration))
             }
             .font(.footnote.monospacedDigit())
             .padding(.horizontal, 8)
 
-            HStack(spacing: 0) {
+            HStack(spacing: height == .compact ? 10 : 6) {
                 word("Tốc độ " + speedText(model.speed)) { panel = .speed }
-                Spacer(minLength: 0)
                 word("Khung hình") { panel = .fit }
-                Spacer(minLength: 0)
-                if !model.chapters.isEmpty {
-                    word("Chương") { panel = .chapter }
-                    Spacer(minLength: 0)
-                }
+                if !model.chapters.isEmpty { word("Chương") { panel = .chapter } }
                 word(height != .compact && !model.chapters.isEmpty ? "Khoá" : "Khoá màn hình") {
                     locked = true
                     showsControls = false
                     showsUnlock = true
                     hideLater()
                 }
-                Spacer(minLength: 0)
                 word("Tập kế") { model.playNext(); showControls() }
                     .disabled(model.nextItem == nil)
                     .opacity(model.nextItem == nil ? 0.4 : 1)
@@ -284,19 +271,9 @@ struct PlayerView: View {
         }
     }
 
-    /// Vạch nhỏ ở đầu mỗi chương, nằm sau thanh tua.
-    private var chapterMarks: some View {
-        GeometryReader { space in
-            // Nút tua của hệ thống rộng khoảng 28 điểm nên thanh thật ngắn hơn khung một chút.
-            let room = space.size.width - 28
-            ForEach(model.chapters.dropFirst()) { one in
-                if model.duration > 0 {
-                    Capsule().fill(.white.opacity(0.8)).frame(width: 2, height: 12)
-                        .position(x: 14 + room * CGFloat(min(1, Double(one.start) / Double(model.duration))), y: space.size.height / 2)
-                }
-            }
-        }
-        .accessibilityHidden(true)
+    /// Đầu mỗi chương trên thanh tua, 0 tới 1.
+    private var marks: [Double] {
+        model.duration > 0 ? model.chapters.dropFirst().map { Double($0.start) / Double(model.duration) } : []
     }
 
     private var progress: Double {
@@ -305,10 +282,6 @@ struct PlayerView: View {
 
     private var shownPosition: Int64 {
         scrub.map { Int64($0 * Double(model.duration)) } ?? model.drag?.to ?? model.position
-    }
-
-    private var scrubBinding: Binding<Double> {
-        Binding(get: { scrub ?? progress }, set: { if scrub != nil { scrub = $0 } })
     }
 
     private func icon(_ name: String, _ label: String, size: CGFloat, box: CGFloat = 44,
@@ -326,14 +299,15 @@ struct PlayerView: View {
     private func word(_ text: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(text)
-                .font(.subheadline)
+                .font(.subheadline.weight(.semibold))
                 .lineLimit(1)
-                .minimumScaleFactor(0.8)
+                .minimumScaleFactor(0.65)
                 .padding(.horizontal, 8)
-                .frame(minHeight: 44)
+                .frame(maxWidth: .infinity, minHeight: 40)
+                .background(Palette.text.opacity(0.13), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressIn())
     }
 
     private var unlockButton: some View {
@@ -367,16 +341,13 @@ struct PlayerView: View {
                     Text((drag.to < drag.from ? "−" : "+") + clock(abs(drag.to - drag.from))).foregroundStyle(Palette.tabActive)
                 }.monospacedDigit())
             } else if let level = model.level {
-                pill(HStack(spacing: 12) {
-                    Image(systemName: level.kind == .brightness ? "sun.max.fill" : "speaker.wave.2.fill")
-                    ProgressView(value: Double(level.value)).tint(.white).frame(width: 130)
-                    Text("\(Int((level.value * 100).rounded()))%").monospacedDigit()
-                })
+                LevelPill(icon: level.kind == .brightness ? "sun.max.fill" : level.value > 0 ? "speaker.wave.2.fill" : "speaker.slash.fill", share: Double(level.value))
             } else if let hint = model.hint {
                 pill(Text(hint).monospacedDigit())
             }
             Spacer()
         }
+        .animation(Motion.spring(0.4), value: model.level == nil)
         .padding(.top, 60)
     }
 
@@ -402,7 +373,7 @@ struct PlayerView: View {
                 Button("Xem lại ở đây") { model.leaveFloat() }
                     .padding(.horizontal, 22)
                     .frame(minHeight: 48)
-                    .background(Palette.accentButton, in: Capsule())
+                    .accentPlate(in: Capsule())
             }
             .font(.body.weight(.semibold))
             .buttonStyle(.plain)
@@ -432,7 +403,7 @@ struct PlayerView: View {
                 Button("Xem luôn") { model.playNext(); showControls() }
                     .padding(.horizontal, 22)
                     .frame(minHeight: 48)
-                    .background(Palette.accentButton, in: Capsule())
+                    .accentPlate(in: Capsule())
             }
             .font(.body.weight(.semibold))
             .buttonStyle(.plain)
@@ -455,7 +426,7 @@ struct PlayerView: View {
                 Button("Thử lại") { model.retry() }
                     .padding(.horizontal, 22)
                     .frame(minHeight: 48)
-                    .background(Palette.accentButton, in: Capsule())
+                    .accentPlate(in: Capsule())
             }
             .font(.body.weight(.semibold))
             .buttonStyle(.plain)
@@ -511,16 +482,18 @@ struct PlayerView: View {
                     VStack(spacing: 0) {
                         ForEach(choices) { choice in
                             Button {
+                                Motion.tick()
                                 choice.pick()
-                                self.panel = nil
-                                hideLater()
+                                Task {
+                                    try? await Task.sleep(for: .milliseconds(Motion.isReduced ? 0 : 320))
+                                    if self.panel == panel { self.panel = nil }
+                                    hideLater()
+                                }
                             } label: {
                                 HStack {
                                     Text(choice.title).multilineTextAlignment(.leading)
                                     Spacer()
-                                    if choice.selected {
-                                        Image(systemName: "checkmark").foregroundStyle(Palette.tabActive)
-                                    }
+                                    CheckDot(isOn: choice.selected, size: 24)
                                 }
                                 .frame(minHeight: 48)
                                 .contentShape(Rectangle())

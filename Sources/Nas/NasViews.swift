@@ -114,7 +114,7 @@ struct NasForm: View {
                     }
                     field("Cổng (trống là \(draftDefaultPort))", $portText, "", keyboard: .numberPad)
                     if draft.kind == .webdav {
-                        Toggle("Dùng HTTPS", isOn: $draft.https).tint(Palette.accentButton)
+                        Toggle("Dùng HTTPS", isOn: $draft.https).toggleStyle(LucianSwitch())
                     }
 
                     torrentFields
@@ -124,12 +124,11 @@ struct NasForm: View {
                     }
                     Button(action: testAndSave) {
                         HStack(spacing: 10) {
-                            if busy != nil { ProgressView().tint(.white) }
+                            if busy != nil { ProgressView().tint(Palette.onAccent) }
                             Text(busy ?? "Kiểm tra và lưu").font(.body.weight(.semibold))
                         }
                         .frame(maxWidth: .infinity, minHeight: 52)
-                        .background(Palette.accentButton, in: RoundedRectangle(cornerRadius: 14))
-                        .foregroundStyle(.white)
+                        .accentPlate(in: RoundedRectangle(cornerRadius: 14))
                     }
                     .disabled(busy != nil)
                     if error != nil && busy == nil {

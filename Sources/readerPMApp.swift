@@ -7,6 +7,8 @@ struct ReaderPMApp: App {
     init() {
         CrashLog.start()
         LocalFiles.keepVisible()
+        LocalFiles.emptyBin()
+        GlassBar.clearSystemBar()
         #if DEBUG
         // Bài thử cố ý cho app văng để xem có ghi lại được không.
         if CommandLine.arguments.contains("--vang") { fatalError("bài thử") }

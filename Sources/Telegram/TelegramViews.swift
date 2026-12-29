@@ -88,6 +88,7 @@ struct TelegramHome: View {
         return VStack(alignment: .leading, spacing: 14) {
             TextField("", text: $search, prompt: Text("Tìm chat hoặc phim").foregroundStyle(Palette.textMuted))
                 .submitLabel(.search)
+                .clearable($search)
                 .modifier(FieldBox())
             if words.isEmpty {
                 HStack(spacing: 10) {
@@ -248,17 +249,15 @@ struct TelegramMediaScreen: View {
     private struct Ask: Equatable { let filter: TelegramModel.Filter, query: String }
 
     var body: some View {
-        ScrollView {
+        TopScroll {
             VStack(alignment: .leading, spacing: 14) {
                 if only == nil {
-                    Picker("Loại", selection: $picked) {
-                        ForEach(TelegramModel.Filter.allCases) { Text($0.rawValue).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
+                    SlideTabs(items: TelegramModel.Filter.allCases, picked: $picked) { $0.rawValue }
                 }
                 if place.query.isEmpty {
                     TextField("", text: $query, prompt: Text("Tìm trong chat này").foregroundStyle(Palette.textMuted))
                         .submitLabel(.search)
+                        .clearable($query)
                         .modifier(FieldBox())
                 }
                 if let error {
@@ -507,12 +506,11 @@ private struct TelegramLogin: View {
     private func button(_ text: String, ready: Bool, action: @escaping () async throws -> Void) -> some View {
         Button { run(action) } label: {
             HStack(spacing: 10) {
-                if busy { ProgressView().tint(.white) }
+                if busy { ProgressView().tint(Palette.onAccent) }
                 Text(text).font(.body.weight(.semibold))
             }
             .frame(maxWidth: .infinity, minHeight: 52)
-            .background(Palette.accentButton, in: RoundedRectangle(cornerRadius: 14))
-            .foregroundStyle(.white)
+            .accentPlate(in: RoundedRectangle(cornerRadius: 14))
         }
         .disabled(busy || !ready)
         .opacity(ready ? 1 : 0.5)
@@ -572,6 +570,7 @@ struct TelegramSettings: View {
                         .keyboardType(.URL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
+                        .clearable($proxy)
                     Button("Dùng proxy này") {
                         Task {
                             do {

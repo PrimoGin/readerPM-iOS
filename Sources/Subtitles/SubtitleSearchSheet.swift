@@ -24,12 +24,12 @@ struct SubtitleSearchSheet: View {
                         TextField("", text: $text, prompt: Text("Tên phim hoặc mã phim").foregroundStyle(Palette.textMuted))
                             .submitLabel(.search)
                             .onSubmit(search)
+                            .clearable($text)
                             .modifier(FieldBox())
                         Button(action: search) {
                             Image(systemName: "magnifyingglass")
                                 .frame(width: 52, height: 52)
-                                .background(Palette.accentButton, in: RoundedRectangle(cornerRadius: 14))
-                                .foregroundStyle(.white)
+                                .accentPlate(in: RoundedRectangle(cornerRadius: 14))
                         }
                         .accessibilityLabel("Tìm")
                     }
@@ -102,6 +102,7 @@ struct SubtitleSearchSheet: View {
                         Label(language.label, systemImage: "arrow.down.circle")
                             .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                             .padding(.horizontal, 14)
+                            .foregroundStyle(language.code == "vi" ? Palette.onAccent : Palette.text)
                             .background(language.code == "vi" ? Palette.accentButton : Palette.surfaceRaised,
                                         in: RoundedRectangle(cornerRadius: 12))
                     }

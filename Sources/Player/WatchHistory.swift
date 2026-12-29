@@ -64,6 +64,12 @@ final class WatchHistory {
         save()
     }
 
+    /// Hoàn tác việc bỏ một phim.
+    func bring(back entry: Entry) {
+        entries[entry.id] = entry
+        save()
+    }
+
     func remove(_ id: String) {
         guard entries[id] != nil else { return }
         entries[id] = nil

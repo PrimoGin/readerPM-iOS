@@ -66,12 +66,11 @@ struct VersionCard: View {
             }
             Button { if let found { openURL(found.page) } else { check() } } label: {
                 HStack(spacing: 10) {
-                    if working { ProgressView().tint(.white) }
+                    if working { ProgressView().tint(Palette.onAccent) }
                     Text(found != nil ? "Mở trang tải" : working ? "Đang hỏi GitHub…" : "Kiểm tra bản mới").font(.body.weight(.semibold))
                 }
                 .frame(maxWidth: .infinity, minHeight: 46)
-                .foregroundStyle(.white)
-                .background(Palette.accentButton, in: Capsule())
+                .accentPlate(in: Capsule())
             }
             .buttonStyle(.plain)
             .disabled(working)

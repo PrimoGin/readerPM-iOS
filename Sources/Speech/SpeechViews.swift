@@ -104,7 +104,7 @@ struct AISubtitleRows: View {
             }
         } label: {
             HStack(spacing: 12) {
-                Image(systemName: picked == kind.rawValue ? "largecircle.fill.circle" : "circle").foregroundStyle(Palette.tabActive)
+                CheckDot(isOn: picked == kind.rawValue, size: 24)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(kind.ear)
                     Text(state == .ready ? note : SpeechScreen.text(state, kind.model)).font(.footnote).foregroundStyle(Palette.textMuted)
@@ -184,11 +184,7 @@ struct SpeechScreen: View {
         .background(Palette.background.ignoresSafeArea())
         .navigationTitle("Mô hình nghe")
         .navigationBarTitleDisplayMode(.inline)
-        .confirmationDialog("Xoá \(removing?.name ?? "")?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
-                            titleVisibility: .visible, presenting: removing) { model in
-            Button("Xoá", role: .destructive) { models.remove(model) }
-            Button("Huỷ", role: .cancel) {}
-        } message: { _ in Text("Muốn dùng lại thì phải tải lại.") }
+        .asksToDelete($removing, title: { "Xoá \($0.name)?" }, message: { _ in "Muốn dùng lại thì phải tải lại." }) { models.remove($0) }
     }
 
     private func card(_ model: SpeechModel) -> some View {
@@ -198,7 +194,7 @@ struct SpeechScreen: View {
             Text(model.use).font(.subheadline).foregroundStyle(Palette.textMuted)
             if case let .loading(share) = state { ProgressView(value: share).tint(Palette.accent) }
             if model == .denoise && state == .ready {
-                Toggle("Dùng khi nghe", isOn: $denoises).tint(Palette.accentButton)
+                Toggle("Dùng khi nghe", isOn: $denoises).toggleStyle(LucianSwitch())
             }
             HStack {
                 Text(Self.text(state, model)).font(.footnote).foregroundStyle(Palette.textMuted)
@@ -217,7 +213,7 @@ struct SpeechScreen: View {
 
     private func button(_ text: String, _ color: Color, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(text).font(.subheadline.weight(.semibold)).foregroundStyle(.white).padding(.horizontal, 20).frame(minHeight: 44)
+            Text(text).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink(on: color)).padding(.horizontal, 20).frame(minHeight: 44)
                 .background(color, in: Capsule())
         }
         .buttonStyle(.plain)

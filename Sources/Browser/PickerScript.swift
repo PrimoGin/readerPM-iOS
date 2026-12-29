@@ -11,13 +11,13 @@ enum PickerScript {
     function css(e, o) { for (var k in o) e.style.setProperty(k, o[k], 'important'); }
     var shield = mk('div'), box = mk('div'), host = mk('div'), root = host.attachShadow({ mode: 'closed' });
     css(shield, { all: 'initial', position: 'fixed', inset: '0', 'z-index': '2147483645', display: 'block', background: 'transparent' });
-    css(box, { all: 'initial', position: 'fixed', 'z-index': '2147483646', 'pointer-events': 'none', border: '2px solid #C42E73',
-      background: 'rgba(196,46,115,.25)', 'border-radius': '4px', 'box-sizing': 'border-box', display: 'none' });
+    css(box, { all: 'initial', position: 'fixed', 'z-index': '2147483646', 'pointer-events': 'none', border: '2px solid #EF7168',
+      background: 'rgba(239,113,104,.25)', 'border-radius': '4px', 'box-sizing': 'border-box', display: 'none' });
     css(host, { all: 'initial', position: 'fixed', left: '0', right: '0', 'z-index': '2147483647', display: 'block' });
-    var STYLE = '.b{margin:8px;padding:8px 10px;background:#211D40;color:#fff;border-radius:16px;font:14px -apple-system,sans-serif;box-shadow:0 4px 18px rgba(0,0,0,.45)}'
-      + '.t{display:flex;align-items:center;gap:8px;margin:0 0 8px 4px}.s{flex:1;font:12px monospace;color:#ddd;word-break:break-all;max-height:3.6em;overflow:hidden}'
-      + '.r{display:flex;gap:6px}button{flex:1;border:0;border-radius:10px;padding:13px 4px;background:#4A4280;color:#fff;font:600 14px -apple-system,sans-serif}'
-      + 'button.p{background:#C42E73}button.m{flex:none;min-width:44px;min-height:44px;padding:0 10px;font-size:13px}button:disabled{opacity:.4}';
+    var STYLE = '.b{margin:8px;padding:8px 10px;background:#201716;color:#FFF3DC;border-radius:16px;font:14px -apple-system,sans-serif;box-shadow:0 4px 18px rgba(0,0,0,.45)}'
+      + '.t{display:flex;align-items:center;gap:8px;margin:0 0 8px 4px}.s{flex:1;font:12px monospace;color:#CDB9A8;word-break:break-all;max-height:3.6em;overflow:hidden}'
+      + '.r{display:flex;gap:6px}button{flex:1;border:0;border-radius:10px;padding:13px 4px;background:#4A3430;color:#FFF3DC;font:600 14px -apple-system,sans-serif}'
+      + 'button.p{background:#EF7168;color:#1A0E0C}button.m{flex:none;min-width:44px;min-height:44px;padding:0 10px;font-size:13px}button:disabled{opacity:.4}';
     var st = mk('style', '', STYLE);
     root.appendChild(st);
     var bar = mk('div', 'b'), line = mk('div', 't'), lab = mk('div', 's'), row = mk('div', 'r'), B = {};

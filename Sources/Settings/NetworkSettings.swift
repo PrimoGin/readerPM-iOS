@@ -108,7 +108,7 @@ struct NetworkSettings: View {
             .listRowBackground(Palette.surface)
             .listRowSeparatorTint(Palette.border)
         }
-        .tint(Palette.accentButton)
+        .tint(Palette.tabActive).toggleStyle(LucianSwitch())
         .foregroundStyle(Palette.text)
         .scrollContentBackground(.hidden)
         .background(Palette.background.ignoresSafeArea())
@@ -194,7 +194,7 @@ struct NetLogScreen: View {
                 .font(.body.weight(.semibold))
                 .frame(maxWidth: .infinity, minHeight: 48)
                 .foregroundStyle(Palette.text)
-                .background(Palette.accentButton, in: Capsule())
+                .accentPlate(in: Capsule())
                 ShareLink(item: NetLog.file) { Image(systemName: "square.and.arrow.up").frame(width: 48, height: 48) }
                     .accessibilityLabel("Gửi cả file nhật ký")
                 Button { asksClear = true } label: { Image(systemName: "trash").frame(width: 48, height: 48) }
@@ -210,11 +210,9 @@ struct NetLogScreen: View {
         .background(Palette.background.ignoresSafeArea())
         .navigationTitle("Nhật ký mạng")
         .navigationBarTitleDisplayMode(.inline)
-        .confirmationDialog("Xoá nhật ký mạng?", isPresented: $asksClear, titleVisibility: .visible) {
-            Button("Xoá", role: .destructive) {
-                NetLog.shared.clear()
-                lines = []
-            }
+        .asksToDelete($asksClear, title: "Xoá nhật ký mạng?", message: "Nhật ký mới vẫn ghi tiếp từ đầu.") {
+            NetLog.shared.clear()
+            lines = []
         }
     }
 }

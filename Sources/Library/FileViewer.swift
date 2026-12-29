@@ -27,37 +27,64 @@ struct FileViewer: View {
     }
 
     let subject: Subject
+    let space: Namespace.ID
     @Environment(\.dismiss) private var dismiss
     @State private var shown = ""
 
     var body: some View {
-        NavigationStack {
-            Group {
-                if subject.pictures.isEmpty {
-                    DocumentPage(entry: subject.entry, isText: Self.kind(of: subject.entry.name) == .text)
-                } else {
-                    TabView(selection: $shown) {
-                        ForEach(subject.pictures) { PicturePage(entry: $0, isShown: shown == $0.id).tag($0.id) }
-                    }
-                    .tabViewStyle(.page(indexDisplayMode: .never))
-                }
-            }
-            .background((subject.pictures.isEmpty ? Palette.background : Color.black).ignoresSafeArea())
-            .navigationTitle(title)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(Palette.tabBar, for: .navigationBar)
-            .toolbarBackground(.visible, for: .navigationBar)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Xong") { dismiss() } } }
+        Group {
+            if subject.pictures.isEmpty { document } else { album }
         }
         .tint(Palette.tabActive)
-        .onAppear { shown = subject.entry.id }
+        .grows(from: shown.isEmpty ? subject.entry.id : shown, in: space)
+        .onAppear { if shown.isEmpty { shown = subject.entry.id } }
     }
 
-    private var title: String {
-        guard !Privacy.shared.isOn else { return "" }
-        guard let i = subject.pictures.firstIndex(where: { $0.id == shown }), subject.pictures.count > 1 else { return subject.entry.name }
-        return "\(i + 1)/\(subject.pictures.count) · " + subject.pictures[i].name
+    private var document: some View {
+        NavigationStack {
+            DocumentPage(entry: subject.entry, isText: Self.kind(of: subject.entry.name) == .text)
+                .background(Palette.background.ignoresSafeArea())
+                .navigationTitle(Privacy.shared.isOn ? "" : subject.entry.name)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbarBackground(Palette.tabBar, for: .navigationBar)
+                .toolbarBackground(.visible, for: .navigationBar)
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Xong") { dismiss() } } }
+        }
     }
+
+    /// Ảnh phủ kín màn hình, tên và số thứ tự nằm dưới cùng.
+    private var album: some View {
+        TabView(selection: $shown) {
+            ForEach(subject.pictures) { PicturePage(entry: $0, isShown: shown == $0.id).tag($0.id) }
+        }
+        .tabViewStyle(.page(indexDisplayMode: .never))
+        .ignoresSafeArea()
+        .background(Color.black.ignoresSafeArea())
+        .overlay(alignment: .topTrailing) {
+            Button { dismiss() } label: {
+                Image(systemName: "xmark").font(.system(size: 17, weight: .bold)).frame(width: 46, height: 46).background(.black.opacity(0.5), in: Circle()).contentShape(Circle())
+            }
+            .buttonStyle(PressIn(scale: 0.9))
+            .padding(.trailing, 14)
+            .padding(.top, 8)
+            .accessibilityLabel("Đóng ảnh")
+        }
+        .overlay(alignment: .bottom) {
+            HStack(spacing: 14) {
+                Text(place.map { subject.pictures[$0].name } ?? "").lineLimit(1).truncationMode(.middle).secret()
+                Spacer(minLength: 0)
+                if let place, subject.pictures.count > 1 { Text("\(place + 1) / \(subject.pictures.count)").monospacedDigit() }
+            }
+            .font(.subheadline.weight(.semibold))
+            .shadow(color: .black.opacity(0.8), radius: 6)
+            .padding(.horizontal, 18)
+            .padding(.bottom, 10)
+            .allowsHitTesting(false)
+        }
+        .foregroundStyle(.white)
+    }
+
+    private var place: Int? { subject.pictures.firstIndex { $0.id == shown } }
 }
 
 private struct PicturePage: View {

@@ -216,16 +216,12 @@ struct SubtitleFolderScreen: View {
             }
             Button("Huỷ", role: .cancel) {}
         }
-        .confirmationDialog("Xoá file phụ đề này?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
-                            titleVisibility: .visible, presenting: removing) { file in
-            Button("Xoá", role: .destructive) {
-                attempt {
-                    try SavedSubtitles.remove(file)
-                    model?.subtitles.forget(file)
-                }
+        .asksToDelete($removing, title: { _ in "Xoá file phụ đề này?" }, message: { Privacy.shared.isOn ? "" : $0.lastPathComponent }) { file in
+            attempt {
+                try SavedSubtitles.remove(file)
+                model?.subtitles.forget(file)
             }
-            Button("Huỷ", role: .cancel) {}
-        } message: { Text(Privacy.shared.isOn ? "" : $0.lastPathComponent) }
+        }
         .alert("Chưa làm được", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
             Button("Đóng", role: .cancel) {}
         } message: { Text(error ?? "") }

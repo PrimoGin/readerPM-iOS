@@ -61,7 +61,7 @@ final class SettingsTests: XCTestCase {
         button("Mạng và DNS").tap()
         let cut = app.switches["Tách gói để qua chặn tên trang"]
         XCTAssertTrue(cut.waitForExistence(timeout: 6))
-        cut.switches.firstMatch.tap()
+        cut.tap()
         sleep(1)
         XCTAssertEqual(cut.value as? String, "0", "bấm mà chưa tắt")
         shoot("bam-dns-1")

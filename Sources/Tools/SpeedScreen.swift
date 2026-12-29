@@ -19,14 +19,24 @@ struct SpeedScreen: View {
 
     var body: some View {
         VStack(spacing: 22) {
-            Picker("Đo tới", selection: $target) { ForEach(Target.allCases) { Text($0.rawValue).tag($0) } }
-                .pickerStyle(.segmented)
+            SlideTabs(items: Target.allCases, picked: $target) { $0.rawValue }
                 .disabled(work != nil)
-            Spacer()
-            Text(String(format: "%.1f", speed).replacingOccurrences(of: ".", with: ","))
-                .font(.system(size: 76, weight: .bold, design: .rounded).monospacedDigit())
-                .contentTransition(.numericText())
-            Text("Mb/s").font(.title3).foregroundStyle(Palette.textMuted)
+                .opacity(work == nil ? 1 : 0.5)
+            Spacer(minLength: 0)
+            ZStack {
+                SpeedDial(speed: speed, isIdle: work == nil && speed == 0)
+                VStack(spacing: 2) {
+                    Text(String(format: speed < 100 ? "%.1f" : "%.0f", speed).replacingOccurrences(of: ".", with: ","))
+                        .font(.system(size: 36, weight: .heavy).monospacedDigit())
+                        .contentTransition(.numericText())
+                    Text("Mb/s").font(.footnote).foregroundStyle(Palette.textMuted)
+                }
+                .offset(y: 72)
+                .opacity(work == nil && speed == 0 ? 0 : 1)
+                if work == nil && speed == 0 { StartButton { start() }.transition(.scale(scale: 0.2).combined(with: .opacity)) }
+            }
+            .animation(Motion.curve(0.3, 1.4, 0.5, 1, 0.45), value: work == nil)
+            .accessibilityElement(children: .contain)
             VStack(spacing: 6) {
                 if !place.isEmpty { Text(place) }
                 if let ping { Text("Phản hồi \(ping) mili giây") }
@@ -34,15 +44,14 @@ struct SpeedScreen: View {
             }
             .font(.subheadline)
             .foregroundStyle(Palette.textMuted)
-            Spacer()
+            Spacer(minLength: 0)
             Button { if work == nil { start() } else { work?.cancel() } } label: {
-                Text(work == nil ? "Bắt đầu đo" : "Dừng")
+                Text(work != nil ? "Dừng" : speed == 0 ? "Bắt đầu đo" : "Đo lại")
                     .font(.body.weight(.semibold))
                     .frame(maxWidth: .infinity, minHeight: 52)
-                    .background(Palette.accentButton, in: RoundedRectangle(cornerRadius: 14))
-                    .foregroundStyle(.white)
+                    .accentPlate(in: RoundedRectangle(cornerRadius: 14))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressIn(scale: 0.98))
             Text("Mỗi lần đo tải thử trong 10 giây, mạng nhanh có thể tốn vài trăm MB. Anh nên dùng wifi.")
                 .font(.footnote)
                 .foregroundStyle(Palette.textMuted)
@@ -56,7 +65,27 @@ struct SpeedScreen: View {
         .onDisappear { work?.cancel() }
     }
 
+    /// Nút tròn giữa đồng hồ, vòng sáng thở nhẹ.
+    private struct StartButton: View {
+        let action: () -> Void
+        @State private var glows = false
+
+        var body: some View {
+            Button(action: action) {
+                Text("Đo").font(.headline.weight(.heavy)).frame(width: 96, height: 96).accentPlate(in: Circle())
+                    .background { Circle().fill(Palette.accent.opacity(0.22)).padding(glows ? -14 : 0) }
+                    .contentShape(Circle())
+            }
+            .buttonStyle(PressIn(scale: 0.9))
+            .onAppear {
+                guard !Motion.isReduced else { return }
+                withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { glows = true }
+            }
+        }
+    }
+
     private func start() {
+        guard work == nil else { return }
         speed = 0
         top = 0
         ping = nil

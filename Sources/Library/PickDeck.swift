@@ -116,7 +116,7 @@ struct PickDeck: View {
 
     private func button(_ text: String, _ icon: String, _ color: Color, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Label(text, systemImage: icon).font(.body.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 52).background(color, in: Capsule())
+            Label(text, systemImage: icon).font(.body.weight(.semibold)).foregroundStyle(Palette.ink(on: color)).frame(maxWidth: .infinity, minHeight: 52).background(color, in: Capsule())
         }
         .buttonStyle(.plain)
     }

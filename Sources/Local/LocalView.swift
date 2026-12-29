@@ -4,6 +4,9 @@ import SwiftUI
 /// Tab "Trên máy" của Thư viện: phim nằm ngoài app (phát thẳng file gốc) và phim trong thư mục readerPM.
 struct LocalView: View {
     let loader: FolderLoader
+    /// Đổi số thì mở bảng chọn file, cho nút Thêm ở đầu Thư viện.
+    var opensFile = 0
+    private static var lastOpened = 0
 
     @Environment(Catalog.self) private var catalog
     @Environment(Playback.self) private var playback
@@ -51,12 +54,17 @@ struct LocalView: View {
             if !outside.links.isEmpty { links }
             FolderContent(title: "Trong thư mục readerPM", loader: loader)
 
-            Text((AppSignature.opensInPlace ? "“Mở file” và “Thêm thư mục” phát thẳng file gốc, không tốn thêm chỗ." : Self.copyNote) + " Phim tải về nằm trong thư mục readerPM của app Tệp. Giữ tay vào phim để xem thêm lựa chọn.")
+            Text((AppSignature.opensInPlace ? "“Mở file” và “Thêm thư mục” phát thẳng file gốc, không tốn thêm chỗ." : Self.copyNote) + " Phim tải về nằm trong thư mục readerPM của app Tệp. Bấm ⋯ ở cuối dòng để xem thêm lựa chọn.")
                 .font(.footnote)
                 .foregroundStyle(Palette.textMuted)
                 .padding(.horizontal, 20)
                 .padding(.top, 14)
         }
+        .onAppear {
+            // Vừa đổi sang tab này bằng nút Thêm: màn mới hiện ra nên `onChange` không thấy.
+            if opensFile > LocalView.lastOpened { LocalView.lastOpened = opensFile; openFile() }
+        }
+        .onChange(of: opensFile) { if opensFile > LocalView.lastOpened { LocalView.lastOpened = opensFile; openFile() } }
         .photosPicker(isPresented: $showsPhotos, selection: $photos, matching: .videos, preferredItemEncoding: .current)
         .onChange(of: photos) {
             guard !photos.isEmpty else { return }
@@ -103,7 +111,7 @@ struct LocalView: View {
 
     private func row(_ link: LinkedFiles.Link) -> some View {
         HStack(spacing: 14) {
-            Image(systemName: link.isFolder ? "folder" : "play.rectangle")
+            Image(systemName: link.isFolder ? "folder.fill" : "play.rectangle.fill")
                 .font(.system(size: 22))
                 .foregroundStyle(link.isFolder ? Palette.accent2 : Palette.accent)
                 .frame(width: 28)

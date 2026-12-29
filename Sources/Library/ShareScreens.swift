@@ -92,15 +92,13 @@ struct ShareListScreen: View {
             Button("Lưu") { store.rename(link.id, to: title.trimmingCharacters(in: .whitespacesAndNewlines)) }
             Button("Huỷ", role: .cancel) {}
         }
-        .confirmationDialog("Xoá hẳn \(store.copies.count) bản lưu tạm khỏi kho PikPak?", isPresented: $deleting, titleVisibility: .visible) {
-            Button("Xoá hết", role: .destructive) {
-                let ids = store.copies.map(\.id)
-                Task {
-                    do { try await pikpak.deleteCopies(ids) } catch { note = "Chưa xoá được: " + (errorText(error) ?? "") }
-                }
+        .asksToDelete($deleting, title: "Xoá hẳn \(store.copies.count) bản lưu tạm khỏi kho PikPak?",
+                      message: "Không qua thùng rác, trả lại " + PikPakFile.sizeText(store.copies.reduce(0) { $0 + $1.size }) + ".", confirm: "Xoá hết") {
+            let ids = store.copies.map(\.id)
+            Task {
+                do { try await pikpak.deleteCopies(ids) } catch { note = "Chưa xoá được: " + (errorText(error) ?? "") }
             }
-            Button("Huỷ", role: .cancel) {}
-        } message: { Text("Không qua thùng rác, trả lại " + PikPakFile.sizeText(store.copies.reduce(0) { $0 + $1.size }) + ".") }
+        }
     }
 }
 
@@ -204,12 +202,9 @@ struct SharePanel: View {
         } message: { file in
             Text("Cần \(PikPakFile.sizeText(file.size)) trống trong kho PikPak. Xem xong app hỏi có xoá không.")
         }
-        .confirmationDialog("Xoá bản đã lưu tạm?", isPresented: bind(\.deleting), titleVisibility: .visible, presenting: actions.deleting) { copy in
-            Button("Xoá khỏi kho", role: .destructive) { actions.delete(copy, pikpak) }
-            Button("Giữ lại", role: .cancel) {}
-        } message: { copy in
-            Text("“\(copy.name)” (\(PikPakFile.sizeText(copy.size))) đang nằm trong kho. Xoá là xoá hẳn, không qua thùng rác. Giữ lại thì xoá sau ở mục Link chia sẻ.")
-        }
+        .asksToDelete(Binding(get: { actions.deleting }, set: { actions.deleting = $0 }), title: { _ in "Xoá bản đã lưu tạm?" }, message: { copy in
+            "“\(copy.name)” (\(PikPakFile.sizeText(copy.size))) đang nằm trong kho. Xoá là xoá hẳn, không qua thùng rác. Giữ lại thì xoá sau ở mục Link chia sẻ."
+        }, confirm: "Xoá khỏi kho", cancel: "Giữ lại") { actions.delete($0, pikpak) }
     }
 
     private func bind<T>(_ key: ReferenceWritableKeyPath<ShareActions, T?>) -> Binding<Bool> {

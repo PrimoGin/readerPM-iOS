@@ -64,6 +64,7 @@ struct AddLinksSheet: View {
                 .lineLimit(2...6)
                 .keyboardType(.URL)
                 .padding(.vertical, 12)
+                .clearable($text)
                 .modifier(FieldBox())
             HStack(spacing: 10) {
                 PasteButton(payloadType: String.self) { parts in
@@ -73,12 +74,11 @@ struct AddLinksSheet: View {
                 .tint(Palette.surfaceRaised)
                 Button(action: submit) {
                     HStack(spacing: 10) {
-                        if busy { ProgressView().tint(.white) }
+                        if busy { ProgressView().tint(Palette.onAccent) }
                         Text(opensOnly ? "Mở xem" : "Thêm").font(.body.weight(.semibold))
                     }
                     .frame(maxWidth: .infinity, minHeight: 48)
-                    .background(Palette.accentButton, in: RoundedRectangle(cornerRadius: 14))
-                    .foregroundStyle(.white)
+                    .accentPlate(in: RoundedRectangle(cornerRadius: 14))
                 }
                 .disabled(busy)
             }

@@ -31,7 +31,7 @@ struct BrowserView: View {
                 }
                 if tab.showsStart { StartPage(browser: browser) }
                 if let failure = tab.failure, !tab.showsStart { failed(failure, tab) }
-                if typing { AddressSuggestions(browser: browser, text: text, choose: go) }
+                if typing { AddressSuggestions(browser: browser, text: text, choose: go, fill: { text = $0 + " " }) }
                 if !typing && !tab.isPicking { overlays(tab) }
             }
         }
@@ -344,12 +344,12 @@ struct BrowserView: View {
                             .font(.body.weight(.semibold))
                             .padding(.horizontal, 20)
                             .frame(minHeight: 48)
-                            .background(Palette.accentButton, in: Capsule())
+                            .accentPlate(in: Capsule())
                             .shadow(color: .black.opacity(0.4), radius: 8, y: 3)
                     }
                     .accessibilityLabel(tab.videos.isEmpty ? "Điều khiển phim trên trang" : "Tìm thấy \(tab.videos.count) video")
                 }
-                .foregroundStyle(.white)
+                .foregroundStyle(Palette.text)
             }
             if let notice = browser.notice {
                 HStack(spacing: 4) {
@@ -388,7 +388,7 @@ struct BrowserView: View {
                 .font(.body.weight(.semibold))
                 .padding(.horizontal, 26)
                 .frame(minHeight: 48)
-                .background(Palette.accentButton, in: Capsule())
+                .accentPlate(in: Capsule())
                 .buttonStyle(.plain)
             if NetLog.isOn {
                 Button("Sao chép nhật ký mạng") {
@@ -553,6 +553,8 @@ private struct AddressSuggestions: View {
     let browser: BrowserModel
     let text: String
     let choose: (String) -> Void
+    /// Đưa chữ lên thanh địa chỉ để gõ thêm, chưa tìm.
+    let fill: (String) -> Void
 
     @State private var ideas: [String] = []
 
@@ -567,7 +569,16 @@ private struct AddressSuggestions: View {
             VStack(alignment: .leading, spacing: 0) {
                 if !q.isEmpty {
                     line("Tìm “\(q)” trên \(Options.searchesDuck ? "DuckDuckGo" : "Google")", "magnifyingglass") { search(q) }
-                    ForEach(ideas, id: \.self) { idea in line(idea, "magnifyingglass") { search(idea) } }
+                    ForEach(ideas, id: \.self) { idea in
+                        HStack(spacing: 0) {
+                            line(idea, "magnifyingglass") { search(idea) }
+                            Button { fill(idea) } label: {
+                                Image(systemName: "arrow.up.left.circle").font(.system(size: 21)).foregroundStyle(Palette.textMuted)
+                                    .frame(width: 44, height: 48).contentShape(Rectangle())
+                            }
+                            .accessibilityLabel("Đưa “\(idea)” lên thanh địa chỉ")
+                        }
+                    }
                 }
                 ForEach(browser.tabs.filter { !$0.showsStart && $0.id != browser.activeId && fits(q, $0.title, $0.url) }.prefix(3)) { tab in
                     Button { choose(""); browser.select(tab) } label: {
@@ -790,7 +801,7 @@ private struct VideosSheet: View {
     private func button(_ text: String, _ color: Color) -> some View {
         Text(text)
             .font(.subheadline.weight(.semibold))
-            .foregroundStyle(.white)
+            .foregroundStyle(Palette.ink(on: color))
             .frame(maxWidth: .infinity, minHeight: 44)
             .background(color, in: RoundedRectangle(cornerRadius: 12))
     }
@@ -919,6 +930,7 @@ struct BlockerScreen: View {
                         .keyboardType(.URL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
+                        .clearable($newLink)
                     Button("Thêm") { if blocker.addLink(newLink) { newLink = "" } }
                         .disabled(!newLink.hasPrefix("http"))
                 }
@@ -959,7 +971,7 @@ struct BlockerScreen: View {
             .listRowBackground(Palette.surface)
             .listRowSeparatorTint(Palette.border)
         }
-        .tint(Palette.accentButton)
+        .tint(Palette.tabActive).toggleStyle(LucianSwitch())
         .scrollContentBackground(.hidden)
         .background(Palette.background.ignoresSafeArea())
         .navigationTitle("Chặn quảng cáo")

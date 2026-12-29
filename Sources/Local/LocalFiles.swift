@@ -42,6 +42,36 @@ enum LocalFiles {
         try? FileManager.default.removeItem(at: soundFile(for: url(path)))
     }
 
+    /// Chỗ để tạm phim vừa xoá trong lúc thẻ báo còn nút Hoàn tác. Cùng ổ nên dời đi là xong ngay, không tốn thêm chỗ.
+    private static var bin: URL { URL.applicationSupportDirectory.appending(path: "vua-xoa") }
+
+    /// Dời ra chỗ tạm rồi trả về cách lấy lại và cách xoá hẳn.
+    static func setAside(_ path: String) throws -> (restore: () throws -> Void, erase: () -> Void) {
+        guard !path.isEmpty else { throw NasError("Không xoá được thư mục gốc.") }
+        let files = FileManager.default, box = bin.appending(path: UUID().uuidString)
+        try files.createDirectory(at: box, withIntermediateDirectories: true)
+        let from = url(path), sound = soundFile(for: from)
+        let film = box.appending(path: "phim"), voice = box.appending(path: "tieng")
+        try files.moveItem(at: from, to: film)
+        try? files.moveItem(at: sound, to: voice)
+        return ({
+            try files.moveItem(at: film, to: from)
+            try? files.moveItem(at: voice, to: sound)
+            try? files.removeItem(at: box)
+        }, {
+            // Thư mục nhiều phim xoá lâu, đừng giữ màn hình.
+            Task.detached { try? FileManager.default.removeItem(at: box) }
+        })
+    }
+
+    /// App bị tắt lúc thẻ báo còn hiện: lần mở sau dọn nốt.
+    static func emptyBin() {
+        // Chỉ dọn những gì có sẵn lúc mở app, không đụng tới phim anh xoá sau đó.
+        let old = (try? FileManager.default.contentsOfDirectory(at: bin, includingPropertiesForKeys: nil)) ?? []
+        guard !old.isEmpty else { return }
+        Task.detached { old.forEach { try? FileManager.default.removeItem(at: $0) } }
+    }
+
     /// Tiếng đi kèm một phim HLS không ghép được: file ẩn nằm cạnh phim.
     static func soundFile(for film: URL) -> URL {
         film.deletingLastPathComponent().appending(path: "." + film.lastPathComponent + ".audio")

@@ -98,7 +98,7 @@ struct SettingToggle: View {
     @Binding var isOn: Bool
 
     var body: some View {
-        Toggle(isOn: $isOn) { SettingLabel(icon: icon, title: title, note: note) }.tint(Palette.accentButton)
+        Toggle(isOn: $isOn) { SettingLabel(icon: icon, title: title, note: note) }.toggleStyle(LucianSwitch())
     }
 }
 
@@ -158,10 +158,26 @@ struct SettingChoice<Value: Hashable>: View {
                 SettingsGroup(note: explanation) {
                     ForEach(options) { option in
                         Button {
+                            Motion.tick()
                             choice = option.value
-                            dismiss()
+                            Task {
+                                // Để thấy dấu tích vẽ xong rồi mới quay ra.
+                                try? await Task.sleep(for: .milliseconds(380))
+                                dismiss()
+                            }
                         } label: {
-                            SettingLabel(icon: option.value == choice ? "largecircle.fill.circle" : "circle", title: option.name, note: option.note)
+                            HStack(spacing: 14) {
+                                CheckDot(isOn: option.value == choice)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(option.name)
+                                    if let note = option.note, !note.isEmpty { Text(note).font(.footnote).foregroundStyle(Palette.textMuted) }
+                                }
+                                .multilineTextAlignment(.leading)
+                                .fixedSize(horizontal: false, vertical: true)
+                            }
+                            .padding(.vertical, 11)
+                            .frame(maxWidth: .infinity, minHeight: 58, alignment: .leading)
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .accessibilityAddTraits(option.value == choice ? .isSelected : [])

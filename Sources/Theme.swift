@@ -13,19 +13,32 @@ extension Color {
     }
 }
 
-/// Bảng màu lấy từ minh hoạ đã duyệt (research/mockup).
+/// Bảng màu theo icon rồng (kem, san hô, mực đen), nền tối. Sơn chốt 29/12: "màu tối". Xem HANDOFF mục 50.
 enum Palette {
-    static let background = Color(hex: 0x15122B)
-    static let surface = Color(hex: 0x211D40)
-    static let surfaceRaised = Color(hex: 0x2E2955)
-    static let border = Color(hex: 0x3D3769)
-    static let text = Color(hex: 0xFFF4FA)
-    static let textMuted = Color(hex: 0xC9BCD9)
-    static let accent = Color(hex: 0xE6468E)
-    static let accentButton = Color(hex: 0xC42E73)
-    static let accent2 = Color(hex: 0xB98AE0)
-    static let tabBar = Color(hex: 0x1B1735)
-    static let tabActive = Color(hex: 0xFF7DB4)
-    static let thumb = Color(hex: 0x4A4280)
-    static let fieldBorder = Color(hex: 0x6A60A0)
+    static let background = Color(hex: 0x130D0C)
+    static let surface = Color(hex: 0x201716)
+    static let surfaceRaised = Color(hex: 0x2E211F)
+    static let border = Color(hex: 0x483532)
+    static let text = Color(hex: 0xFFF3DC)
+    static let textMuted = Color(hex: 0xCDB9A8)
+    static let accent = Color(hex: 0xEF7168)
+    static let accentButton = Color(hex: 0xEF7168)
+    /// Chữ và biểu tượng trên nền san hô phải là màu mực: chữ trắng chỉ đạt 2,9:1.
+    static let onAccent = Color(hex: 0x1A0E0C)
+    static let accent2 = Color(hex: 0xEBC994)
+    static let tabBar = Color(hex: 0x181110)
+    static let tabActive = Color(hex: 0xFF9086)
+    static let thumb = Color(hex: 0x4A3430)
+    static let fieldBorder = Color(hex: 0x8A6C64)
+    static let danger = Color(hex: 0xC0293A)
+
+    /// Màu chữ hợp với màu nút.
+    static func ink(on plate: Color) -> Color { plate == accentButton ? onAccent : plate == danger ? .white : text }
+}
+
+extension View {
+    /// Nút chính: nền san hô, chữ màu mực. Đặt ngay trên nội dung nên thắng mọi `foregroundStyle` ở ngoài.
+    func accentPlate(in shape: some Shape) -> some View {
+        foregroundStyle(Palette.onAccent).tint(Palette.onAccent).background(Palette.accentButton, in: shape)
+    }
 }

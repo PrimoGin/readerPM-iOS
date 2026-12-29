@@ -40,10 +40,11 @@ struct TelegramStore: View {
     private var ask: Ask { Ask(kind: kind, query: query) }
 
     var body: some View {
-        ScrollView {
+        TopScroll {
             VStack(alignment: .leading, spacing: 14) {
                 TextField("", text: $words, prompt: Text("Tìm tên file trong mọi chat").foregroundStyle(Palette.textMuted))
                     .submitLabel(.search)
+                    .clearable($words)
                     .modifier(FieldBox())
                 TelegramChips(all: Kind.allCases, picked: $kind)
                 if let note { Text(note).font(.subheadline).foregroundStyle(Palette.tabActive) }
@@ -221,7 +222,7 @@ struct TelegramChips<Item: Identifiable & RawRepresentable & Equatable>: View wh
                             .padding(.horizontal, 16)
                             .frame(minHeight: 44)
                             .background(on ? Palette.accentButton : Palette.surface, in: Capsule())
-                            .foregroundStyle(on ? Color.white : Palette.text)
+                            .foregroundStyle(on ? Palette.onAccent : Palette.text)
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(on ? .isSelected : [])

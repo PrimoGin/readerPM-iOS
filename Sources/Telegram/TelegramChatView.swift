@@ -82,8 +82,7 @@ struct TelegramBadge: View {
                 .font(.caption.weight(.semibold).monospacedDigit())
                 .padding(.horizontal, 8)
                 .frame(minWidth: 24, minHeight: 24)
-                .background(Palette.accentButton, in: Capsule())
-                .foregroundStyle(.white)
+                .accentPlate(in: Capsule())
                 .accessibilityLabel("\(count) tin chưa đọc")
         }
     }
@@ -113,10 +112,7 @@ struct TelegramChatScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker("Phần", selection: $tab) {
-                ForEach(TelegramPlace.Tab.allCases) { Text($0.rawValue).tag($0) }
-            }
-            .pickerStyle(.segmented)
+            SlideTabs(items: TelegramPlace.Tab.allCases, picked: $tab) { $0.rawValue }
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
             switch tab {
@@ -464,11 +460,10 @@ private struct TelegramTalkView: View {
                         .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(Palette.fieldBorder))
                     Button(action: sendText) {
                         ZStack {
-                            if busy { ProgressView().tint(.white) } else { Image(systemName: "arrow.up").font(.body.weight(.bold)) }
+                            if busy { ProgressView().tint(Palette.onAccent) } else { Image(systemName: "arrow.up").font(.body.weight(.bold)) }
                         }
                         .frame(width: 44, height: 44)
-                        .background(Palette.accentButton, in: Circle())
-                        .foregroundStyle(.white)
+                        .accentPlate(in: Circle())
                         .opacity(trimmed.isEmpty && !busy ? 0.45 : 1)
                     }
                     .disabled(trimmed.isEmpty || busy)
@@ -483,7 +478,7 @@ private struct TelegramTalkView: View {
         } else if let chat, chat.supergroup != 0, chat.order == 0 {
             Button { work { try await talk.join() } } label: {
                 Text(chat.kind == .channel ? "Theo dõi kênh" : "Vào nhóm").font(.body.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 48)
-                    .background(Palette.accentButton, in: RoundedRectangle(cornerRadius: 14)).foregroundStyle(.white)
+                    .accentPlate(in: RoundedRectangle(cornerRadius: 14))
             }
             .buttonStyle(.plain)
             .disabled(busy)
@@ -617,7 +612,7 @@ private struct TelegramBubble: View {
             if !message.body.plain.isEmpty && message.body.sticker == 0 {
                 Text(message.body.text)
                     .font(.body)
-                    .tint(message.isMine ? .white : Palette.accent2)
+                    .tint(message.isMine ? Palette.onAccent : Palette.accent2)
                     .fixedSize(horizontal: false, vertical: true)
                     .secret()
             }
@@ -628,10 +623,10 @@ private struct TelegramBubble: View {
         .background(message.isMine ? Palette.accentButton : Palette.surface, in: RoundedRectangle(cornerRadius: 18))
         .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Palette.accent2, lineWidth: isMarked ? 2 : 0))
         .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 18))
-        .foregroundStyle(message.isMine ? .white : Palette.text)
+        .foregroundStyle(message.isMine ? Palette.onAccent : Palette.text)
     }
 
-    private var soft: Color { message.isMine ? .white.opacity(0.85) : Palette.textMuted }
+    private var soft: Color { message.isMine ? Palette.onAccent.opacity(0.78) : Palette.textMuted }
 
     private var from: String? {
         switch message.forwardedFrom {
@@ -645,7 +640,7 @@ private struct TelegramBubble: View {
     private var quote: some View {
         Button(action: openQuote) {
             HStack(spacing: 8) {
-                RoundedRectangle(cornerRadius: 2).fill(message.isMine ? Color.white : Palette.accent).frame(width: 3)
+                RoundedRectangle(cornerRadius: 2).fill(message.isMine ? Palette.onAccent : Palette.accent).frame(width: 3)
                 VStack(alignment: .leading, spacing: 1) {
                     if let quoted {
                         Text(quoted.isMine ? "Bạn" : model.sender(quoted.senderId, isChat: quoted.isFromChat).nonEmpty ?? "Tin trước").font(.footnote.weight(.semibold))
@@ -740,7 +735,7 @@ struct TelegramFileLine: View {
                     }
                 }
             }
-            .foregroundStyle(.white)
+            .foregroundStyle(Palette.text)
             .frame(width: 44, height: 44)
             VStack(alignment: .leading, spacing: 2) {
                 Text(media.name).lineLimit(2).truncationMode(.middle).multilineTextAlignment(.leading).secret()
@@ -831,6 +826,7 @@ private struct TelegramSearch: View {
                     TextField("", text: $words, prompt: Text("Chữ trong tin hoặc tên file").foregroundStyle(Palette.textMuted))
                         .focused($typing)
                         .submitLabel(.search)
+                        .clearable($words)
                         .modifier(FieldBox())
                     if let error { Text(error).font(.subheadline).foregroundStyle(Palette.tabActive) }
                     if let found {
