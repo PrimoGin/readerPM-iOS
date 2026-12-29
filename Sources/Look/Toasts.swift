@@ -21,7 +21,7 @@ final class Toasts {
 
     private(set) var list: [One] = []
 
-    func show(_ text: String, undone: String = "Đã hoàn tác", undo: (@MainActor () -> Void)? = nil, keep: (@MainActor () -> Void)? = nil) {
+    func show(_ text: String, undone: String = "Đã hoàn tác", keep: (@MainActor () -> Void)? = nil, undo: (@MainActor () -> Void)? = nil) {
         withAnimation(Motion.curve(0.3, 1.42, 0.52, 1, 0.62)) { list.append(One(text: text, undone: undone, undo: undo, keep: keep)) }
         if list.count > 3 { remove(list[0].id) }
         UIAccessibility.post(notification: .announcement, argument: text)

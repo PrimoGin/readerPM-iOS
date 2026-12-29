@@ -260,7 +260,7 @@ struct PlayerView: View {
 
             HStack(spacing: height == .compact ? 10 : 6) {
                 word("Tốc độ " + speedText(model.speed)) { panel = .speed }
-                word("Khung hình") { panel = .fit }
+                word(height != .compact && !model.chapters.isEmpty ? "Khung" : "Khung hình") { panel = .fit }
                 if !model.chapters.isEmpty { word("Chương") { panel = .chapter } }
                 word(height != .compact && !model.chapters.isEmpty ? "Khoá" : "Khoá màn hình") {
                     locked = true
@@ -306,7 +306,7 @@ struct PlayerView: View {
                 .font(.subheadline.weight(.semibold))
                 .lineLimit(1)
                 .minimumScaleFactor(0.65)
-                .padding(.horizontal, 8)
+                .padding(.horizontal, 5)
                 .frame(maxWidth: .infinity, minHeight: 40)
                 .background(Palette.text.opacity(0.13), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
                 .contentShape(Rectangle())

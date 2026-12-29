@@ -199,13 +199,13 @@ struct FolderContent: View {
         do {
             let gone = try LocalFiles.setAside(file.playItem.fileId), history = playback.history.entries[file.playItem.id]
             playback.history.remove(file.playItem.id)
-            Toasts.shared.show(Privacy.shared.isOn ? "Đã xoá" : "Đã xoá \(file.name)", undone: "Đã lấy lại", undo: {
+            Toasts.shared.show(Privacy.shared.isOn ? "Đã xoá" : "Đã xoá \(file.name)", undone: "Đã lấy lại", keep: gone.erase, undo: {
                 do {
                     try gone.restore()
                     if let history { playback.history.bring(back: history) }
                 } catch { removeError = "Chưa lấy lại được: \(error.localizedDescription)" }
                 Task { await loader.load(from: catalog) }
-            }, keep: gone.erase)
+            })
         } catch { removeError = error.localizedDescription }
         Task { await loader.load(from: catalog) }
     }
@@ -296,12 +296,12 @@ struct FolderContent: View {
             Button(films.isListed(item) ? "Bỏ khỏi Danh sách của tôi" : "Thêm vào Danh sách của tôi",
                    systemImage: films.isListed(item) ? "bookmark.slash" : "bookmark") {
                 films.toggleList(item)
-                Toasts.shared.show(films.isListed(item) ? "Đã thêm vào Danh sách của tôi" : "Đã bỏ khỏi Danh sách của tôi") { films.toggleList(item) }
+                Toasts.shared.show(films.isListed(item) ? "Đã thêm vào Danh sách của tôi" : "Đã bỏ khỏi Danh sách của tôi", undo: { films.toggleList(item) })
             }
             Button(films.hasSeen(item) ? "Bỏ đánh dấu đã xem" : "Đánh dấu đã xem", systemImage: "checkmark.circle") {
                 let now = !films.hasSeen(item)
                 films.setSeen(item, now)
-                Toasts.shared.show(now ? "Đã đánh dấu đã xem" : "Đã bỏ dấu đã xem") { films.setSeen(item, !now) }
+                Toasts.shared.show(now ? "Đã đánh dấu đã xem" : "Đã bỏ dấu đã xem", undo: { films.setSeen(item, !now) })
             }
         }
         if let share, let link = file.playItem.server {

@@ -79,6 +79,16 @@ final class LookTests: XCTestCase {
         tap("Hoàn tác", 10, then: 0.6)
         shoot("15-hoan-tac")
         XCTAssertTrue(any("ghi-chu").waitForExistence(timeout: 5), "hoàn tác mà file không về")
+        // Đánh dấu rồi để thẻ báo tự tắt: dấu phải còn nguyên.
+        start(["-tab", "0", "-the-dung", "NO"])
+        tap("mau", 25)
+        app.buttons.matching(NSPredicate(format: "label == 'Việc khác' AND value CONTAINS 'chuong'")).firstMatch.tap()
+        sleep(1)
+        tap(any("Bỏ đánh dấu đã xem").exists ? "Bỏ đánh dấu đã xem" : "Đánh dấu đã xem", then: 1)
+        shoot("17-da-xem")
+        let marked = app.images["Đã xem"].exists || any("Đã xem").exists
+        sleep(8)
+        XCTAssertEqual(marked, app.images["Đã xem"].exists || any("Đã xem").exists, "thẻ báo tắt thì dấu đã xem bị đổi lại")
         // Huỷ thì không mất gì.
         more.tap()
         sleep(1)

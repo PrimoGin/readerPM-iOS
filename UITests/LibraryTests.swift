@@ -26,7 +26,7 @@ final class LibraryTests: XCTestCase {
 
     private func start(_ extra: [String] = []) {
         app.terminate()
-        app.launchArguments = ["-tab", "0", "-library.source", "Trên máy", "-movies.lookUp", "NO"] + extra
+        app.launchArguments = ["-tab", "0", "-library.source", "Trên máy", "-movies.lookUp", "NO", "-giu-nut", "YES"] + extra
         app.launch()
         XCTAssertTrue(button("mau").waitForExistence(timeout: 20), "không thấy thư mục mẫu")
         button("mau").tap()
