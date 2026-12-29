@@ -185,7 +185,7 @@ private let tabNames = [("Thư viện", "books.vertical"), ("Trình duyệt", "g
 private extension View {
     /// Thanh thật của iOS để trong suốt, `GlassBar` vẽ đè lên.
     func tabChrome(_ i: Int) -> some View {
-        toolbarBackground(.hidden, for: .tabBar).tabItem { Label(tabNames[i].0, systemImage: tabNames[i].1) }
+        toolbarBackground(Liquid.isReal ? .automatic : .hidden, for: .tabBar).tabItem { Label(tabNames[i].0, systemImage: tabNames[i].1) }
     }
 }
 
@@ -199,10 +199,12 @@ private struct BottomLayer: View {
             let home = room.safeAreaInsets.bottom, low = height == .compact
             let drop: CGFloat = home > 0 ? (low ? 14 : 22) : -4
             ZStack(alignment: .bottom) {
-                GlassBar(titles: tabNames.map { (name: $0.0, icon: $0.1) }, picked: tab) { i in
-                    if i == tab { TabRoot.back() } else { tab = i }
+                if !Liquid.isReal {
+                    GlassBar(titles: tabNames.map { (name: $0.0, icon: $0.1) }, picked: tab) { i in
+                        if i == tab { TabRoot.back() } else { tab = i }
+                    }
+                    .offset(y: drop)
                 }
-                .offset(y: drop)
                 ToastStack().padding(.bottom, (low ? 32 : 49) + 10)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)

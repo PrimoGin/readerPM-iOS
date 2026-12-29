@@ -199,6 +199,43 @@ final class LookTests: XCTestCase {
         shoot("43-cuoi-trang")
     }
 
+    /// Quay thử kính thật: kéo ngón tay dọc thanh dưới, rồi mở thẻ phụ đề mẫu.
+    func test7Glass() {
+        continueAfterFailure = true
+        start(["-tab", "3", "-cuon", "web"])
+        sleep(5)
+        shoot("70-cai-dat")
+        let bar = app.tabBars.firstMatch
+        print("BAM-TEP thanh", bar.exists, bar.frame)
+        func spot(_ x: Double) -> XCUICoordinate { bar.exists ? bar.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.45)) : app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.95)) }
+        spot(0.82).press(forDuration: 0.4, thenDragTo: spot(0.18), withVelocity: 160, thenHoldForDuration: 0.5)
+        sleep(1)
+        shoot("71-thu-vien")
+        spot(0.18).press(forDuration: 0.4, thenDragTo: spot(0.6), withVelocity: 160, thenHoldForDuration: 0.5)
+        sleep(1)
+        shoot("72-tai-ve")
+        spot(0.4).tap()
+        sleep(2)
+        shoot("73-trinh-duyet")
+        spot(0.82).tap()
+        sleep(1)
+        app.swipeDown()
+        sleep(1)
+        shoot("74-cai-dat")
+        app.terminate()
+        app.launchArguments = ["--kinh"]
+        app.launch()
+        sleep(3)
+        shoot("75-trinh-phat")
+        app.buttons["captions.bubble"].tap()
+        sleep(2)
+        shoot("76-the-phu-de")
+        app.buttons["captions.bubble"].tap()
+        sleep(1)
+        app.buttons["captions.bubble"].tap()
+        sleep(3)
+    }
+
     func test6Picture() {
         continueAfterFailure = true
         start(["-tab", "0"])

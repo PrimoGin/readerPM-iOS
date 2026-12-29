@@ -61,6 +61,12 @@ struct GlassBar: View {
     /// Gọi một lần lúc mở app, trước khi vẽ màn đầu.
     @MainActor
     static func clearSystemBar() {
+        // Tên màn cũng màu kem như chữ trong app.
+        let cream: [NSAttributedString.Key: Any] = [.foregroundColor: UIColor(Palette.text)]
+        UINavigationBar.appearance().titleTextAttributes = cream
+        UINavigationBar.appearance().largeTitleTextAttributes = cream
+        // Có kính thật thì để nguyên thanh của iOS.
+        if Liquid.isReal { return }
         let look = UITabBarAppearance()
         look.configureWithTransparentBackground()
         let clear: [NSAttributedString.Key: Any] = [.foregroundColor: UIColor.clear]
@@ -71,10 +77,6 @@ struct GlassBar: View {
                 state.badgeBackgroundColor = .clear
             }
         }
-        // Tên màn cũng màu kem như chữ trong app.
-        let cream: [NSAttributedString.Key: Any] = [.foregroundColor: UIColor(Palette.text)]
-        UINavigationBar.appearance().titleTextAttributes = cream
-        UINavigationBar.appearance().largeTitleTextAttributes = cream
         UITabBar.appearance().standardAppearance = look
         UITabBar.appearance().scrollEdgeAppearance = look
         UITabBar.appearance().tintColor = .clear
