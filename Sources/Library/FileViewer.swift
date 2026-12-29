@@ -82,6 +82,7 @@ struct FileViewer: View {
             .allowsHitTesting(false)
         }
         .foregroundStyle(.white)
+        .preferredColorScheme(.dark)
     }
 
     private var place: Int? { subject.pictures.firstIndex { $0.id == shown } }

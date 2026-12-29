@@ -1,6 +1,7 @@
 #if DEBUG
 import AVFoundation
 import CryptoKit
+import MediaPlayer
 import Network
 import SwiftUI
 import UniformTypeIdentifiers
@@ -299,6 +300,7 @@ private final class SelfTest {
         await test("trình phát: phụ đề sớm muộn", seconds: 60) { try await self.subtitleOffset() }
         await test("trình phát: cỡ và chỗ phụ đề trong phim", seconds: 120) { try await self.insideSubtitle() }
         await test("trình phát: tự sang tập kế", seconds: 120) { try await self.goesToNext() }
+        await test("trình phát: màn hình khoá và lặp đoạn", seconds: 120) { try await self.lockScreenAndLoop() }
         await test("bộ dịch: bảng tên riêng") { try await self.fixedNames() }
         await test("bộ dịch gặp mô hình hỏng", seconds: 90) { try await self.geminiTroubles() }
         await test("mô hình nặng bị tắt giữa chừng") {
@@ -1351,6 +1353,46 @@ private final class SelfTest {
             return top...low
         }
         throw Wrong(text: "không thấy chữ trên hình (\(name)): \(seen)")
+    }
+
+    /// Màn hình khoá có đúng tên, giờ; bấm từ đó thì phim nghe theo; lặp đoạn thì quay về đầu đoạn.
+    private func lockScreenAndLoop() async throws -> String {
+        let (catalog, list) = try await twoFilms()
+        let model = try await watch("Phim 01.mkv", catalog, list)
+        defer { model.close(); model.surface.removeFromSuperview() }
+        func info(_ key: String) -> Any? { MPNowPlayingInfoCenter.default().nowPlayingInfo?[key] }
+        while model.duration == 0 || info(MPNowPlayingInfoPropertyPlaybackRate) as? Double != 1 { try await Task.sleep(for: .milliseconds(100)) }
+        let title = info(MPMediaItemPropertyTitle) as? String ?? ""
+        guard title == "Phim 01.mkv", let length = info(MPMediaItemPropertyPlaybackDuration) as? Double, abs(length * 1000 - Double(model.duration)) < 2 else {
+            throw Wrong(text: "màn hình khoá ghi “\(title)”")
+        }
+        model.remote(play: false)
+        try await Task.sleep(for: .milliseconds(400))
+        guard !model.isPlaying, info(MPNowPlayingInfoPropertyPlaybackRate) as? Double == 0 else { throw Wrong(text: "bấm dừng từ màn hình khoá mà phim còn chạy") }
+        model.remote(seek: 5000)
+        model.remote(play: nil)
+        try await Task.sleep(for: .seconds(2))
+        guard model.isPlaying, model.position > 4500, let at = info(MPNowPlayingInfoPropertyElapsedPlaybackTime) as? Double, at > 4 else { throw Wrong(text: "tua hoặc phát từ màn hình khoá không ăn, đang ở \(model.position)") }
+        // Cùng thao tác lúc khoá máy rồi mở lại: tắt hình, phát tiếng, trả hình.
+        model.startLoop()
+        let from = model.loop?.from ?? 0
+        model.setLoopEnd()
+        guard model.loop?.to == nil else { throw Wrong(text: "nhận đoạn ngắn dưới 1 giây") }
+        while model.position < from + 3000 { try await Task.sleep(for: .milliseconds(50)) }
+        model.setLoopEnd()
+        guard let to = model.loop?.to else { throw Wrong(text: "không đặt được cuối đoạn") }
+        var turns = 0, last = model.position, top: Int64 = 0
+        let until = Date().addingTimeInterval(14)
+        while Date() < until {
+            try await Task.sleep(for: .milliseconds(50))
+            if model.position < last - 1000 { turns += 1 }
+            last = model.position
+            top = max(top, last)
+        }
+        guard turns >= 2, top < to + 1500 else { throw Wrong(text: "quay về \(turns) lần, chạy lố tới \(top), cuối đoạn \(to)") }
+        model.stopLoop()
+        while model.position < to + 1500 { try await Task.sleep(for: .milliseconds(50)) }
+        return "tên, giờ, dừng, phát, tua đúng; lặp \(turns) lần trong 14 giây, lố nhất \(max(0, top - to)) ms; thôi lặp thì chạy qua"
     }
 
     private func insideSubtitle() async throws -> String {

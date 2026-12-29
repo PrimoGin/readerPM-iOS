@@ -335,7 +335,7 @@ struct BrowserView: View {
                                 .font(.body.weight(.semibold))
                                 .frame(width: 48, height: 48)
                                 .background(Palette.surfaceRaised, in: Circle())
-                                .shadow(color: .black.opacity(0.4), radius: 8, y: 3)
+                                .shadow(color: Palette.shade(0.4), radius: 8, y: 3)
                         }
                         .accessibilityLabel("Xem toàn màn hình")
                     }
@@ -345,7 +345,7 @@ struct BrowserView: View {
                             .padding(.horizontal, 20)
                             .frame(minHeight: 48)
                             .accentPlate(in: Capsule())
-                            .shadow(color: .black.opacity(0.4), radius: 8, y: 3)
+                            .shadow(color: Palette.shade(0.4), radius: 8, y: 3)
                     }
                     .accessibilityLabel(tab.videos.isEmpty ? "Điều khiển phim trên trang" : "Tìm thấy \(tab.videos.count) video")
                 }
@@ -368,7 +368,7 @@ struct BrowserView: View {
                 .padding(.leading, 16)
                 .foregroundStyle(Palette.text)
                 .background(Palette.surfaceRaised, in: RoundedRectangle(cornerRadius: 16))
-                .shadow(color: .black.opacity(0.4), radius: 8, y: 3)
+                .shadow(color: Palette.shade(0.4), radius: 8, y: 3)
                 .task(id: notice.id) {
                     try? await Task.sleep(for: .seconds(7))
                     if !Task.isCancelled && browser.notice?.id == notice.id { browser.notice = nil }

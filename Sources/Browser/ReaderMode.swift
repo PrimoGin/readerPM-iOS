@@ -35,11 +35,11 @@ struct ReaderArticle: Identifiable {
         }
         return """
         <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <style>:root{color-scheme:dark}body{margin:0;padding:20px 20px 60px;background:#130D0C;color:#FFF3DC;font:\(size)px/1.7 ui-serif,Georgia,serif;overflow-wrap:break-word}
-        h1{font:700 1.45em/1.3 -apple-system,sans-serif;margin:0 0 .3em}.by{font:.8em -apple-system,sans-serif;color:#C9BCD9;margin:0 0 1.6em}
-        h2,h3,h4{font-family:-apple-system,sans-serif;line-height:1.35}a{color:#FF9086}img,video,iframe,table{max-width:100%;height:auto}
-        pre{overflow:auto;background:#201716;padding:12px;border-radius:10px;font-size:.85em}blockquote{margin:1em 0;padding-left:14px;border-left:3px solid #8A6C64;color:#C9BCD9}
-        figure{margin:1.2em 0}figcaption{font-size:.8em;color:#C9BCD9}</style></head>
+        <style>:root{color-scheme:light dark;--nen:#130D0C;--chu:#FFF3DC;--phu:#CDB9A8;--bam:#FF9086;--o:#201716;--vach:#8A6C64}@media(prefers-color-scheme:light){:root{--nen:#FFF3DC;--chu:#1A0E0C;--phu:#6A5247;--bam:#AD3634;--o:#FFFCF5;--vach:#9A7F6E}}body{margin:0;padding:20px 20px 60px;background:var(--nen);color:var(--chu);font:\(size)px/1.7 ui-serif,Georgia,serif;overflow-wrap:break-word}
+        h1{font:700 1.45em/1.3 -apple-system,sans-serif;margin:0 0 .3em}.by{font:.8em -apple-system,sans-serif;color:var(--phu);margin:0 0 1.6em}
+        h2,h3,h4{font-family:-apple-system,sans-serif;line-height:1.35}a{color:var(--bam)}img,video,iframe,table{max-width:100%;height:auto}
+        pre{overflow:auto;background:var(--o);padding:12px;border-radius:10px;font-size:.85em}blockquote{margin:1em 0;padding-left:14px;border-left:3px solid var(--vach);color:var(--phu)}
+        figure{margin:1.2em 0}figcaption{font-size:.8em;color:var(--phu)}</style></head>
         <body><h1>\(clean(title))</h1><p class="by">\(clean(byline.isEmpty ? WebAddress.host(page.absoluteString) : byline))</p>\(html)</body></html>
         """
     }

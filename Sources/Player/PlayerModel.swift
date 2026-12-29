@@ -59,6 +59,8 @@ final class PlayerModel: NSObject, Identifiable {
     private(set) var item: PlayItem
     /// Ý muốn của người xem; nút đổi hình ngay, không chờ VLC.
     private(set) var isPlaying = true
+    /// Đoạn đang lặp; `to` trống là mới đánh dấu đầu đoạn.
+    private(set) var loop: (from: Int64, to: Int64?)?
     private(set) var isLoading = true
     private(set) var position: Int64 = 0
     private(set) var duration: Int64 = 0
@@ -135,6 +137,9 @@ final class PlayerModel: NSObject, Identifiable {
     @ObservationIgnored private var closed = false
     @ObservationIgnored private var floating: FloatingWindow?
     @ObservationIgnored private var warnedSleep = false
+    @ObservationIgnored private let nowPlaying = NowPlaying()
+    /// Rãnh hình đã tắt để chỉ nghe tiếng lúc khoá màn hình.
+    @ObservationIgnored private var hiddenPicture: Int32?
 
     init(item: PlayItem, folder: [LibraryEntry]?, history: WatchHistory, catalog: Catalog,
          subtitles: SubtitleModel) {
@@ -152,7 +157,8 @@ final class PlayerModel: NSObject, Identifiable {
         }
         subtitles.soundSource = { [weak self] in
             guard let self, self.links.indices.contains(self.linkIndex) else { throw NasError("phim chưa mở xong") }
-            return try await self.catalog.sound(for: self.item, playing: self.links[self.linkIndex], track: self.pickedAudio)
+            return try await self.catalog.sound(for: self.item, playing: self.links[self.linkIndex], track: self.pickedAudio,
+                                                original: Options.sendsOriginal && self.subtitles.heard?.kind.isPikPak == true)
         }
     }
 
@@ -165,6 +171,9 @@ final class PlayerModel: NSObject, Identifiable {
         NotificationCenter.default.addObserver(
             self, selector: #selector(audioInterrupted(_:)),
             name: AVAudioSession.interruptionNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(routeChanged(_:)), name: AVAudioSession.routeChangeNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(cameBack), name: UIApplication.willEnterForegroundNotification, object: nil)
+        nowPlaying.start(self)
         ticker = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(100))
@@ -194,6 +203,7 @@ final class PlayerModel: NSObject, Identifiable {
         upNext = nil
         ticker?.cancel()
         subtitles.close()
+        nowPlaying.stop()
         dropPlayer()
         if item.isHLS == true { Task { await HLSProxy.shared.close() } }
         NotificationCenter.default.removeObserver(self)
@@ -222,6 +232,7 @@ final class PlayerModel: NSObject, Identifiable {
         shapeDecided = false
         waiting = nil
         checksReady = true
+        loop = nil
         pickedAudio = nil
         wanted = nil
         links = []
@@ -274,6 +285,7 @@ final class PlayerModel: NSObject, Identifiable {
     }
 
     private func dropPlayer() {
+        hiddenPicture = nil
         player?.delegate = nil
         player?.stop()
         player = nil
@@ -368,6 +380,7 @@ final class PlayerModel: NSObject, Identifiable {
     private func tick() {
         let now = Date()
         if checkSleep(now) { return }
+        nowPlaying.update()
         if isFloating, let floating {
             position = max(floating.position, 0)
             if now.timeIntervalSince(lastSave) > 10 { save() }
@@ -394,6 +407,10 @@ final class PlayerModel: NSObject, Identifiable {
             }
             if let target = seekTarget, abs(time - target) < 3000 || now > seekDeadline { seekTarget = nil }
             if seekTarget == nil { position = time }
+            if let loop, let to = loop.to, isPlaying, drag == nil, seekTarget == nil, position >= to {
+                seek(to: loop.from)
+                checksReady = false // chữ của đoạn này có rồi, đừng đứng lại chờ
+            }
         }
         // Đồng hồ VLC nhảy từng quãng khoảng 0,3 giây; tính thêm phần đã trôi để phụ đề lên đúng lúc.
         if isPlaying && started {
@@ -454,6 +471,70 @@ final class PlayerModel: NSObject, Identifiable {
         Task { @MainActor in self.pause() }
     }
 
+    /// Rút tai nghe hoặc tai nghe Bluetooth ngắt: dừng phim, đừng phát ra loa ngoài.
+    @objc nonisolated private func routeChanged(_ note: Notification) {
+        let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
+        guard raw == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue else { return }
+        Task { @MainActor in if !self.isFloating { self.pause() } }
+    }
+
+    @objc nonisolated private func cameBack() { Task { @MainActor in self.showPicture() } }
+
+    // MARK: - Màn hình khoá, tai nghe
+
+    /// Phim đang ra tiếng thật, để màn hình khoá đếm giờ đúng.
+    var isRolling: Bool { isFloating ? floating?.isPlaying == true : isPlaying && !isLoading }
+
+    /// Lệnh từ màn hình khoá, Trung tâm điều khiển hoặc nút trên tai nghe. `on` trống là đảo lại.
+    func remote(play on: Bool?) {
+        if isFloating, let floating { return on ?? !floating.isPlaying ? floating.play() : floating.pause() }
+        if upNext != nil { return on == false ? cancelNext() : playNext() }
+        if on ?? !isPlaying { if !isPlaying { resume() } } else { pause() }
+    }
+
+    func remote(seek place: Int64) {
+        if isFloating { floating?.seek(to: place) } else { seek(to: place) }
+    }
+
+    /// Khoá màn hình rồi bấm phát thì chỉ nghe tiếng: iOS không cho vẽ hình lúc app nằm nền.
+    private func hidePicture() {
+        guard let player, hiddenPicture == nil, player.currentVideoTrackIndex != -1 else { return }
+        hiddenPicture = player.currentVideoTrackIndex
+        player.currentVideoTrackIndex = -1
+    }
+
+    private func showPicture() {
+        guard let track = hiddenPicture else { return }
+        hiddenPicture = nil
+        player?.currentVideoTrackIndex = track
+    }
+
+    // MARK: - Lặp một đoạn
+
+    func startLoop() {
+        loop = (position, nil)
+        flash("Đầu đoạn " + clock(position) + ". Tới cuối đoạn thì bấm Đặt cuối", seconds: 3)
+    }
+
+    func stopLoop() { loop = nil }
+
+    /// Dời đầu đoạn tới chỗ đang xem.
+    func setLoopStart() {
+        guard let old = loop else { return }
+        loop = (position, old.to.flatMap { $0 > position + 1000 ? $0 : nil })
+    }
+
+    func setLoopEnd() {
+        guard let old = loop else { return }
+        // Sát cuối phim thì lùi lại một chút, không thì hết phim trước khi kịp quay về.
+        let to = duration > 0 ? min(position, duration - 1500) : position
+        guard to > old.from + 1000 else { return flash("Đoạn phải dài hơn 1 giây", seconds: 2) }
+        loop = (old.from, to)
+        seek(to: old.from)
+        checksReady = false
+        flash("Đang lặp " + clock(old.from) + " đến " + clock(to), seconds: 2)
+    }
+
     // MARK: - Chờ phụ đề AI
 
     /// Đứng phim tới khi có sẵn khoảng một phút chữ, sau khi mở hoặc tua. Tắt được trong Cài đặt.
@@ -493,6 +574,9 @@ final class PlayerModel: NSObject, Identifiable {
 
     /// Bấm "Xem luôn", khỏi chờ.
     func skipWaiting() { stopWaiting(plays: true) }
+
+    /// Đổi nguồn tiếng gửi lên PikPak lúc đang xem: nghe lại từ chỗ này.
+    func voiceSourceChanged() { if subtitles.sourceChanged() { checksReady = true } }
 
     func hearFilm(_ kind: HeardFilm.Kind, language: String = "") {
         if kind != .vietnamese && language != "vi" { subtitles.translates = true }
@@ -534,6 +618,7 @@ final class PlayerModel: NSObject, Identifiable {
         isPlaying = true
         lastMove = Date()
         try? AVAudioSession.sharedInstance().setActive(true)
+        if UIApplication.shared.applicationState == .background { hidePicture() }
         player.play()
     }
 
@@ -642,8 +727,11 @@ final class PlayerModel: NSObject, Identifiable {
         drag = nil
         isPlaying = false
         isLoading = false
-        upNext = (next, Self.countdown)
+        // Đang nghe lúc khoá màn hình: đứng lại, đừng mở hình khi app nằm nền.
+        let isAway = UIApplication.shared.applicationState == .background
+        upNext = (next, isAway ? nil : Self.countdown)
         counting?.cancel()
+        guard !isAway else { return }
         counting = Task { [weak self] in
             for left in stride(from: Self.countdown - 1, through: 0, by: -1) {
                 try? await Task.sleep(for: .seconds(1))

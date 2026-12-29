@@ -196,7 +196,7 @@ final class Catalog {
     }
 
     /// Nơi máy nghe lấy tiếng phim. `playing` là link trình phát đang dùng; `track` có khi anh tự chọn rãnh tiếng.
-    func sound(for item: PlayItem, playing: PlayLink, track: Int32?) async throws -> HeardFilm.Sound {
+    func sound(for item: PlayItem, playing: PlayLink, track: Int32?, original: Bool = false) async throws -> HeardFilm.Sound {
         switch item.source {
         case .local, .linked:
             return HeardFilm.Sound(link: playing, isLocal: true)
@@ -218,7 +218,7 @@ final class Catalog {
         case .pikPak:
             // Bản nhỏ PikPak đổi sẵn chỉ có một rãnh tiếng; đã chọn rãnh khác thì phải đọc bản gốc.
             let file = try await pikpak.file(for: item)
-            let text = track == nil && !file.smallLink.isEmpty ? file.smallLink : file.originalLink
+            let text = track == nil && !original && !file.smallLink.isEmpty ? file.smallLink : file.originalLink
             guard let url = URL(string: text), !text.isEmpty else { throw PikPakError.message("PikPak không trả link cho phim này.") }
             PikPakTrace.shared.film(text == file.originalLink ? "bản gốc" : "bản nhỏ PikPak đổi sẵn")
             return HeardFilm.Sound(link: PlayLink(url: url, options: [":http-user-agent=" + PikPakAPI.userAgent]))

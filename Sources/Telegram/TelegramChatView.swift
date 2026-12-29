@@ -561,7 +561,7 @@ private struct TelegramTalkView: View {
         } label: {
             Image(systemName: "chevron.down").font(.body.weight(.bold)).frame(width: 44, height: 44)
                 .background(Palette.surfaceRaised, in: Circle())
-                .shadow(color: .black.opacity(0.35), radius: 6, y: 2)
+                .shadow(color: Palette.shade(0.35), radius: 6, y: 2)
         }
         .buttonStyle(.plain)
         .foregroundStyle(Palette.text)
@@ -576,7 +576,7 @@ private struct TelegramTalkView: View {
             .padding(.horizontal, 18)
             .padding(.vertical, 12)
             .background(Palette.surfaceRaised, in: RoundedRectangle(cornerRadius: 16))
-            .shadow(color: .black.opacity(0.35), radius: 6, y: 2)
+            .shadow(color: Palette.shade(0.35), radius: 6, y: 2)
             .padding(12)
             .task(id: words) {
                 try? await Task.sleep(for: .seconds(3))

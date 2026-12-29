@@ -6,6 +6,7 @@ struct SettingsView: View {
     @Environment(DownloadManager.self) private var downloads
     @Environment(BrowserModel.self) private var browser
 
+    @AppStorage(Appearance.key) private var look = 0
     @AppStorage("player.autonext") private var goesOn = true
     @AppStorage(Options.buffer) private var buffer = 0
     @AppStorage(Options.connections) private var connections = 6
@@ -30,6 +31,7 @@ struct SettingsView: View {
                     VStack(alignment: .leading, spacing: 22) {
                         VersionCard()
                         accounts
+                        appearance.id("nen")
                         watching
                         downloading
                         web.id("web")
@@ -86,6 +88,16 @@ struct SettingsView: View {
             NasList(opens: false)
             SettingsLine()
             SettingLink(icon: "key.horizontal", title: "File đăng nhập", note: "Chuyển đăng nhập sang máy khác bằng file .pkcred") { LoginFileScreen() }
+        }
+    }
+
+    private var appearance: some View {
+        SettingsGroup("Giao diện") {
+            SettingChoice(icon: "circle.lefthalf.filled", title: "Nền của app",
+                          explanation: "Trình phát và màn xem ảnh luôn nền đen.",
+                          options: [.init(value: Appearance.dark.rawValue, name: "Tối"), .init(value: Appearance.cream.rawValue, name: "Kem", note: "Nền kem, chữ màu mực như icon"),
+                                    .init(value: Appearance.system.rawValue, name: "Theo iPhone", note: "Máy để Sáng thì nền kem, để Tối thì nền tối")],
+                          choice: $look)
         }
     }
 

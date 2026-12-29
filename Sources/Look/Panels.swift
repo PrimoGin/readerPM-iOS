@@ -104,7 +104,7 @@ struct MorphMenu: View {
                 .background(Palette.surfaceRaised)
                 .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Palette.text.opacity(0.18)))
-                .shadow(color: .black.opacity(isOpen ? 0.6 : 0.25), radius: isOpen ? 24 : 3, y: isOpen ? 16 : 1)
+                .shadow(color: Palette.shade(isOpen ? 0.6 : 0.25), radius: isOpen ? 24 : 3, y: isOpen ? 16 : 1)
                 .background {
                     // Chạm ra ngoài là đóng.
                     if isOpen {
@@ -262,7 +262,7 @@ private struct TopButton: View {
                 }
             }
             .frame(width: 52, height: 52)
-            .shadow(color: .black.opacity(0.5), radius: 12, y: 8)
+            .shadow(color: Palette.shade(0.5), radius: 12, y: 8)
         }
         .buttonStyle(PressIn(scale: 0.92))
         .opacity(isUp ? 1 : 0)

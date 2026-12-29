@@ -419,6 +419,7 @@ struct TelegramPhoto: View {
             }
         }
         .tint(Palette.tabActive)
+        .preferredColorScheme(.dark)
     }
 }
 

@@ -47,6 +47,8 @@ struct SeekBar: View {
     let value: Double
     /// Các vạch chương, 0 tới 1.
     var marks: [Double] = []
+    /// Đoạn đang lặp, 0 tới 1.
+    var loop: ClosedRange<Double>?
     let label: (Double) -> String
     /// Gọi liên tục lúc kéo.
     let move: (Double) -> Void
@@ -69,6 +71,10 @@ struct SeekBar: View {
             ZStack(alignment: .topLeading) {
                 Capsule().fill(Palette.thumb).frame(width: width, height: 8).position(x: width / 2, y: middle)
                 Capsule().fill(Palette.accent).frame(width: max(8, at), height: 8).position(x: max(8, at) / 2, y: middle)
+                if let loop {
+                    let from = width * CGFloat(min(1, max(0, loop.lowerBound))), to = width * CGFloat(min(1, max(0, loop.upperBound)))
+                    Capsule().strokeBorder(Palette.accent2, lineWidth: 2).frame(width: max(6, to - from), height: 16).position(x: (from + max(from + 6, to)) / 2, y: middle)
+                }
                 ForEach(marks, id: \.self) { mark in
                     Capsule().fill(Palette.text.opacity(0.85)).frame(width: 2, height: 14).position(x: width * CGFloat(min(1, max(0, mark))), y: middle)
                 }

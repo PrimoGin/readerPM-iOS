@@ -13,6 +13,8 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
+      - name: Chọn Xcode 26
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26.*.app | sort -V | tail -1)" && xcodebuild -version
       - uses: actions/setup-python@v5
         with: { python-version: "3.13" }
       - name: Tạo giọng nói để thử nghe
@@ -78,6 +80,7 @@ jobs:
             [[ "$BAI" == *bam-tim* ]] && chi="-only-testing:readerPMUITests/LibraryTests/testSearch"
             [[ "$BAI" == *bam-web* ]] && chi="-only-testing:readerPMUITests/BrowserTests"
             [[ "$BAI" == *bam-moi* ]] && chi="-only-testing:readerPMUITests/LookTests"
+            [[ "$BAI" == *bam-kinh* ]] && chi="-only-testing:readerPMUITests/LookTests/test7Glass"
             [[ "$BAI" == *bam-phat* ]] && chi="-only-testing:readerPMUITests/LookTests/test4Player"
             [[ "$BAI" == *bam-dia-chi* ]] && chi="-only-testing:readerPMUITests/BrowserTests/testAddress"
             mau="$(xcrun simctl get_app_container "$sim" $id data)/Documents/mau"; mkdir -p "$mau"
@@ -87,6 +90,7 @@ jobs:
             for n in 1 2 3 4; do cp research/tieng/chirp.ts "$mau/phim-lon-$n.ts"; head -c 32000000 /dev/zero >> "$mau/phim-lon-$n.ts"; done
             for i in $(seq 1 60); do echo "Dòng $i: ghi chú tiếng Việt có dấu, ăn ở uống ngủ."; done > "$mau/ghi-chu.txt"
             if [[ "$BAI" == *bam-tep* ]]; then rm -rf "$(dirname "$mau")"/*; fi # thư mục của app phải trống như lúc mới cài
+            [[ "$BAI" == *kem* ]] && export TEST_RUNNER_NEN=1
             TEST_RUNNER_OUT="$PWD/ra" xcodebuild test-without-building -project readerPM.xcodeproj -scheme readerPM -destination "id=$sim" \
               -derivedDataPath build $chi > bam.log 2>&1 || true
             grep -E "Test Case|error:|failed|BAM-TEP" bam.log | sort -u | cut -c1-400 | head -40 | sed 's/^/BAM /'
@@ -109,12 +113,20 @@ jobs:
           fi
           if [[ "$BAI" == *mở\ bảng* ]]; then
             cp research/tieng/chuong.mkv "$(xcrun simctl get_app_container "$sim" $id data)/Documents/chuong.mkv"
-            for bang in phu-de tim thu-muc ten am-thanh; do
+            for bang in phu-de phu-de-file phu-de-look phu-de-colors phu-de-more phu-de-ear toc-do lap tim thu-muc ten am-thanh; do
               xcrun simctl launch "$sim" $id --so-sanh --mo $bang >/dev/null
-              for i in 1 2; do sleep 13; xcrun simctl io "$sim" screenshot "ra/mo-$bang-$i.png" >/dev/null 2>&1; dan "mo-$bang-$i"; done
+              lan="1"; [[ "$(uname -m)" == x86_64 ]] && lan="1 2"
+              for i in $lan; do sleep 13; xcrun simctl io "$sim" screenshot "ra/mo-$bang-$i.png" >/dev/null 2>&1; dan "mo-$bang-$i"; done
               if xcrun simctl spawn "$sim" launchctl list | grep -q "UIKitApplication:$id"; then echo "ĐẠT  mở bảng $bang: app còn chạy"; else echo "HỎNG mở bảng $bang: app văng"; fi
               xcrun simctl terminate "$sim" $id || true
             done
+          fi
+          if [[ "$BAI" == *nền\ kem* ]]; then
+            for t in 0 1 2 3; do chup "kem-tab-$t" 7 -look.scheme 1 -tab $t -library.source "Trên máy"; done
+            chup kem-cuon 7 -look.scheme 1 -tab 3 -cuon web; chup kem-telegram 6 -look.scheme 1 -tab 0 -library.source Telegram
+            for m in chat speech share phu-de kieu-chu thu-muc-phu-de speed storage mang chan tai-khoan qbit gioi-thieu store ten; do chup "kem-$m" 6 -look.scheme 1 --screen $m; done
+            cp research/tieng/chuong.mkv "$(xcrun simctl get_app_container "$sim" $id data)/Documents/chuong.mkv"
+            chup kem-phim 16 -look.scheme 1 --so-sanh --mo phu-de; chup kem-tim 14 -look.scheme 1 --so-sanh --mo tim
           fi
           if [[ "$BAI" == *cầm\ dọc* ]]; then
             cp research/tieng/chuong.mkv "$(xcrun simctl get_app_container "$sim" $id data)/Documents/chuong.mkv"

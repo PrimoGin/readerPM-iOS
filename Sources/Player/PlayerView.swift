@@ -4,7 +4,7 @@ import SwiftUI
 struct PlayerView: View {
     let model: PlayerModel
 
-    private enum Panel { case speed, fit, audio, subtitle, sleep, chapter }
+    fileprivate enum Panel { case speed, fit, audio, subtitle, sleep, chapter }
 
     @Environment(\.scenePhase) private var scenePhase
     @Environment(Playback.self) private var playback
@@ -40,7 +40,13 @@ struct PlayerView: View {
                 if let waiting = model.waiting { waitCard(waiting.ready, waiting.need) }
                 hud.allowsHitTesting(false)
                 if locked && showsUnlock { unlockButton.transition(.opacity) }
-                if let panel { panelView(panel).transition(.move(edge: .trailing).combined(with: .opacity)) }
+            }
+        }
+        .overlayPreferenceValue(PanelSpots.self) { spots in
+            GeometryReader { room in
+                if let panel, model.error == nil, !model.isFloating, model.upNext == nil {
+                    card(panel, spots[panel].map { room[$0] }, room.size).transition(.asymmetric(insertion: .identity, removal: .opacity))
+                }
             }
         }
         .foregroundStyle(.white)
@@ -77,6 +83,11 @@ struct PlayerView: View {
             case "thu-muc": opensFolder = true
             case "ten": editsNames = true
             case "am-thanh": panel = .audio
+            case "toc-do": panel = .speed
+            case "lap":
+                model.startLoop()
+                try? await Task.sleep(for: .seconds(4))
+                model.setLoopEnd()
             case "doc":
                 model.rotate()
                 model.pause()
@@ -131,42 +142,48 @@ struct PlayerView: View {
     // MARK: - Nút
 
     private var controls: some View {
-        VStack(spacing: 0) {
-            topBar
-            // Cầm dọc thì thanh trên không đủ chỗ: nhãn xuống dòng riêng, tên phim hiện được dài hơn.
-            if height != .compact { badgeButton.frame(maxWidth: .infinity, alignment: .trailing).padding(.trailing, 8) }
-            Spacer(minLength: 0)
-            HStack(spacing: 48) {
-                icon("gobackward.10", "Lùi 10 giây", size: 28, box: 56) { model.jump(-1); hideLater() }
-                Button {
-                    model.togglePlay()
-                } label: {
-                    PlayPauseIcon(isPlaying: model.isPlaying)
-                        .frame(width: 78, height: 78)
-                        .accentPlate(in: Circle())
-                        .contentShape(Circle())
-                }
-                .buttonStyle(PressIn(scale: 0.9))
-                .accessibilityLabel(model.isPlaying ? "Tạm dừng" : "Phát")
-                icon("goforward.10", "Tới 10 giây", size: 28, box: 56) { model.jump(1); hideLater() }
-            }
-            Spacer(minLength: 0)
-            bottomBar
-        }
+        GlassGroup { controlRows }
         .padding(.horizontal, height == .compact ? 8 : 12)
         .padding(.vertical, 8)
         .background {
+            // Kính thật cần thấy hình phía sau, nên nền tối ở mép nhạt hơn kiểu kính mờ.
+            let deep = Liquid.isReal ? 0.5 : 0.75, light = Liquid.isReal ? 0.05 : 0.15
             LinearGradient(
                 stops: [
-                    .init(color: .black.opacity(0.7), location: 0),
-                    .init(color: .black.opacity(0.15), location: 0.35),
-                    .init(color: .black.opacity(0.15), location: 0.6),
-                    .init(color: .black.opacity(0.8), location: 1),
+                    .init(color: .black.opacity(deep), location: 0),
+                    .init(color: .black.opacity(light), location: 0.35),
+                    .init(color: .black.opacity(light), location: 0.6),
+                    .init(color: .black.opacity(deep), location: 1),
                 ],
                 startPoint: .top, endPoint: .bottom
             )
             .ignoresSafeArea()
             .allowsHitTesting(false)
+        }
+    }
+
+    private var controlRows: some View {
+        VStack(spacing: 0) {
+            topBar
+            // Cầm dọc thì thanh trên không đủ chỗ: nhãn xuống dòng riêng, tên phim hiện được dài hơn.
+            if height != .compact { badgeButton.frame(maxWidth: .infinity, alignment: .trailing).padding(.trailing, 8) }
+            Spacer(minLength: 0)
+            HStack(spacing: 40) {
+                icon("gobackward.10", "Lùi 10 giây", size: 25, box: 58) { model.jump(-1); hideLater() }
+                Button {
+                    model.togglePlay()
+                } label: {
+                    PlayPauseIcon(isPlaying: model.isPlaying)
+                        .frame(width: 78, height: 78)
+                        .liquid(Circle(), touch: true)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(PressIn(scale: 0.9))
+                .accessibilityLabel(model.isPlaying ? "Tạm dừng" : "Phát")
+                icon("goforward.10", "Tới 10 giây", size: 25, box: 58) { model.jump(1); hideLater() }
+            }
+            Spacer(minLength: 0)
+            bottomBar
         }
     }
 
@@ -187,29 +204,36 @@ struct PlayerView: View {
     }
 
     private var topBar: some View {
-        HStack(spacing: 2) {
-            icon("chevron.left", "Đóng", size: 20) { model.close() }
+        HStack(spacing: 6) {
+            icon("chevron.left", "Đóng", size: 18) { model.close() }
             Text(Privacy.shared.isOn ? "" : model.item.name)
                 .font(.callout.weight(.semibold))
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if height == .compact { badgeButton }
-            icon("rotate.right", "Xoay màn hình", size: 19) { model.rotate(); hideLater() }
-            icon("captions.bubble", "Phụ đề", size: 19) { panel = .subtitle }
-            icon("speaker.wave.2", "Âm thanh", size: 19) { panel = .audio }
+            icon("rotate.right", "Xoay màn hình", size: 17) { model.rotate(); hideLater() }
+            icon("captions.bubble", "Phụ đề", size: 17) { panel = .subtitle }.spot(.subtitle)
+            icon("speaker.wave.2", "Âm thanh", size: 17) { panel = .audio }.spot(.audio)
             Menu {
                 Button("Thu nhỏ trong app", systemImage: "arrow.down.right.and.arrow.up.left") { playback.shrink() }
                 Button("Cửa sổ nhỏ, ra ngoài app vẫn xem", systemImage: "pip.enter") { model.float() }
                     .disabled(!FloatingWindow.isSupported)
+                if model.loop == nil {
+                    Button("Lặp một đoạn", systemImage: "repeat") { model.startLoop(); showControls() }
+                } else {
+                    Button("Thôi lặp đoạn", systemImage: "repeat") { model.stopLoop() }
+                }
                 Button(model.sleepAt == nil ? "Hẹn giờ tắt" : "Hẹn giờ tắt (đang hẹn)", systemImage: "moon.zzz") { panel = .sleep }
             } label: {
                 Image(systemName: model.sleepAt == nil ? "ellipsis" : "moon.zzz.fill")
-                    .font(.system(size: 19, weight: .medium))
-                    .frame(width: 40, height: 44)
-                    .contentShape(Rectangle())
+                    .font(.system(size: 17, weight: .medium))
+                    .frame(width: 44, height: 44)
+                    .liquid(Circle(), touch: true)
+                    .contentShape(Circle())
             }
             .accessibilityLabel("Thêm")
+            .spot(.sleep)
         }
     }
 
@@ -240,14 +264,15 @@ struct PlayerView: View {
         }
         .padding(20)
         .frame(width: 270)
-        .background(Palette.surface.opacity(0.95), in: RoundedRectangle(cornerRadius: 20))
+        .liquid(RoundedRectangle(cornerRadius: 24, style: .continuous), tint: Palette.surface.opacity(0.5))
     }
 
     private var bottomBar: some View {
         VStack(spacing: 2) {
+            if let loop = model.loop { loopBar(loop.from, loop.to) }
             HStack(spacing: 16) {
                 Text(clock(shownPosition))
-                SeekBar(value: progress, marks: marks, label: { clock(Int64($0 * Double(model.duration))) }) { scrub = $0 } end: { to in
+                SeekBar(value: progress, marks: marks, loop: loopShare, label: { clock(Int64($0 * Double(model.duration))) }) { scrub = $0 } end: { to in
                     model.seek(to: Int64(to * Double(model.duration)))
                     scrub = nil
                     hideLater()
@@ -259,9 +284,9 @@ struct PlayerView: View {
             .padding(.horizontal, 8)
 
             HStack(spacing: height == .compact ? 10 : 6) {
-                word("Tốc độ " + speedText(model.speed)) { panel = .speed }
-                word(height != .compact && !model.chapters.isEmpty ? "Khung" : "Khung hình") { panel = .fit }
-                if !model.chapters.isEmpty { word("Chương") { panel = .chapter } }
+                word("Tốc độ " + speedText(model.speed)) { panel = .speed }.spot(.speed)
+                word(height != .compact && !model.chapters.isEmpty ? "Khung" : "Khung hình") { panel = .fit }.spot(.fit)
+                if !model.chapters.isEmpty { word("Chương") { panel = .chapter }.spot(.chapter) }
                 word(height != .compact && !model.chapters.isEmpty ? "Khoá" : "Khoá màn hình") {
                     locked = true
                     showsControls = false
@@ -273,6 +298,37 @@ struct PlayerView: View {
                     .opacity(model.nextItem == nil ? 0.4 : 1)
             }
         }
+    }
+
+    /// Đánh dấu đoạn cần lặp: bấm Đầu hoặc Cuối để dời tới chỗ đang xem.
+    private func loopBar(_ from: Int64, _ to: Int64?) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "repeat").font(.footnote.weight(.bold)).foregroundStyle(Palette.accent2).accessibilityHidden(true)
+            edge("Đầu " + clock(from), "Dời đầu đoạn tới chỗ đang xem") { model.setLoopStart() }
+            edge(to.map { "Cuối " + clock($0) } ?? "Đặt cuối", "Đặt cuối đoạn ở chỗ đang xem", isNext: to == nil) { model.setLoopEnd() }
+            Button { model.stopLoop() } label: {
+                Image(systemName: "xmark").font(.footnote.weight(.bold)).frame(width: 40, height: 40).contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .liquid(Circle(), touch: true)
+            .accessibilityLabel("Thôi lặp đoạn")
+        }
+        .padding(.bottom, 4)
+    }
+
+    @ViewBuilder private func edge(_ text: String, _ hint: String, isNext: Bool = false, _ action: @escaping () -> Void) -> some View {
+        let label = Text(text).font(.subheadline.weight(.semibold).monospacedDigit()).padding(.horizontal, 16).frame(minHeight: 40).contentShape(Capsule())
+        Button { action(); hideLater() } label: {
+            if isNext { label.accentPlate(in: Capsule()) } else { label.liquid(Capsule(), touch: true) }
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(hint)
+    }
+
+    private var loopShare: ClosedRange<Double>? {
+        guard let loop = model.loop, model.duration > 0 else { return nil }
+        let from = Double(loop.from) / Double(model.duration)
+        return from...max(from, Double(loop.to ?? model.position) / Double(model.duration))
     }
 
     /// Đầu mỗi chương trên thanh tua, 0 tới 1.
@@ -294,7 +350,8 @@ struct PlayerView: View {
             Image(systemName: name)
                 .font(.system(size: size, weight: .medium))
                 .frame(width: box, height: box)
-                .contentShape(Rectangle())
+                .liquid(Circle(), touch: true)
+                .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
@@ -308,8 +365,8 @@ struct PlayerView: View {
                 .minimumScaleFactor(0.65)
                 .padding(.horizontal, 5)
                 .frame(maxWidth: .infinity, minHeight: 40)
-                .background(Palette.text.opacity(0.13), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-                .contentShape(Rectangle())
+                .liquid(Capsule(), touch: true)
+                .contentShape(Capsule())
         }
         .buttonStyle(PressIn())
     }
@@ -326,7 +383,7 @@ struct PlayerView: View {
                     .font(.body.weight(.semibold))
                     .padding(.horizontal, 22)
                     .frame(minHeight: 48)
-                    .background(Palette.surfaceRaised.opacity(0.92), in: Capsule())
+                    .liquid(Capsule(), touch: true)
             }
             .buttonStyle(.plain)
             .padding(.bottom, 24)
@@ -438,7 +495,7 @@ struct PlayerView: View {
         .padding(24)
     }
 
-    // MARK: - Bảng chọn bên phải
+    // MARK: - Thẻ bung từ nút
 
     private struct Choice: Identifiable {
         let id: String
@@ -447,74 +504,70 @@ struct PlayerView: View {
         let pick: () -> Void
     }
 
-    private func panelView(_ panel: Panel) -> some View {
-        let choices = self.choices(panel)
-        return HStack(spacing: 0) {
+    /// Thẻ bung ra từ nút `panel`; chạm ra ngoài là đóng.
+    private func card(_ panel: Panel, _ button: CGRect?, _ room: CGSize) -> some View {
+        // Nút vừa ẩn mất (thanh nút tự ẩn): coi như bấm ở góc phải trên.
+        let spot = button ?? CGRect(x: room.width - 60, y: 8, width: 44, height: 44)
+        return ZStack {
             Color.black.opacity(0.001)
                 .ignoresSafeArea()
-                .onTapGesture { self.panel = nil; hideLater() }
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Text(title(panel)).font(.headline)
-                    Spacer()
-                    icon("xmark", "Đóng bảng", size: 16) { self.panel = nil; hideLater() }
-                }
+                .onTapGesture { shut() }
+                .accessibilityLabel("Đóng bảng")
+                .accessibilityAddTraits(.isButton)
+            PopCard(button: spot, room: room, width: panel == .subtitle ? 292 : panel == .speed || panel == .sleep || panel == .fit ? 216 : 270) {
                 if panel == .subtitle {
-                    SubtitlePanel(model: model, search: {
-                        self.panel = nil
-                        resumesAfterSearch = model.isPlaying
-                        model.pause()
-                        searchesSubtitles = true
-                    }, folder: {
-                        self.panel = nil
-                        resumesAfterSearch = model.isPlaying
-                        model.pause()
-                        opensFolder = true
-                    }, names: {
-                        self.panel = nil
-                        resumesAfterSearch = model.isPlaying
-                        model.pause()
-                        editsNames = true
-                    }, done: { self.panel = nil; hideLater() })
-                } else if choices.isEmpty {
-                    Text("Chưa đọc được rãnh tiếng.")
-                        .font(.subheadline)
-                        .foregroundStyle(Palette.textMuted)
-                }
-                if !choices.isEmpty { ScrollView {
-                    VStack(spacing: 0) {
-                        ForEach(choices) { choice in
-                            Button {
-                                Motion.tick()
-                                choice.pick()
-                                Task {
-                                    try? await Task.sleep(for: .milliseconds(Motion.isReduced ? 0 : 320))
-                                    if self.panel == panel { self.panel = nil }
-                                    hideLater()
-                                }
-                            } label: {
-                                HStack {
-                                    Text(choice.title).multilineTextAlignment(.leading)
-                                    Spacer()
-                                    CheckDot(isOn: choice.selected, size: 24)
-                                }
-                                .frame(minHeight: 48)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityAddTraits(choice.selected ? .isSelected : [])
-                        }
-                    }
-                } }
-                Spacer(minLength: 0)
+                    SubtitlePanel(model: model, search: { leave { searchesSubtitles = true } }, folder: { leave { opensFolder = true } },
+                                  names: { leave { editsNames = true } }, done: shut)
+                } else { list(panel) }
             }
-            .padding(.leading, 20)
-            .padding(.trailing, 12)
-            .padding(.top, 8)
-            .frame(width: 290)
-            .background(Palette.surface.ignoresSafeArea())
+            .id(panel)
         }
+    }
+
+    private func shut() {
+        panel = nil
+        hideLater()
+    }
+
+    /// Mở màn khác từ trong thẻ: dừng phim, đóng màn đó thì phát tiếp.
+    private func leave(_ open: () -> Void) {
+        panel = nil
+        resumesAfterSearch = model.isPlaying
+        model.pause()
+        open()
+    }
+
+    private func list(_ panel: Panel) -> some View {
+        let choices = self.choices(panel)
+        return VStack(alignment: .leading, spacing: 0) {
+            Text(title(panel)).font(.footnote.weight(.semibold)).foregroundStyle(Palette.textMuted)
+                .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 4).accessibilityAddTraits(.isHeader)
+            if choices.isEmpty { Text("Chưa đọc được rãnh tiếng.").font(.subheadline).foregroundStyle(Palette.textMuted).padding(12) }
+            ForEach(choices) { choice in
+                Button {
+                    Motion.tick()
+                    choice.pick()
+                    Task {
+                        // Để thấy dấu tích vẽ xong rồi thẻ mới đóng.
+                        try? await Task.sleep(for: .milliseconds(Motion.isReduced ? 0 : 320))
+                        if self.panel == panel { shut() }
+                    }
+                } label: {
+                    HStack {
+                        Text(choice.title).multilineTextAlignment(.leading)
+                        Spacer()
+                        CheckDot(isOn: choice.selected, size: 22)
+                    }
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(PressIn(scale: 0.98))
+                .accessibilityAddTraits(choice.selected ? .isSelected : [])
+            }
+        }
+        .foregroundStyle(Palette.text)
+        .padding(6)
     }
 
     private func title(_ panel: Panel) -> String {
@@ -566,4 +619,16 @@ struct PlayerView: View {
     private func speedText(_ value: Float) -> String {
         String(format: "%g", Double(value)).replacingOccurrences(of: ".", with: ",") + "x"
     }
+}
+
+/// Chỗ đứng của từng nút mở thẻ, để thẻ bung ra đúng nút đó.
+private struct PanelSpots: PreferenceKey {
+    static var defaultValue: [PlayerView.Panel: Anchor<CGRect>] { [:] }
+    static func reduce(value: inout [PlayerView.Panel: Anchor<CGRect>], nextValue: () -> [PlayerView.Panel: Anchor<CGRect>]) {
+        value.merge(nextValue()) { $1 }
+    }
+}
+
+private extension View {
+    func spot(_ panel: PlayerView.Panel) -> some View { anchorPreference(key: PanelSpots.self, value: .bounds) { [panel: $0] } }
 }

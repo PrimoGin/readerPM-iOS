@@ -28,7 +28,7 @@ final class LookTests: XCTestCase {
 
     private func start(_ extra: [String]) {
         app.terminate()
-        app.launchArguments = ["-movies.lookUp", "NO", "-the-dung", "YES", "-giu-nut", "YES"] + (extra.contains("--tu-do") ? [] : ["-library.source", "Trên máy"]) + extra
+        app.launchArguments = ["-movies.lookUp", "NO", "-the-dung", "YES", "-giu-nut", "YES"] + (ProcessInfo.processInfo.environment["NEN"] == "1" ? ["-look.scheme", "1"] : []) + (extra.contains("--tu-do") ? [] : ["-library.source", "Trên máy"]) + extra
         app.launch()
     }
 
@@ -154,6 +154,16 @@ final class LookTests: XCTestCase {
         tap("1,5x", 3, then: 1.5)
         XCTAssertTrue(button("Tốc độ 1,5x").waitForExistence(timeout: 4), "chưa đổi tốc độ")
         shoot("33b-dong-bang")
+        tap("Phụ đề", then: 1.5)
+        shoot("33d-the-phu-de")
+        tap("Chỉnh chữ", 4, then: 1.5)
+        shoot("33e-chinh-chu")
+        tap("Chỉnh chữ", 4) // dòng tiêu đề có mũi tên quay lại
+        tap("Thêm", 4, then: 1.5)
+        shoot("33f-them")
+        touch(0.1, 0.75)
+        sleep(1)
+        XCTAssertFalse(button("File phụ đề").exists, "chạm ra ngoài mà thẻ còn mở")
         for name in ["Đóng", "Xoay màn hình", "Phụ đề", "Âm thanh", "Thêm", "Tới 10 giây", "Phát", "Tập kế"] {
             let all = app.buttons.matching(NSPredicate(format: "label == %@", name))
             print("BAM-TEP", name, "có \(all.count), bấm được \(all.firstMatch.isHittable), khung \(all.firstMatch.frame)")
@@ -161,6 +171,12 @@ final class LookTests: XCTestCase {
         app.buttons["Thêm"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         sleep(2)
         shoot("33c-menu")
+        tap("Lặp một đoạn", 4, then: 1.5)
+        shoot("33g-lap")
+        XCTAssertTrue(button("Đặt cuối").exists, "không thấy nút đặt cuối đoạn")
+        tap("Thôi lặp đoạn", 4)
+        app.buttons["Thêm"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        sleep(2)
         tap("Thu nhỏ trong app", 4, then: 2)
         shoot("34-thu-nho")
         // Ném lên góc trái trên, rồi ném vào mép phải cho giấu đi.
@@ -197,6 +213,31 @@ final class LookTests: XCTestCase {
         start(["-tab", "3", "-cuon", "web"])
         sleep(3)
         shoot("43-cuoi-trang")
+    }
+
+    /// Kính thật: kéo ngón tay dọc thanh dưới để đổi tab.
+    func test7Glass() {
+        continueAfterFailure = true
+        start(["-tab", "3", "-cuon", "web"])
+        sleep(5)
+        shoot("70-cai-dat")
+        let bar = app.tabBars.firstMatch
+        print("BAM-TEP thanh", bar.exists, bar.frame)
+        func spot(_ x: Double) -> XCUICoordinate { bar.exists ? bar.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.45)) : app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.95)) }
+        spot(0.82).press(forDuration: 0.4, thenDragTo: spot(0.18), withVelocity: 160, thenHoldForDuration: 0.5)
+        sleep(1)
+        shoot("71-thu-vien")
+        spot(0.18).press(forDuration: 0.4, thenDragTo: spot(0.6), withVelocity: 160, thenHoldForDuration: 0.5)
+        sleep(1)
+        shoot("72-tai-ve")
+        spot(0.4).tap()
+        sleep(2)
+        shoot("73-trinh-duyet")
+        spot(0.82).tap()
+        sleep(1)
+        app.swipeDown()
+        sleep(1)
+        shoot("74-cai-dat")
     }
 
     func test6Picture() {

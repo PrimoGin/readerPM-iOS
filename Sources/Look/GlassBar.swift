@@ -20,7 +20,8 @@ struct GlassBar: View {
                     .fill(Palette.accent.opacity(0.24))
                     .frame(width: step)
                     .offset(x: CGFloat(picked) * step)
-                    .animation(Motion.spring, value: picked)
+                    // Không nảy: ô ở hai đầu mà vượt quá thì lòi ra ngoài thanh.
+                    .animation(Motion.ease(0.4), value: picked)
                 HStack(spacing: 0) {
                     ForEach(titles.indices, id: \.self) { i in
                         let isOn = i == picked
@@ -49,7 +50,7 @@ struct GlassBar: View {
             shape.fill(.ultraThinMaterial)
                 .overlay(shape.fill(Palette.tabBar.opacity(0.5)))
                 .overlay(shape.strokeBorder(Palette.text.opacity(0.14)))
-                .shadow(color: .black.opacity(0.55), radius: 20, y: 12)
+                .shadow(color: Palette.shade(0.55), radius: 20, y: 12)
         }
         // Khe giữa hai nút không được để chạm lọt xuống danh sách bên dưới.
         .contentShape(Rectangle())
@@ -61,6 +62,12 @@ struct GlassBar: View {
     /// Gọi một lần lúc mở app, trước khi vẽ màn đầu.
     @MainActor
     static func clearSystemBar() {
+        // Tên màn cũng màu kem như chữ trong app.
+        let cream: [NSAttributedString.Key: Any] = [.foregroundColor: UIColor(Palette.text)]
+        UINavigationBar.appearance().titleTextAttributes = cream
+        UINavigationBar.appearance().largeTitleTextAttributes = cream
+        // Có kính thật thì để nguyên thanh của iOS.
+        if Liquid.isReal { return }
         let look = UITabBarAppearance()
         look.configureWithTransparentBackground()
         let clear: [NSAttributedString.Key: Any] = [.foregroundColor: UIColor.clear]
@@ -71,10 +78,6 @@ struct GlassBar: View {
                 state.badgeBackgroundColor = .clear
             }
         }
-        // Tên màn cũng màu kem như chữ trong app.
-        let cream: [NSAttributedString.Key: Any] = [.foregroundColor: UIColor(Palette.text)]
-        UINavigationBar.appearance().titleTextAttributes = cream
-        UINavigationBar.appearance().largeTitleTextAttributes = cream
         UITabBar.appearance().standardAppearance = look
         UITabBar.appearance().scrollEdgeAppearance = look
         UITabBar.appearance().tintColor = .clear

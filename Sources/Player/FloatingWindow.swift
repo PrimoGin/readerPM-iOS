@@ -85,6 +85,11 @@ final class FloatingWindow: NSObject {
         control?.stopPictureInPicture()
     }
 
+    var isPlaying: Bool { player.timeControlStatus != .paused }
+    func play() { player.play() }
+    func pause() { player.pause() }
+    func seek(to place: Int64) { player.seek(to: CMTime(value: max(0, place), timescale: 1000)) }
+
     var position: Int64 {
         let seconds = player.currentTime().seconds
         return seconds.isFinite ? Int64(seconds * 1000) : 0

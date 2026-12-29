@@ -5,6 +5,7 @@ enum Options {
     static let duck = "web.duck", asksWeb = "dl.askWeb", connections = "dl.connections", parallel = "dl.parallel"
     static let shrinks = "web.shrinks"
     static let buffer = "player.buffer", webAhead = "ai.webAhead", groqModel = "groq.model"
+    static let pikPakOriginal = "ai.pikpakGoc"
     static let looksUp = "movies.lookUp", translatesMovies = "movies.translate", javBus = "movies.javbus"
 
     private static var store: UserDefaults { .standard }
@@ -19,6 +20,9 @@ enum Options {
     static var asksBeforeWebDownload: Bool { on(asksWeb) }
     /// Nghe trước phim web tối đa 20 phút; tắt thì chỉ nghe sát chỗ đang xem.
     static var hearsWebAhead: Bool { on(webAhead) }
+
+    /// Gửi PikPak tiếng của bản gốc thay cho bản nhỏ đổi sẵn: để so lời dịch với app PikPak, tốn mạng hơn.
+    static var sendsOriginal: Bool { on(pikPakOriginal, false) }
 
     /// Tra thông tin phim theo mã trong tên file.
     static var looksUpMovies: Bool { on(looksUp) }

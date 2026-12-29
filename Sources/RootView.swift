@@ -58,7 +58,7 @@ struct RootView: View {
         }
         .task { if let text = PickedEar.recover() { message = text } }
         .overlay { BottomLayer(tab: $tab) }
-        .overlay { if playback.isSmall, let film = playback.current { MiniPlayer(model: film).id(ObjectIdentifier(film)) } }
+        .overlay { if playback.isSmall, let film = playback.current { MiniPlayer(model: film).id(ObjectIdentifier(film)).environment(\.colorScheme, .dark) } }
         .overlay { if Privacy.shared.isOn && scenePhase != .active { PrivacyCover() } }
         .onChange(of: downloads.pageToOpen) { if downloads.pageToOpen != nil { tab = 1 } }
         .onChange(of: pikpak.shareToOpen) { if pikpak.shareToOpen != nil { tab = 0 } }
@@ -139,6 +139,7 @@ struct RootView: View {
         .fullScreenCover(item: Binding(get: { playback.isSmall ? nil : playback.current }, set: { _ in })) { player in
             PlayerView(model: player)
                 .captchaSheet(pikpak, active: true)
+                .preferredColorScheme(.dark)
         }
         // Phải đứng cuối cùng: trình phát, khung thu nhỏ và mọi bảng mở ra ở trên mới nhận được. Màn nào thiếu một thứ là văng app.
         .environment(pikpak)
@@ -185,7 +186,7 @@ private let tabNames = [("Thư viện", "books.vertical"), ("Trình duyệt", "g
 private extension View {
     /// Thanh thật của iOS để trong suốt, `GlassBar` vẽ đè lên.
     func tabChrome(_ i: Int) -> some View {
-        toolbarBackground(.hidden, for: .tabBar).tabItem { Label(tabNames[i].0, systemImage: tabNames[i].1) }
+        toolbarBackground(Liquid.isReal ? .automatic : .hidden, for: .tabBar).tabItem { Label(tabNames[i].0, systemImage: tabNames[i].1) }
     }
 }
 
@@ -199,10 +200,12 @@ private struct BottomLayer: View {
             let home = room.safeAreaInsets.bottom, low = height == .compact
             let drop: CGFloat = home > 0 ? (low ? 14 : 22) : -4
             ZStack(alignment: .bottom) {
-                GlassBar(titles: tabNames.map { (name: $0.0, icon: $0.1) }, picked: tab) { i in
-                    if i == tab { TabRoot.back() } else { tab = i }
+                if !Liquid.isReal {
+                    GlassBar(titles: tabNames.map { (name: $0.0, icon: $0.1) }, picked: tab) { i in
+                        if i == tab { TabRoot.back() } else { tab = i }
+                    }
+                    .offset(y: drop)
                 }
-                .offset(y: drop)
                 ToastStack().padding(.bottom, (low ? 32 : 49) + 10)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)

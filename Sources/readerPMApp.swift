@@ -19,11 +19,20 @@ struct ReaderPMApp: App {
     var body: some Scene {
         WindowGroup {
             #if DEBUG
-            if CommandLine.arguments.contains("--selftest") { SelfTestView() } else if CommandLine.arguments.contains("--net") { NavigationStack { NetworkSettings() }.preferredColorScheme(.dark) } else { RootView().preferredColorScheme(.dark) }
+            if CommandLine.arguments.contains("--selftest") { SelfTestView() } else if CommandLine.arguments.contains("--net") { NavigationStack { NetworkSettings() }.wears(.dark) } else { Dressed() }
             #else
-            RootView()
-                .preferredColorScheme(.dark)
+            Dressed()
             #endif
         }
+    }
+}
+
+private struct Dressed: View {
+    /// Chỉ để vẽ lại khi đổi lựa chọn trong Cài đặt.
+    @AppStorage(Appearance.key) private var picked = 0
+
+    var body: some View {
+        let _ = picked
+        RootView().wears(.picked)
     }
 }

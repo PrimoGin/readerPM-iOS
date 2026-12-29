@@ -184,7 +184,7 @@ struct SlideTabs<Item: Hashable>: View {
                 let step = room.size.width / CGFloat(max(1, items.count))
                 shape(10)
                     .fill(Palette.accentButton)
-                    .shadow(color: .black.opacity(0.45), radius: 6, y: 4)
+                    .shadow(color: Palette.shade(0.45), radius: 6, y: 4)
                     .padding(.leading, max(0, left * step))
                     .padding(.trailing, max(0, right * step))
             }

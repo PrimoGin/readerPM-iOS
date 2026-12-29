@@ -336,7 +336,9 @@ final class SubtitleModel {
         select(nil)
         defer { if let beside, heard != nil { compare(with: beside) } }
         guard let soundSource, !film.isEmpty else { return }
-        let new = HeardFilm(kind, film: film, track: track, language: language, fixed: fixed, voice: pikPakVoice, source: soundSource)
+        // Hai nguồn tiếng cất riêng, để bật qua tắt lại là so được ngay.
+        let name = kind.isPikPak && Options.sendsOriginal ? film + "|goc" : film
+        let new = HeardFilm(kind, film: name, track: track, language: language, fixed: fixed, voice: pikPakVoice, source: soundSource)
         new.onChange = { [weak self] in self?.heardMore() }
         heard = new
         late = [:]
@@ -345,6 +347,13 @@ final class SubtitleModel {
         for line in new.lines { if let text = line.vi { done[line.id] = text } }
         heardMore()
         startTranslating()
+    }
+
+    /// Vừa đổi nguồn tiếng gửi lên PikPak.
+    func sourceChanged() -> Bool {
+        guard let now = heard, now.kind.isPikPak else { return false }
+        hear(now.kind, language: now.language)
+        return true
     }
 
     /// Anh chọn phim nói tiếng gì; trống là để máy tự nhận.

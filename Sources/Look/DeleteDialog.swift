@@ -79,7 +79,7 @@ private struct DeleteDialog: View {
             .frame(width: 310)
             .background(Palette.surface, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Palette.text.opacity(0.18)))
-            .shadow(color: .black.opacity(0.6), radius: 28, y: 18)
+            .shadow(color: Palette.shade(0.6), radius: 28, y: 18)
             .scaleEffect(isIn ? 1 : 0.9)
             .offset(y: isIn ? 0 : 14)
             .opacity(isIn ? 1 : 0)

@@ -120,7 +120,7 @@ private struct ToastCard: View {
                 .opacity(isBack || Motion.isReduced ? 0 : 1)
                 .accessibilityHidden(true)
         }
-        .shadow(color: .black.opacity(0.5), radius: 14, y: 8)
+        .shadow(color: Palette.shade(0.5), radius: 14, y: 8)
         .offset(x: drag)
         .rotationEffect(.degrees(Double(drag) / 60))
         .gesture(DragGesture(minimumDistance: 10).onChanged { drag = $0.translation.width }.onEnded { move in
