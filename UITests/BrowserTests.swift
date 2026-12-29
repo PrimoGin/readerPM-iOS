@@ -66,6 +66,11 @@ final class BrowserTests: XCTestCase {
         sleep(9)
         shoot("bam-w-7-dich")
         tap("Thêm")
+        // Trên iOS 26 menu dài thì cuộn được, mục này nằm dưới.
+        for _ in 0..<3 where !button("Thẻ riêng tư mới").isHittable {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.6)).press(forDuration: 0.02, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.2)))
+            sleep(1)
+        }
         tap("Thẻ riêng tư mới")
         sleep(1)
         shoot("bam-w-8-rieng-tu")
@@ -79,7 +84,9 @@ final class BrowserTests: XCTestCase {
         open("https://en.wikipedia.org/wiki/Container_port")
         let field = app.textFields["Địa chỉ trang"]
         XCTAssertFalse(button("Xoá chữ").exists, "chưa gõ mà đã hiện dấu x")
-        field.tap()
+        // Khung của ô trùm cả khiên lẫn ngôi sao: chạm vào khoảng giữa như ngón tay.
+        let left = button("chặn quảng cáo trên trang này").frame, right = button("Ghim trang").frame
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: (left.maxX + right.minX) / 2, dy: left.midY)).tap()
         sleep(2)
         shoot("bam-d-1-cham")
         tap("Xoá chữ")

@@ -35,7 +35,7 @@ struct BrowserView: View {
                 if !typing && !tab.isPicking { overlays(tab) }
             }
         }
-        .background(Palette.tabBar.ignoresSafeArea(edges: .top))
+        .background(Palette.tabBar.ignoresSafeArea()) // cả dải dưới thanh tab, không thì ra đen hoặc trắng của máy
         .animation(.easeOut(duration: 0.2), value: tab.isBarSmall)
         .fullScreenCover(item: $article) { text in ReaderScreen(article: text) { browser.newTab($0.absoluteString) } }
         .task {
