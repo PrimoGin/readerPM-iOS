@@ -4,8 +4,8 @@ Bàn giao cho phiên làm app iPhone. Viết 22/12/2026 11:30. **Đọc mục 0 
 Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ ghi tên secret.
 
 ## 0. Trạng thái
-- **Chờ Bản 19 (29/12, chưa dựng):** sửa đúng nguyên nhân PikPak nghe và dịch chậm: máy chủ gửi thẳng bản dịch không nhãn, app tưởng lời gốc (mục 49). Đạt trên giả lập. Chỉ dựng khi Sơn nói "build".
-- **Bản mới nhất: Bản 18** (29/12 05:38, thẻ `ban-18`, commit `63ec6a8`, CFBundleVersion 18, 56,5 MB, đã mở gói kiểm; Sơn 04:54: "BUILD"). Gồm mục 48: PikPak nghe và dịch hiện chữ ngay, bớt chờ, nút Chép số đo. Releases còn 16, 17, 18. **ĐANG CHỜ SƠN THỬ** với máy chủ PikPak thật. Bản 19 phải chờ Sơn nói "build".
+- **Bản mới nhất: Bản 19** (29/12 08:31, thẻ `ban-19`, commit `28afb92`, CFBundleVersion 19, 56,5 MB, đã mở gói kiểm; Sơn 07:48: "Build"). Gồm mục 49: PikPak nghe và dịch nhận đúng bản dịch máy chủ gửi về; phim đứng quá 20 giây thì ngắt kết nối. Releases còn 17, 18, 19. **ĐANG CHỜ SƠN THỬ** và gửi số đo. Bản 20 phải chờ Sơn nói "build".
+- **Bản 18** (29/12 05:38, thẻ `ban-18`, commit `63ec6a8`, CFBundleVersion 18, 56,5 MB, đã mở gói kiểm; Sơn 04:54: "BUILD"). Gồm mục 48: PikPak nghe và dịch hiện chữ ngay, bớt chờ, nút Chép số đo. Sơn thử 06:10: vẫn chậm, số đo ở mục 49.
 - **Bản 17** (28/12 21:57, thẻ `ban-17`, commit `f0c7efd`, CFBundleVersion 17, 56,4 MB, đã mở gói kiểm; Sơn 21:43: "build"). Gồm mục 46 (hết văng khi tìm SubtitleCat trong trình phát) và mục 47. **CÒN CHỜ SƠN THỬ** danh sách cuối mục 47.
 - **Bản 16** (28/12 16:16, thẻ `ban-16`, commit `de8f61f`, CFBundleVersion 16, đã mở gói kiểm; Sơn 15:03: "Dựng và build cả 4 đi em"). Gồm 4 việc ở mục 45. Kết quả thử ở mục 47.
 - **Bản 15** (28/12 12:13, thẻ `ban-15`, commit `f36e536`, CFBundleVersion 15, 56,4 MB; đã mở gói kiểm, đủ thư viện, phông, Readability; Sơn 08:14: "Em viết hết từ 1 đến 27 luôn, build rồi test sửa sau"). Gồm mọi mục 1–27, xem mục 44. Sơn chưa báo kết quả thử, danh sách ở cuối mục 44.
@@ -769,7 +769,7 @@ Sơn: app PikPak dịch rất mượt; app mình để PikPak nghe rồi Gemini 
 **Chưa thử với máy chủ thật.** Bản 18 Sơn thử: phim PikPak, bật kiểu này, xem 2–3 phút, tua một lần; còn chậm hay lệch thì bấm Chép số đo gửi lại.
 - Rà lại trước khi dựng, sửa thêm (`63ec6a8`): `PairedLines.isBehind`, lời gốc tới trước vài câu mà bản dịch tới chậm thì chờ 4 giây mới cắt, để câu dịch tới sau không mất giờ. Lượt 52393738247 đạt.
 
-## 49. Số đo Bản 18 trên máy chủ thật (Sơn 29/12 06:10) và nguyên nhân thật, đã sửa, CHƯA dựng
+## 49. Số đo Bản 18 trên máy chủ thật (Sơn 29/12 06:10) và nguyên nhân thật, đã vào Bản 19
 Số đo: 132 mảnh chốt đều đếm là "gốc", 0 "dịch", không có chữ nháp, có giờ phim; chữ đầu ở 27 giây; tiếng gửi trước chữ khoảng 15,5 giây. Loại tin: `quota`, `tokens`. (Số đo Bản 18 không ghi kiểu nghe và chỗ bắt đầu; suy ra là kiểu có dịch vì mục này Sơn đang thử.)
 **Nguyên nhân thật (mục 48 chỉ đúng một phần):** khi xin `target_language`, máy chủ gửi thẳng bản dịch trong `text`, có `start_ms`/`end_ms`, đã chốt, **không ghi `translation_status`**. App chỉ nhận mảnh ghi "translation" nên coi bản dịch là lời gốc, chờ bản dịch 8 giây mỗi khúc, dồn dòng dài. Android không bị vì chỉ bỏ mảnh ghi "original".
 Đối chiếu cách máy chủ trả lời với dự án mở `tonyflux/pkp` (**GPL-3, chỉ đọc để hiểu giao thức, không chép mã**): mỗi tin `tokens` là một câu trọn, không sửa lại; phim đã có người nghe thì máy chủ trả ngay câu của mấy phút tới; một tài khoản chỉ mở một phiên; gửi dồn cục tiếng có thể làm lệch giờ câu; im 30 giây thì máy chủ tự tạm dừng, phải gửi `resume`; hết tiếng thì gửi `finalize`.
@@ -789,3 +789,4 @@ Số đo: 132 mảnh chốt đều đếm là "gốc", 0 "dịch", không có ch
 - **Ý tưởng cho app mình, chưa bàn xong:** thêm bộ nghe `SpeechTranscriber` (iOS 26+; có Nhật, Trung, Hàn, Anh theo bài viết, phải hỏi `supportedLocales` trên máy), không phải tự kèm mô hình. Chưa đo với phim.
 - **Ảnh Sơn gửi 07:17 (PikPak iOS, bảng AI Subtitle):** Off / Auto-Detect Language / Auto-Translate, dòng con "Downloading... >> English", dưới cùng "Downloading Voice Model... 0%". Không ghi tên hay cỡ mô hình. Chỗ tiếng gốc cũng hiện "Downloading..." nên mô hình ít nhất dính tới việc nhận ra tiếng phim; có nghe trọn trên máy hay không thì chưa biết. Nhờ Sơn xem dung lượng app trước và sau khi tải (Cài đặt iPhone → Dung lượng).
 - **Sơn báo 07:23:** tải xong voice model thì PikPak tăng "từ hơn chục MB đổ lên". Nhỏ hơn nhiều so với bộ nghe nhiều tiếng đang dùng (SenseVoice tải khoảng 160 MB), nên nghiêng về bộ dò giọng nói và nhận ra tiếng phim, còn nghe và dịch vẫn ở máy chủ. Suy đoán, chưa kiểm được.
+- **Thêm trước khi dựng Bản 19 (`28afb92`):** kiểu có dịch chỉ đi trước phim 15 giây nên không còn tự ngắt lúc phim đứng; nay `HeardFilm.follow` ngắt sau 20 giây phim không chạy (`rest`), chạy lại thì nối tiếp. Lượt 52419985917 đạt "PikPak dịch" và "mở bảng".
