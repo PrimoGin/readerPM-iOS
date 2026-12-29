@@ -152,7 +152,7 @@ struct NasForm: View {
         }
         .tint(Palette.tabActive)
         .onDisappear { work?.cancel() }
-        .confirmationDialog("Xoá \(draft.name)?", isPresented: $confirmsDelete, titleVisibility: .visible) {
+        .asks("Xoá \(draft.name)?", isPresented: $confirmsDelete, titleVisibility: .visible) {
             Button("Xoá", role: .destructive) {
                 do {
                     try nas.remove(draft.id)

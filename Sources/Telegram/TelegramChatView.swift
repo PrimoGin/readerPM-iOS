@@ -190,7 +190,7 @@ private struct TelegramTalkView: View {
             }, gotPhotos: { items in
                 work { for item in items { try await sendPicked(item) } }
             }))
-            .confirmationDialog("Xoá tin nhắn này?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+            .asks("Xoá tin nhắn này?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
                                 titleVisibility: .visible, presenting: deleting) { ask in
                 if ask.everyone { Button("Xoá cho mọi người", role: .destructive) { work { try await TelegramTalk.delete(ask.message, forEveryone: true) } } }
                 if ask.me { Button("Chỉ xoá ở phía mình", role: .destructive) { work { try await TelegramTalk.delete(ask.message, forEveryone: false) } } }

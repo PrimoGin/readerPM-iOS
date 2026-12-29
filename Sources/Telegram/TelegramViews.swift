@@ -598,7 +598,7 @@ struct TelegramSettings: View {
             telegram.open()
             await measure()
         }
-        .confirmationDialog(asks?.rawValue ?? "", isPresented: Binding(get: { asks != nil }, set: { if !$0 { asks = nil } }),
+        .asks(asks?.rawValue ?? "", isPresented: Binding(get: { asks != nil }, set: { if !$0 { asks = nil } }),
                             titleVisibility: .visible, presenting: asks) { ask in
             Button(ask == .clean ? "Dọn" : ask == .keys ? "Đổi" : "Đăng xuất", role: .destructive) {
                 Task {

@@ -156,7 +156,7 @@ struct FolderContent: View {
         .sheet(item: $asked) { file in
             ActionSheet(title: file.name, note: file.detail) { menu(file, loader.files ?? []) }
         }
-        .confirmationDialog("Đổi “\(converting?.name ?? "")” sang MP4?",
+        .asks("Đổi “\(converting?.name ?? "")” sang MP4?",
                             isPresented: Binding(get: { converting != nil }, set: { if !$0 { converting = nil } }),
                             titleVisibility: .visible, presenting: converting) { file in
             Button("Đổi, xong thì xoá bản .ts") { convert(file, keepsOld: false) }
@@ -165,7 +165,7 @@ struct FolderContent: View {
         } message: { _ in Text("Không nén lại nên hình và tiếng giữ nguyên. Lúc đổi cần chỗ trống bằng dung lượng phim.") }
         .sheet(item: $movie) { MovieSheet(subject: $0) }
         .fullScreenCover(item: $viewing) { FileViewer(subject: $0, space: space) }
-        .confirmationDialog(choosing?.code ?? "", isPresented: Binding(get: { choosing != nil }, set: { if !$0 { choosing = nil } }),
+        .asks(choosing?.code ?? "", isPresented: Binding(get: { choosing != nil }, set: { if !$0 { choosing = nil } }),
                             titleVisibility: .visible, presenting: choosing) { group in
             ForEach(group.versions) { one in
                 Button((Privacy.shared.isOn ? "" : one.name + " · ") + one.detail) { playback.play(one.playItem, folder: loader.files) }

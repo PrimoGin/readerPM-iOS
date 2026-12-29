@@ -53,7 +53,7 @@ struct TorrentScreen: View {
                 try? await Task.sleep(for: .seconds(error == nil ? 3 : 10))
             }
         }
-        .confirmationDialog("Xoá “\(removing?.name ?? "")”?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+        .asks("Xoá “\(removing?.name ?? "")”?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                             titleVisibility: .visible, presenting: removing) { item in
             Button("Chỉ bỏ khỏi danh sách, giữ phim trên NAS") { act { try await $0.remove(item.id, files: false) } }
             Button("Xoá cả phim trên NAS", role: .destructive) { act { try await $0.remove(item.id, files: true) } }

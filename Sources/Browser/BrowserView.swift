@@ -864,7 +864,7 @@ private struct HistorySheet: View {
                 }
                 ToolbarItem(placement: .topBarTrailing) { Button("Xong") { dismiss() } }
             }
-            .confirmationDialog("Xoá toàn bộ lịch sử?", isPresented: $confirms, titleVisibility: .visible) {
+            .asks("Xoá toàn bộ lịch sử?", isPresented: $confirms, titleVisibility: .visible) {
                 Button("Xoá hết", role: .destructive) { browser.store.clearHistory() }
                 Button("Huỷ", role: .cancel) {}
             }

@@ -247,7 +247,7 @@ struct PikPakAccount: View {
                 Text("Chưa đăng nhập. Anh vào tab Thư viện → PikPak.").foregroundStyle(Palette.textMuted)
             }
         }
-        .confirmationDialog("Đăng xuất PikPak?", isPresented: $confirmsLogout, titleVisibility: .visible) {
+        .asks("Đăng xuất PikPak?", isPresented: $confirmsLogout, titleVisibility: .visible) {
             Button("Đăng xuất", role: .destructive) { Task { await pikpak.logout() } }
             Button("Huỷ", role: .cancel) {}
         } message: {
