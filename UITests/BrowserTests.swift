@@ -94,12 +94,24 @@ final class BrowserTests: XCTestCase {
         XCTAssertTrue(button("Ghim trang").waitForExistence(timeout: 4), "chưa về thanh thường")
         XCTAssertFalse(button("Thôi nhập địa chỉ").exists)
         shoot("bam-d-4-thoi")
-        field.tap() // chạm lại: cả dòng phải được bôi sẵn, gõ là đè lên
+        // Chạm bằng toạ độ như ngón tay: `field.tap()` lần hai có lúc trúng cái khiên.
+        let shield = button("chặn quảng cáo trên trang này")
+        print("BAM-TEP ô \(field.frame) khiên \(shield.frame) sao \(button("Ghim trang").frame)")
+        let from = shield.frame.maxX, to = button("Ghim trang").frame.minX
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: (from + to) / 2, dy: shield.frame.midY)).tap()
         sleep(2)
         shoot("bam-d-5-boi-den")
         app.typeText("tau")
         sleep(1)
         XCTAssertEqual(field.value as? String, "tau", "chưa bôi hết dòng khi chạm vào")
+        tap("Thôi nhập địa chỉ")
+        // Chạm sát cái khiên và sát ngôi sao cũng phải vào ô, không trúng nút bên cạnh.
+        for x in [from + 6, to - 6] {
+            app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: shield.frame.midY)).tap()
+            sleep(1)
+            XCTAssertTrue(button("Thôi nhập địa chỉ").exists, "chạm ở \(x) mà không vào ô")
+            if button("Thôi nhập địa chỉ").exists { tap("Thôi nhập địa chỉ") }
+        }
     }
 
     /// Chỉ mở trang thử của Cloudflare để xem ô kiểm tra có hiện ra không, không bấm vào ô.
