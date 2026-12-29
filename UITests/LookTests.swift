@@ -28,7 +28,7 @@ final class LookTests: XCTestCase {
 
     private func start(_ extra: [String]) {
         app.terminate()
-        app.launchArguments = ["-movies.lookUp", "NO", "-the-dung", "YES"] + (extra.contains("--tu-do") ? [] : ["-library.source", "Trên máy"]) + extra
+        app.launchArguments = ["-movies.lookUp", "NO", "-the-dung", "YES", "-giu-nut", "YES"] + (extra.contains("--tu-do") ? [] : ["-library.source", "Trên máy"]) + extra
         app.launch()
     }
 

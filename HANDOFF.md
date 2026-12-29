@@ -4,8 +4,7 @@ Bàn giao cho phiên làm app iPhone. Viết 22/12/2026 11:30. **Đọc mục 0 
 Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ ghi tên secret.
 
 ## 0. Trạng thái
-- **Đang chờ Sơn chọn (29/12):** màu theo icon rồng (mục 50) và nhóm mẫu Lucian (mục 51), đã có trang mô phỏng bấm thử. Chưa viết vào app.
-- **Đã viết sau Bản 19, CHƯA DỰNG:** thanh địa chỉ có dấu x như Safari (mục 52).
+- **Đang làm Bản 20** (mục 53). Sơn 29/12 13:24: "1-2-3-4-5-6-7-8, màu tối. Viết xong đạt thì build luôn, a dậy cài test".
 - **Bản mới nhất: Bản 19** (29/12 08:31, thẻ `ban-19`, commit `28afb92`, CFBundleVersion 19, 56,5 MB, đã mở gói kiểm; Sơn 07:48: "Build"). Gồm mục 49: PikPak nghe và dịch nhận đúng bản dịch máy chủ gửi về; phim đứng quá 20 giây thì ngắt kết nối. Releases còn 17, 18, 19. **ĐANG CHỜ SƠN THỬ** và gửi số đo. Bản 20 phải chờ Sơn nói "build".
 - **Bản 18** (29/12 05:38, thẻ `ban-18`, commit `63ec6a8`, CFBundleVersion 18, 56,5 MB, đã mở gói kiểm; Sơn 04:54: "BUILD"). Gồm mục 48: PikPak nghe và dịch hiện chữ ngay, bớt chờ, nút Chép số đo. Sơn thử 06:10: vẫn chậm, số đo ở mục 49.
 - **Bản 17** (28/12 21:57, thẻ `ban-17`, commit `f0c7efd`, CFBundleVersion 17, 56,4 MB, đã mở gói kiểm; Sơn 21:43: "build"). Gồm mục 46 (hết văng khi tìm SubtitleCat trong trình phát) và mục 47. **CÒN CHỜ SƠN THỬ** danh sách cuối mục 47.
@@ -812,3 +811,27 @@ Số đo: 132 mảnh chốt đều đếm là "gốc", 0 "dịch", không có ch
 - Sửa lỗi cũ: chạm vào thanh địa chỉ thì bôi đen sẵn cả dòng. Trước đó chờ `typing` nên không chạy; nay nhận ra ô bằng `keyboardType == .webSearch` (chỉ ô này dùng) rồi đặt `selectedTextRange` sau 80 mili giây.
 - Sửa: chưa có lịch sử thì nền bảng gợi ý co thành vạch hẹp giữa trang (`AddressSuggestions`, thêm `maxWidth: .infinity`).
 - Bài bấm thử: từ khoá `bam-dia-chi` (`BrowserTests.testAddress`). Đạt với mã `70d7d3d` (lượt 52453388611, 29/12), gồm chạm sát khiên và sát ngôi sao vẫn vào ô. Lượt 52444931777 trên máy Intel rất chậm thì hỏng ở `field.tap()` đầu tiên (ô không mở); khung của ô trong XCUITest trùm cả cái khiên nên `field.tap()` không chắc, nên chạm bằng toạ độ.
+
+## 53. Bản 20: màu theo icon, giao diện Lucian đủ 8 nhóm, phụ đề của trang web, lọc quảng cáo mạnh hơn (29/12)
+Sơn 13:24 chọn cả tám việc, màu Tối, cho phép dựng ngay khi thử đạt. Nền Kem và bộ nghe Apple để Bản 21.
+**Màu:** `Theme.swift` theo bảng A của mục 50. Nút chính luôn dùng `.accentPlate(in:)` (tự đặt chữ màu mực, thắng `foregroundStyle` ở ngoài); hàm nhận màu nút thì lấy màu chữ bằng `Palette.ink(on:)`. Nút xoá `Palette.danger`.
+**Thư mục mới `Sources/Look/`** (mỗi mẫu giữ dòng ghi nguồn MIT; Giới thiệu có ghi Lucian):
+| File | Có gì | Mẫu |
+|---|---|---|
+| `Motion` | nhịp chuyển động, `LucianSwitch`, `CheckDot`, `SlideTabs`, `Wave` + `SlideIn` | #013 #014 #039 #416 |
+| `Toasts` | `Toasts.shared.show(…, undo:, keep:)`, thẻ báo trên thanh dưới | #435 |
+| `DeleteDialog` | `.asksToDelete(…)`, thùng rác nuốt giấy rồi mới xoá | #436 |
+| `Panels` | `ActionSheet` (bảng ⋯), `MorphMenu` (nút Thêm), `TopScroll` (tên lửa về đầu trang), `.clearable` (dấu x) | #336 #475 #343 |
+| `PlayerParts` | `PlayPauseIcon`, `SeekBar`, `LevelPill`, `SpeedDial` | #474 #017 #277 |
+| `GlassBar` | thanh dưới kính mờ | #212 |
+| `Growing` | ảnh lớn lên từ dòng vừa bấm (iOS 18 trở lên), vuốt xuống để đóng | #061 |
+`MiniPlayer` viết lại theo #347: ném về góc, ném sát mép thì giấu, chừa tai kéo ra.
+- **Thanh dưới:** thanh thật của iOS vẫn nằm đó nhưng trong suốt (`GlassBar.clearSystemBar`), lo chừa chỗ, bàn phím và VoiceOver; `GlassBar` vẽ đè và nhận chạm. Bấm lại tab đang mở thì về màn đầu (`TabRoot`). Dựng bằng SDK iOS 26 trở lên thì thanh thật đổi hình, phải xem lại chỗ này.
+- **Thư viện:** không còn thanh tiêu đề của iOS ở màn đầu; tiêu đề, kín đáo, tìm, Thêm nằm trong trang. Mỗi file một ô riêng, nút ⋯ mở bảng việc (giữ tay vẫn mở menu cũ).
+- **Xoá phim trên máy có Hoàn tác:** `LocalFiles.setAside` dời sang `vua-xoa`, hết 4,5 giây mới xoá hẳn; app tắt giữa chừng thì lần mở sau `emptyBin` dọn.
+- Công tắc trong `Menu` phải giữ kiểu thường: đừng đặt `LucianSwitch` cho cả app.
+- `Button` trong `ActionSheet` chạy sau khi bảng đóng 0,42 giây, nên mở hộp thoại hay màn khác từ đó được.
+**Dấu x và mũi tên:** ô tìm Telegram, SubtitleCat, dán link ở Tải về, magnet, thêm link; gợi ý tìm kiếm có ↖ đưa chữ lên thanh địa chỉ.
+**Phụ đề của trang web** (`WebSubtitle.swift`, `CaptureScript`, `BrowserTab.tookSubtitle`): bắt thẻ `<track>`, file .vtt/.srt/.ass trang tự tải, và luồng `SUBTITLES` trong HLS (ghép các mẩu, tính `X-TIMESTAMP-MAP`). Bỏ ảnh xem trước (`#xywh`), bỏ nhóm file đánh số không nhãn. Xem ngay thì nằm ở "File phụ đề rời", tiếng Việt tự bật; Tải về thì cất vào "Phu de" với tên phim. `PlayItem.subs`. Chưa làm: phụ đề chữ nằm sẵn trong hình, phụ đề trang giữ trong JSON riêng.
+**Bộ lọc:** `FilterIncludes` ghép `!#include` và hiểu `!#if`; `AdBlocker.format` = 3 nên lần đầu mở trình duyệt tự tải lại. Từ 77.743 lên 93.197 quy tắc, WebKit từ chối 0.
+**Bài thử mới:** `bam-moi` (`LookTests`, có `-the-dung YES` cho thẻ báo đứng lâu), "phụ đề trang web", "bộ lọc uBlock", "xoá phim rồi hoàn tác".

@@ -116,6 +116,10 @@ struct PlayerView: View {
 
     private func hideLater() {
         hideTask?.cancel()
+        #if DEBUG
+        // Bài bấm thử chạy chậm: giữ nút đứng yên để kịp bấm.
+        if UserDefaults.standard.bool(forKey: "giu-nut") { return }
+        #endif
         hideTask = Task {
             try? await Task.sleep(for: .seconds(4))
             guard !Task.isCancelled else { return }
