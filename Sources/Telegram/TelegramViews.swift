@@ -506,14 +506,14 @@ private struct TelegramLogin: View {
     private func button(_ text: String, ready: Bool, action: @escaping () async throws -> Void) -> some View {
         Button { run(action) } label: {
             HStack(spacing: 10) {
-                if busy { ProgressView().tint(Palette.onAccent) }
+                if busy { ProgressView() }
                 Text(text).font(.body.weight(.semibold))
             }
             .frame(maxWidth: .infinity, minHeight: 52)
             .accentPlate(in: RoundedRectangle(cornerRadius: 14))
         }
         .disabled(busy || !ready)
-        .opacity(ready ? 1 : 0.5)
+        .opacity(ready ? 1 : 0.8)
     }
 
     private func run(_ action: @escaping () async throws -> Void) {

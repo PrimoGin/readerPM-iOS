@@ -74,7 +74,7 @@ struct AddLinksSheet: View {
                 .tint(Palette.surfaceRaised)
                 Button(action: submit) {
                     HStack(spacing: 10) {
-                        if busy { ProgressView().tint(Palette.onAccent) }
+                        if busy { ProgressView() }
                         Text(opensOnly ? "Mở xem" : "Thêm").font(.body.weight(.semibold))
                     }
                     .frame(maxWidth: .infinity, minHeight: 48)

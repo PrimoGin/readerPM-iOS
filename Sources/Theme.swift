@@ -38,7 +38,16 @@ enum Palette {
 
 extension View {
     /// Nút chính: nền san hô, chữ màu mực. Đặt ngay trên nội dung nên thắng mọi `foregroundStyle` ở ngoài.
-    func accentPlate(in shape: some Shape) -> some View {
-        foregroundStyle(Palette.onAccent).tint(Palette.onAccent).background(Palette.accentButton, in: shape)
+    func accentPlate(in shape: some Shape) -> some View { modifier(AccentPlate(shape: shape)) }
+}
+
+private struct AccentPlate<Plate: Shape>: ViewModifier {
+    let shape: Plate
+    @Environment(\.isEnabled) private var isEnabled
+
+    func body(content: Content) -> some View {
+        // Nút chưa bấm được: nền nâu, chữ kem nhạt; để nguyên san hô rồi làm mờ thì chữ màu mực không đọc nổi.
+        let ink = isEnabled ? Palette.onAccent : Palette.textMuted
+        content.foregroundStyle(ink).tint(ink).background(isEnabled ? Palette.accentButton : Palette.thumb, in: shape)
     }
 }

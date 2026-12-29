@@ -460,11 +460,11 @@ private struct TelegramTalkView: View {
                         .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(Palette.fieldBorder))
                     Button(action: sendText) {
                         ZStack {
-                            if busy { ProgressView().tint(Palette.onAccent) } else { Image(systemName: "arrow.up").font(.body.weight(.bold)) }
+                            if busy { ProgressView() } else { Image(systemName: "arrow.up").font(.body.weight(.bold)) }
                         }
                         .frame(width: 44, height: 44)
                         .accentPlate(in: Circle())
-                        .opacity(trimmed.isEmpty && !busy ? 0.45 : 1)
+                        .opacity(trimmed.isEmpty && !busy ? 0.7 : 1)
                     }
                     .disabled(trimmed.isEmpty || busy)
                     .accessibilityLabel("Gửi")

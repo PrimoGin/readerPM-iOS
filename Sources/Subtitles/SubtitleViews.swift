@@ -247,7 +247,7 @@ struct KeyForm: View {
                     if let message { Text(message).font(.subheadline) }
                     Button(action: save) {
                         HStack(spacing: 10) {
-                            if busy { ProgressView().tint(Palette.onAccent) }
+                            if busy { ProgressView() }
                             Text(busy ? "Đang thử…" : key.isEmpty ? "Thử khoá" : "Lưu và thử")
                                 .font(.body.weight(.semibold))
                         }

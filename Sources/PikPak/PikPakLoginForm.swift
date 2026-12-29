@@ -82,7 +82,7 @@ struct PikPakLoginForm: View {
             Button(action: submit) {
                 Group {
                     if busy {
-                        ProgressView().tint(Palette.onAccent)
+                        ProgressView()
                     } else {
                         Text("Đăng nhập").font(.body.weight(.semibold))
                     }

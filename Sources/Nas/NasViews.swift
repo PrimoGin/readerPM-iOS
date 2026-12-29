@@ -90,10 +90,7 @@ struct NasForm: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    Picker("Kiểu kết nối", selection: $draft.kind) {
-                        ForEach(NasServer.Kind.allCases) { Text($0.rawValue).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
+                    SlideTabs(items: NasServer.Kind.allCases, picked: $draft.kind) { $0.rawValue }
 
                     scanner
 
@@ -124,7 +121,7 @@ struct NasForm: View {
                     }
                     Button(action: testAndSave) {
                         HStack(spacing: 10) {
-                            if busy != nil { ProgressView().tint(Palette.onAccent) }
+                            if busy != nil { ProgressView() }
                             Text(busy ?? "Kiểm tra và lưu").font(.body.weight(.semibold))
                         }
                         .frame(maxWidth: .infinity, minHeight: 52)
