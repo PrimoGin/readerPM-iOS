@@ -194,7 +194,9 @@ final class LibraryTests: XCTestCase {
         sleep(1)
         press("Tạm dừng") // dừng thì nút không tự ẩn
         sleep(1)
-        press("Thêm")
+        // Công cụ thử hay báo nhầm nút này không bấm được, nên chạm thẳng vào chỗ của nút.
+        app.buttons["Thêm"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        sleep(1)
         tap("Thu nhỏ trong app", 4)
         sleep(2)
         shoot("bam-nho-4-thu-nho")

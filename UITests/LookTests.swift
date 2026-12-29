@@ -154,8 +154,13 @@ final class LookTests: XCTestCase {
         tap("1,5x", 3, then: 1.5)
         XCTAssertTrue(button("Tốc độ 1,5x").waitForExistence(timeout: 4), "chưa đổi tốc độ")
         shoot("33b-dong-bang")
-        print("BAM-TEP nút Thêm bấm được:", app.buttons["Thêm"].firstMatch.isHittable, "bảng còn mở:", button("Đóng bảng").exists)
-        tap("Thêm", 3)
+        for name in ["Đóng", "Xoay màn hình", "Phụ đề", "Âm thanh", "Thêm", "Tới 10 giây", "Phát", "Tập kế"] {
+            let all = app.buttons.matching(NSPredicate(format: "label == %@", name))
+            print("BAM-TEP", name, "có \(all.count), bấm được \(all.firstMatch.isHittable), khung \(all.firstMatch.frame)")
+        }
+        app.buttons["Thêm"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        sleep(2)
+        shoot("33c-menu")
         tap("Thu nhỏ trong app", 4, then: 2)
         shoot("34-thu-nho")
         // Ném lên góc trái trên, rồi ném vào mép phải cho giấu đi.
