@@ -153,6 +153,8 @@ final class LookTests: XCTestCase {
         shoot("33-bang-toc-do")
         tap("1,5x", 3, then: 1.5)
         XCTAssertTrue(button("Tốc độ 1,5x").waitForExistence(timeout: 4), "chưa đổi tốc độ")
+        shoot("33b-dong-bang")
+        print("BAM-TEP nút Thêm bấm được:", app.buttons["Thêm"].firstMatch.isHittable, "bảng còn mở:", button("Đóng bảng").exists)
         tap("Thêm", 3)
         tap("Thu nhỏ trong app", 4, then: 2)
         shoot("34-thu-nho")
