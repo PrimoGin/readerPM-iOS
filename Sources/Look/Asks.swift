@@ -3,26 +3,53 @@ import SwiftUI
 /// Hỏi trước khi làm. Từ iOS 26, `confirmationDialog` thành bong bóng bám vào mép danh sách, xa chỗ vừa bấm và không có nút Huỷ,
 /// nên máy đó dùng hộp thoại đứng giữa màn; máy cũ vẫn là bảng trượt từ dưới lên.
 extension View {
-    func asks(_ title: String, isPresented: Binding<Bool>, titleVisibility: Visibility = .visible, @ViewBuilder actions: () -> some View) -> some View {
-        asks(title, isPresented: isPresented, titleVisibility: titleVisibility, actions: actions) { EmptyView() }
+    func asks<A: View>(_ title: String, isPresented: Binding<Bool>, titleVisibility: Visibility, @ViewBuilder actions: () -> A) -> some View {
+        modifier(Asker(title: title, isPresented: isPresented, titleVisibility: titleVisibility, actions: actions(), message: EmptyView()))
     }
 
-    @ViewBuilder func asks(_ title: String, isPresented: Binding<Bool>, titleVisibility: Visibility = .visible,
-                           @ViewBuilder actions: () -> some View, @ViewBuilder message: () -> some View) -> some View {
-        if Liquid.isReal { alert(title, isPresented: isPresented, actions: actions, message: message) } else {
-            confirmationDialog(title, isPresented: isPresented, titleVisibility: titleVisibility, actions: actions, message: message)
+    func asks<A: View, M: View>(_ title: String, isPresented: Binding<Bool>, titleVisibility: Visibility, @ViewBuilder actions: () -> A, @ViewBuilder message: () -> M) -> some View {
+        modifier(Asker(title: title, isPresented: isPresented, titleVisibility: titleVisibility, actions: actions(), message: message()))
+    }
+
+    func asks<T, A: View>(_ title: String, isPresented: Binding<Bool>, titleVisibility: Visibility, presenting: T?, @ViewBuilder actions: @escaping (T) -> A) -> some View {
+        modifier(AskerAbout(title: title, isPresented: isPresented, titleVisibility: titleVisibility, about: presenting, actions: actions, message: { _ in EmptyView() }))
+    }
+
+    func asks<T, A: View, M: View>(_ title: String, isPresented: Binding<Bool>, titleVisibility: Visibility, presenting: T?,
+                                   @ViewBuilder actions: @escaping (T) -> A, @ViewBuilder message: @escaping (T) -> M) -> some View {
+        modifier(AskerAbout(title: title, isPresented: isPresented, titleVisibility: titleVisibility, about: presenting, actions: actions, message: message))
+    }
+}
+
+private struct Asker<A: View, M: View>: ViewModifier {
+    let title: String
+    let isPresented: Binding<Bool>
+    let titleVisibility: Visibility
+    let actions: A
+    let message: M
+
+    func body(content: Content) -> some View {
+        if Liquid.isReal {
+            content.alert(title, isPresented: isPresented) { actions } message: { message }
+        } else {
+            content.confirmationDialog(title, isPresented: isPresented, titleVisibility: titleVisibility) { actions } message: { message }
         }
     }
+}
 
-    func asks<T>(_ title: String, isPresented: Binding<Bool>, titleVisibility: Visibility = .visible, presenting: T?,
-                 @ViewBuilder actions: (T) -> some View) -> some View {
-        asks(title, isPresented: isPresented, titleVisibility: titleVisibility, presenting: presenting, actions: actions) { _ in EmptyView() }
-    }
+private struct AskerAbout<T, A: View, M: View>: ViewModifier {
+    let title: String
+    let isPresented: Binding<Bool>
+    let titleVisibility: Visibility
+    let about: T?
+    let actions: (T) -> A
+    let message: (T) -> M
 
-    @ViewBuilder func asks<T>(_ title: String, isPresented: Binding<Bool>, titleVisibility: Visibility = .visible, presenting: T?,
-                              @ViewBuilder actions: (T) -> some View, @ViewBuilder message: (T) -> some View) -> some View {
-        if Liquid.isReal { alert(title, isPresented: isPresented, presenting: presenting, actions: actions, message: message) } else {
-            confirmationDialog(title, isPresented: isPresented, titleVisibility: titleVisibility, presenting: presenting, actions: actions, message: message)
+    func body(content: Content) -> some View {
+        if Liquid.isReal {
+            content.alert(title, isPresented: isPresented, presenting: about, actions: actions, message: message)
+        } else {
+            content.confirmationDialog(title, isPresented: isPresented, titleVisibility: titleVisibility, presenting: about, actions: actions, message: message)
         }
     }
 }
