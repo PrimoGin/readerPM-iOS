@@ -811,4 +811,4 @@ Số đo: 132 mảnh chốt đều đếm là "gốc", 0 "dịch", không có ch
 - `BrowserView.bar`: dấu x tròn trong ô (chỉ hiện khi đang gõ và ô có chữ) xoá hết chữ, bàn phím vẫn mở; nút tròn x bên ngoài thay chữ "Huỷ", thôi nhập và giữ nguyên trang.
 - Sửa lỗi cũ: chạm vào thanh địa chỉ thì bôi đen sẵn cả dòng. Trước đó chờ `typing` nên không chạy; nay nhận ra ô bằng `keyboardType == .webSearch` (chỉ ô này dùng) rồi đặt `selectedTextRange` sau 80 mili giây.
 - Sửa: chưa có lịch sử thì nền bảng gợi ý co thành vạch hẹp giữa trang (`AddressSuggestions`, thêm `maxWidth: .infinity`).
-- Bài bấm thử: từ khoá `bam-dia-chi` (`BrowserTests.testAddress`).
+- Bài bấm thử: từ khoá `bam-dia-chi` (`BrowserTests.testAddress`). Đạt với mã `70d7d3d` (lượt 52453388611, 29/12), gồm chạm sát khiên và sát ngôi sao vẫn vào ô. Lượt 52444931777 trên máy Intel rất chậm thì hỏng ở `field.tap()` đầu tiên (ô không mở); khung của ô trong XCUITest trùm cả cái khiên nên `field.tap()` không chắc, nên chạm bằng toạ độ.
