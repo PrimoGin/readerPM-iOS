@@ -197,24 +197,33 @@ struct SpeedDial: View {
             arc.stroke(Palette.thumb, style: StrokeStyle(lineWidth: 14, lineCap: .round))
             arc.trim(from: 0, to: share).stroke(Palette.accent, style: StrokeStyle(lineWidth: 14, lineCap: .round)).opacity(share > 0.004 ? 1 : 0)
             ForEach(Self.marks.indices, id: \.self) { i in
-                let angle = (-120 + 240 * Double(i) / 7) * .pi / 180
-                Text("\(Int(Self.marks[i]))")
+                Text(verbatim: String(Int(Self.marks[i])))
                     .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(Palette.textMuted)
-                    .offset(x: 88 * sin(angle), y: -88 * cos(angle))
+                    .offset(Self.spot(i))
             }
-            ZStack {
-                Needle().fill(Palette.text).frame(width: 8, height: 104).offset(y: -52)
-                Circle().fill(Palette.text).frame(width: 21, height: 21)
-                Circle().fill(Palette.background).frame(width: 9, height: 9)
-            }
-            .rotationEffect(.degrees(-120 + 240 * share))
-            .opacity(isIdle ? 0 : 1)
+            needle
         }
         .animation(Motion.isReduced ? nil : .easeOut(duration: 0.5), value: share)
         .animation(.easeOut(duration: 0.4), value: isIdle)
         .frame(width: 270, height: 270)
         .accessibilityHidden(true)
+    }
+
+    private static func spot(_ i: Int) -> CGSize {
+        let turn: Double = -120 + 240 * Double(i) / 7
+        let angle: Double = turn * Double.pi / 180
+        return CGSize(width: 88 * sin(angle), height: -88 * cos(angle))
+    }
+
+    private var needle: some View {
+        ZStack {
+            Needle().fill(Palette.text).frame(width: 8, height: 104).offset(y: -52)
+            Circle().fill(Palette.text).frame(width: 21, height: 21)
+            Circle().fill(Palette.background).frame(width: 9, height: 9)
+        }
+        .rotationEffect(.degrees(-120 + 240 * share))
+        .opacity(isIdle ? 0 : 1)
     }
 
     private var arc: some Shape { Circle().trim(from: 0, to: 2.0 / 3).rotation(.degrees(150)) }
