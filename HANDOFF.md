@@ -4,6 +4,7 @@ Bàn giao cho phiên làm app iPhone. Viết 22/12/2026 11:30. **Đọc mục 0 
 Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ ghi tên secret.
 
 ## 0. Trạng thái
+- **Chờ Bản 19 (29/12, chưa dựng):** sửa đúng nguyên nhân PikPak nghe và dịch chậm: máy chủ gửi thẳng bản dịch không nhãn, app tưởng lời gốc (mục 49). Đạt trên giả lập. Chỉ dựng khi Sơn nói "build".
 - **Bản mới nhất: Bản 18** (29/12 05:38, thẻ `ban-18`, commit `63ec6a8`, CFBundleVersion 18, 56,5 MB, đã mở gói kiểm; Sơn 04:54: "BUILD"). Gồm mục 48: PikPak nghe và dịch hiện chữ ngay, bớt chờ, nút Chép số đo. Releases còn 16, 17, 18. **ĐANG CHỜ SƠN THỬ** với máy chủ PikPak thật. Bản 19 phải chờ Sơn nói "build".
 - **Bản 17** (28/12 21:57, thẻ `ban-17`, commit `f0c7efd`, CFBundleVersion 17, 56,4 MB, đã mở gói kiểm; Sơn 21:43: "build"). Gồm mục 46 (hết văng khi tìm SubtitleCat trong trình phát) và mục 47. **CÒN CHỜ SƠN THỬ** danh sách cuối mục 47.
 - **Bản 16** (28/12 16:16, thẻ `ban-16`, commit `de8f61f`, CFBundleVersion 16, đã mở gói kiểm; Sơn 15:03: "Dựng và build cả 4 đi em"). Gồm 4 việc ở mục 45. Kết quả thử ở mục 47.
@@ -767,3 +768,16 @@ Sơn: app PikPak dịch rất mượt; app mình để PikPak nghe rồi Gemini 
 **Bài thử:** "PikPak dịch" có thêm máy chủ websocket giả (`FakeRelay`), nghe đúng tốc độ phim, luôn kèm chữ chưa chốt. Lượt 52358386275 (giả lập): chữ đầu và đủ để phát sau 3,8 giây; cả kiểu có chữ gốc lẫn chỉ có bản dịch đều ra đủ câu; năm bảng "mở bảng" đạt.
 **Chưa thử với máy chủ thật.** Bản 18 Sơn thử: phim PikPak, bật kiểu này, xem 2–3 phút, tua một lần; còn chậm hay lệch thì bấm Chép số đo gửi lại.
 - Rà lại trước khi dựng, sửa thêm (`63ec6a8`): `PairedLines.isBehind`, lời gốc tới trước vài câu mà bản dịch tới chậm thì chờ 4 giây mới cắt, để câu dịch tới sau không mất giờ. Lượt 52393738247 đạt.
+
+## 49. Số đo Bản 18 trên máy chủ thật (Sơn 29/12 06:10) và nguyên nhân thật, đã sửa, CHƯA dựng
+Số đo: 132 mảnh chốt đều đếm là "gốc", 0 "dịch", không có chữ nháp, có giờ phim; chữ đầu ở 27 giây; tiếng gửi trước chữ khoảng 15,5 giây. Loại tin: `quota`, `tokens`. (Số đo Bản 18 không ghi kiểu nghe và chỗ bắt đầu; suy ra là kiểu có dịch vì mục này Sơn đang thử.)
+**Nguyên nhân thật (mục 48 chỉ đúng một phần):** khi xin `target_language`, máy chủ gửi thẳng bản dịch trong `text`, có `start_ms`/`end_ms`, đã chốt, **không ghi `translation_status`**. App chỉ nhận mảnh ghi "translation" nên coi bản dịch là lời gốc, chờ bản dịch 8 giây mỗi khúc, dồn dòng dài. Android không bị vì chỉ bỏ mảnh ghi "original".
+Đối chiếu cách máy chủ trả lời với dự án mở `tonyflux/pkp` (**GPL-3, chỉ đọc để hiểu giao thức, không chép mã**): mỗi tin `tokens` là một câu trọn, không sửa lại; phim đã có người nghe thì máy chủ trả ngay câu của mấy phút tới; một tài khoản chỉ mở một phiên; gửi dồn cục tiếng có thể làm lệch giờ câu; im 30 giây thì máy chủ tự tạm dừng, phải gửi `resume`; hết tiếng thì gửi `finalize`.
+**Đã sửa (`4176356`):**
+- `PikPakEar.take`: xin dịch thì mọi mảnh là bản dịch, trừ mảnh ghi "original". Mỗi tin cắt thành một câu.
+- Kiểu có dịch: tiếng đi trước phim tối đa 15 giây, đầy dần gấp đôi tốc độ (`limit()`), theo chỗ đang xem (`FilmEar.follow`). Kiểu `pikpak` giữ nhịp cũ.
+- Câu của PikPak không chồng nhau (`HeardFilm.insert`); câu về trễ được giữ 1,5 giây (`SubtitleModel.late`); chờ tối đa 6 giây.
+- Phần đã cất của Bản 17, 18 kiểu này (ghi nhầm) thì bỏ, nghe lại.
+- Số đo mới: kiểu nghe, bắt đầu ở giây nào, câu đầu ở giây nào, chữ sớm hay muộn so với phim.
+**Bài thử:** `FakeRelay` có kiểu "thật". Lượt 52410441022 (giả lập) đạt cả ba kiểu.
+**Chưa rõ:** "voice model" Sơn thấy trong app PikPak: chưa tìm được tài liệu nào nói tới, chờ ảnh của Sơn.
