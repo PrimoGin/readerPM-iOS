@@ -122,6 +122,7 @@ struct AboutScreen: View {
         Source(name: "VLCKit (VideoLAN)", note: "Trình phát · LGPL 2.1", link: "https://code.videolan.org/videolan/VLCKit"),
         Source(name: "TDLib (Telegram)", note: "Telegram · Boost 1.0", link: "https://github.com/tdlib/td"),
         Source(name: "AMSMB2, libsmb2", note: "NAS SMB · LGPL 2.1", link: "https://github.com/amosavian/AMSMB2"),
+        Source(name: "TinyASR (Telegram)", note: "Bộ nghe nhẹ, nhận ra tiếng phim · Apache 2.0", link: "https://github.com/dkaraush/tinyasr"),
         Source(name: "sherpa-onnx (k2-fsa)", note: "Nghe tiếng ra chữ · Apache 2.0", link: "https://github.com/k2-fsa/sherpa-onnx"),
         Source(name: "ONNX Runtime (Microsoft)", note: "Chạy mô hình · MIT", link: "https://github.com/microsoft/onnxruntime"),
         Source(name: "Lucian UX/UI Prompt (Seokwoooo)", note: "Mẫu giao diện và chuyển động · MIT", link: "https://lucianlabs.dev/uxui-prompt/"),

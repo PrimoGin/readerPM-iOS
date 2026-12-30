@@ -2,5 +2,7 @@
 #include "Speech/gunzip.h"
 #include "Speech/mp4_sound.h"
 #include "Speech/pcm_tap.h"
+#include "tinyasr.h"
+#include "tinylid.h"
 #include "YtDlp/pybridge.h"
 #include "Settings/crashlog.h"

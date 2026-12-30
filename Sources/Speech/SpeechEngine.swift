@@ -22,9 +22,13 @@ private final class SpeechEngine {
     private let denoiser: OpaquePointer?
     private let model: SpeechModel
     private var language = "auto"
+    private let names: String
+    private var tiny: TinyRecognizer?
+    private var guesser: TinyLanguage?
 
-    init(_ model: SpeechModel, language: String, denoises: Bool) throws {
+    init(_ model: SpeechModel, language: String, denoises: Bool, names: String) throws {
         self.model = model
+        self.names = names
         let short = Self.isJapanese(model, language)
         guard let made = Self.detector(model, short: short) else { throw NasError("không mở được bộ dò tiếng nói") }
         vad = made
@@ -84,6 +88,13 @@ private final class SpeechEngine {
         if let recognizer { SherpaOnnxDestroyOfflineRecognizer(recognizer) }
         recognizer = nil
         self.language = language
+        if model.isTiny {
+            (tiny, guesser) = (nil, nil)
+            guard language != "auto" else { return guesser = try TinyLanguage(model) }
+            guard let pack = SpeechModel.tiny(for: language), pack.isReady else { throw NasError(SpeechModel.tinyMissing(language)) }
+            tiny = try TinyRecognizer(pack, language: language, names: names)
+            return
+        }
         let words = Words()
         var c = SherpaOnnxOfflineRecognizerConfig()
         c.feat_config.sample_rate = Int32(Self.rate)
@@ -146,7 +157,11 @@ private final class SpeechEngine {
 
     // MARK: - Nghe
 
+    /// Câu này nói tiếng gì; chỉ có ở TinyASR lúc chưa biết tiếng phim.
+    func identify(_ samples: [Float]) -> (language: String, sure: Double) { guesser?.identify(clean(samples)) ?? ("", 0) }
+
     func hear(_ samples: [Float]) -> (text: String, language: String) {
+        if model.isTiny { return (tiny?.hear(clean(samples)) ?? "", language) }
         let sound = model == .haas ? Self.louder(clean(samples)) : clean(samples)
         let first = once(sound)
         // Thư viện bản 2.0.4 cho Nano tối đa 6 mã mỗi giây, nói nhanh thì cụt câu: nối im lặng vào sau rồi nghe lại.
@@ -227,6 +242,7 @@ final class Hearer: @unchecked Sendable {
     private let model: SpeechModel
     private var isVietnamese: Bool { model == .vietnamese }
     private let denoises: Bool
+    private let names: String
     private let report: @Sendable (Event) -> Void
 
     private let lock = NSCondition()
@@ -262,14 +278,19 @@ final class Hearer: @unchecked Sendable {
     }
     private var early: [Early] = []
     private var earlySize = 0
+    /// TinyASR chưa biết tiếng phim: các câu nằm chờ, biết rồi thì nghe bù nên không mất câu nào.
+    private var held: [Early] = []
+    private var tally = FilmTally()
+    private var isDead = false
 
     /// Đổi bộ nghe giữa phim: bộ cũ đóng hẳn rồi mới mở bộ mới, để RAM không phải chứa cả hai.
     private static let room = DispatchSemaphore(value: 1)
 
-    init(_ model: SpeechModel, language: String, denoises: Bool, report: @escaping @Sendable (Event) -> Void) {
+    init(_ model: SpeechModel, language: String, denoises: Bool, names: String = "", report: @escaping @Sendable (Event) -> Void) {
         self.model = model
         self.language = language.isEmpty ? "auto" : language
         self.denoises = denoises
+        self.names = names
         self.report = report
         let thread = Thread { [weak self] in self?.loop() }
         thread.name = "nghe-phim"
@@ -335,7 +356,7 @@ final class Hearer: @unchecked Sendable {
                     // Giả lập trả về 0: không biết thì cứ mở.
                     let free = Int(os_proc_available_memory())
                     if free > 0, free < model.memory { throw NasError("iPhone đang thiếu RAM cho \(model.name). Anh chọn SenseVoice, hoặc đóng app rồi mở lại.") }
-                    engine = try SpeechEngine(model, language: language, denoises: denoises)
+                    engine = try SpeechEngine(model, language: language, denoises: denoises, names: names)
                 }
                 if let engine { listen(run, engine) }
             } catch {
@@ -356,6 +377,7 @@ final class Hearer: @unchecked Sendable {
     private func listen(_ run: Run, _ engine: SpeechEngine) {
         defer { run.sound.stop() }
         engine.reset()
+        held = []
         var ring = [Float](repeating: 0, count: Self.keep)
         var buffer = [Int16](repeating: 0, count: 3200)
         var window: [Float] = []
@@ -366,6 +388,7 @@ final class Hearer: @unchecked Sendable {
         var speechFrom: Int64?      // câu đang nói dở bắt đầu ở đâu
         var reported: Int64 = -1
         var cues: [Cue] = []
+        var toldAt = Date()
 
         func time(_ sample: Int64) -> Int64 { base + sample * 1000 / Int64(SpeechEngine.rate) }
 
@@ -378,8 +401,19 @@ final class Hearer: @unchecked Sendable {
                 if from >= fed - Int64(Self.keep), to - from > n, to - from <= Int64(Self.keep) {
                     sound = (from..<to).map { ring[Int($0 % Int64(Self.keep))] }
                 }
-                let (text, spoken) = engine.hear(sound)
                 let start = time(segment.start), end = start + n * 1000 / Int64(SpeechEngine.rate)
+                if model.isTiny, language == "auto" {
+                    held.append(Early(from: start, to: end, sound: sound, spoken: ""))
+                    // Câu ngắn dễ nhận nhầm, chỉ dùng khi phim toàn câu ngắn.
+                    if n >= Int64(SpeechEngine.rate * 3 / 2) || held.count > 8 {
+                        let (spoken, sure) = engine.identify(sound)
+                        tally.line(spoken, sure)
+                    }
+                    settle(held.count >= 30)
+                    if isDead { return }
+                    continue
+                }
+                let (text, spoken) = engine.hear(sound)
                 cues += words(text, from: start, to: end)
                 guard model == .senseVoice, language == "auto" else { continue }
                 if earlySize < SpeechEngine.rate * 240 {
@@ -396,15 +430,38 @@ final class Hearer: @unchecked Sendable {
                 early = []
             }
         }
-        /// Báo phần đã chắc: không tính câu còn đang nói dở.
-        func tell(_ to: Int64) {
-            guard reported >= 0, to > reported || !cues.isEmpty else { return }
+        /// Biết tiếng phim rồi thì mở đúng gói và nghe bù các câu đang chờ.
+        func settle(_ now: Bool) {
+            guard !held.isEmpty, language == "auto" else { return }
+            let code = tally.known(now)
+            guard !code.isEmpty else {
+                // Toàn nhạc và tiếng động, không có lời nào.
+                if now || tally.isFull { (held, tally) = ([], FilmTally()) }
+                return
+            }
+            language = code
+            report(.language(code))
+            do { try engine.open(code) } catch {
+                isDead = true
+                report(.failed(errorText(error) ?? "không mở được TinyASR"))
+                return
+            }
+            while let one = held.first, isCurrent(run.id) {
+                cues += words(engine.hear(one.sound).text, from: one.from, to: one.to)
+                held.removeFirst()
+            }
+        }
+        /// Báo phần đã chắc: không tính câu còn đang nói dở, và câu còn chờ biết tiếng phim.
+        func tell(_ sure: Int64) {
+            let to = min(sure, held.first?.from ?? sure)
+            guard !isDead, reported >= 0, to > reported || !cues.isEmpty || (!held.isEmpty && Date().timeIntervalSince(toldAt) > 1) else { return }
+            toldAt = Date()
             report(.heard(run: run.id, cues, from: reported, to: max(reported, to)))
             cues = []
             reported = max(reported, to)
         }
 
-        while isCurrent(run.id) {
+        while isCurrent(run.id), !isDead {
             setWorking(false)
             let (count, at) = run.sound.read(&buffer)
             setWorking(true)
@@ -415,9 +472,10 @@ final class Hearer: @unchecked Sendable {
                 if base >= 0 {
                     engine.flush()
                     collect()
+                    settle(true)
                     tell(time(fed))
                 }
-                if isCurrent(run.id) { report(.ended(run: run.id, at: base < 0 ? run.from : time(fed))) }
+                if isCurrent(run.id), !isDead { report(.ended(run: run.id, at: base < 0 ? run.from : time(fed))) }
                 return
             }
             if at + Int64(count) * 1000 / Int64(SpeechEngine.rate) < run.from { continue }

@@ -53,6 +53,7 @@ struct SubtitleSettings: View {
 
     private var ears: [SettingChoice<String>.Option] {
         [(HeardFilm.Kind.foreign, "Nghe được nhiều thứ tiếng"),
+         (.tiny, "Nhẹ, tự nhận ra tiếng phim, không cần SenseVoice"),
          (.apple, "Có sẵn trong iPhone. Phim Nhật, Trung, Hàn, Anh, Quảng Đông"),
          (.nano, "Ít bịa chữ nhất. Phim Nhật, Hàn, Anh, Việt; cần khoảng 1,5 GB RAM"),
          (.haas, "Chỉ phim Nhật, cần khoảng 1,2 GB RAM"),

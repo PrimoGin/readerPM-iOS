@@ -26,6 +26,8 @@ targets:
       - package: Libs
       - framework: Vendor/Python.xcframework # scripts/python.sh tải về
         embed: true
+      - framework: Vendor/TinyAsr.xcframework # scripts/tinyasr.sh dựng, thư viện tĩnh
+        embed: false
     scheme:
       testTargets: [readerPMUITests]
     postBuildScripts:

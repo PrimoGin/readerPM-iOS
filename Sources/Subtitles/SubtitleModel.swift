@@ -340,6 +340,7 @@ final class SubtitleModel {
         // Hai nguồn tiếng cất riêng, để bật qua tắt lại là so được ngay.
         let name = kind.isPikPak && Options.sendsOriginal ? film + "|goc" : film
         let new = HeardFilm(kind, film: name, track: track, language: language, fixed: fixed, voice: pikPakVoice, source: soundSource)
+        new.names = String(names.map(\.original).joined(separator: "\n").prefix(1500))
         new.onChange = { [weak self] in self?.heardMore() }
         heard = new
         late = [:]
@@ -359,11 +360,16 @@ final class SubtitleModel {
 
     /// Anh chọn phim nói tiếng gì; trống là để máy tự nhận.
     func speak(_ code: String) {
-        guard let now = heard, !now.isVietnamese else { return }
+        guard let now = heard, !now.isVietnamese || now.kind == .tiny else { return }
         if now.kind.isApple {
             // Bộ nghe của iPhone không tự nhận ra tiếng: anh chọn tiếng nào thì nghe tiếng đó.
             guard AppleSpeech.languages.contains(code) else { return }
             AppleSpeech.last = code
+            now.speak(code)
+            return startTranslating()
+        }
+        if now.kind == .tiny, code.isEmpty || now.kind.hears(code) || !HeardFilm.Kind.foreign.isReady {
+            HeardFilm.forget(film, track, keeping: code)
             now.speak(code)
             return startTranslating()
         }
@@ -381,7 +387,7 @@ final class SubtitleModel {
             next = PickedEar.vietnamese
         } else if now.language.isEmpty {
             // Hai bộ chỉ nghe tiếng Nhật: anh chọn nghĩa là phim Nhật.
-            next = kind.isJapanese ? kind : .foreign
+            next = kind.isJapanese ? kind : PickedEar.first
         }
         guard next != now.kind, next.isReady else { return false }
         hear(next, language: now.language, fixed: now.isFixed)
@@ -392,7 +398,7 @@ final class SubtitleModel {
     func use(track id: Int32) {
         track = id
         guard let now = heard else { return }
-        if now.kind == .nano && !now.isVietnamese { hear(.foreign) } else { hear(now.kind, language: now.language) }
+        if now.kind == .nano && !now.isVietnamese { hear(.foreign) } else if now.kind == .tiny { hear(.tiny) } else { hear(now.kind, language: now.language) }
     }
 
     private func heardMore() {
@@ -403,6 +409,15 @@ final class SubtitleModel {
             Task { [weak self] in
                 guard let self, self.heard === heard, heard.language == spoken else { return }
                 hear(better, language: spoken, fixed: heard.isFixed)
+                onSwitch?()
+            }
+        }
+        // TinyASR nhận ra tiếng phim mà chưa có gói cho tiếng đó: đổi sang bộ đã tải nghe được tiếng này.
+        if heard.kind == .tiny, !spoken.isEmpty, !heard.kind.hears(spoken), ["ja", "zh", "yue", "ko", "en", "vi"].contains(spoken),
+           let other = [HeardFilm.Kind.haas, .moonshine, .foreign, .vietnamese].first(where: { $0.isReady && $0.hears(spoken) }) {
+            Task { [weak self] in
+                guard let self, self.heard === heard, heard.language == spoken else { return }
+                hear(other, language: spoken, fixed: heard.isFixed)
                 onSwitch?()
             }
         }

@@ -328,7 +328,7 @@ private final class SelfTest {
         await test("đọc tiếng tới hết phim", seconds: 150) { try await self.soundEnd() }
         await test("phụ đề AI nghe tiếng Anh", seconds: 240) { try await self.hearFilm() }
         await test("phụ đề AI trong trình phát", seconds: 120) { try await self.playWithAI() }
-        for (file, kind, words) in [("vi", HeardFilm.Kind.vietnamese, ["chào", "đẹp", "cảng"]), ("ja", .foreign, ["天気", "駅"]), ("ja", .moonshine, ["天気", "駅"]), ("ja", .haas, ["天気", "駅"]), ("ja", .nano, ["天気", "駅"]), ("vi", .nano, ["chào", "đẹp", "cảng"])] {
+        for (file, kind, words) in [("vi", HeardFilm.Kind.vietnamese, ["chào", "đẹp", "cảng"]), ("ja", .foreign, ["天気", "駅"]), ("ja", .moonshine, ["天気", "駅"]), ("ja", .haas, ["天気", "駅"]), ("ja", .nano, ["天気", "駅"]), ("vi", .nano, ["chào", "đẹp", "cảng"]), ("ja", .tiny, ["天気", "駅"]), ("vi", .tiny, ["chào", "đẹp", "cảng"])] {
             await test("nghe tiếng \(file) bằng \(kind.ear)", seconds: 240) { try await self.hearShort(file, kind, words) }
         }
         await test("nghe tiếng Nhật có tiếng Anh lẫn ở đầu", seconds: 200) { try await self.mixedStart() }
@@ -337,6 +337,16 @@ private final class SelfTest {
         await test("link chia sẻ PikPak") { try self.shareLinks() }
         await test("đọc tin Telegram") { try self.telegramWords() }
         await test("Telegram hiểu mọi yêu cầu của màn chat", seconds: 60) { try await self.telegramAsks() }
+        await test("TinyASR: ghép chữ và nhận tiếng phim") {
+            let text = TinyRecognizer.text([#"[{"text":"舞い。","start":0,"end":1},{"text":".看板も","start":1,"end":2,"join":true}]"#, #"[{"text":"あり","join":true}]"#])
+            guard text == "舞い。看板もあり" else { throw Wrong(text: "ghép ra: " + text) }
+            var few = FilmTally(), noise = FilmTally(), mixed = FilmTally()
+            few.line("ja", 0.9)
+            for _ in 0..<12 { noise.line("en", 0.03) }
+            for (code, sure) in [("ko", 0.3), ("ja", 0.9), ("ja", 0.95), ("ja", 0.9)] { mixed.line(code, sure) }
+            guard few.known(false) == "", few.known(true) == "ja", noise.known(true) == "", noise.isFull, mixed.known(false) == "ja" else { throw Wrong(text: "chốt tiếng sai") }
+            return text
+        }
         await test("mã phim trong tên file") {
             let cases: [(String, String?)] = [
                 ("trang.com@ABC-123.mp4", "ABC-123"), ("abc00123 1080p x265.mkv", "ABC-123"), ("1abc00045.mp4", "ABC-045"), ("FC2 PPV 1234567.mp4", "FC2-PPV-1234567"),
@@ -2633,6 +2643,7 @@ private final class SelfTest {
             try await Task.sleep(for: .milliseconds(200))
         }
         let text = film.lines.map(\.text).joined(separator: " | ")
+        if kind == .tiny, film.language != file { throw Wrong(text: "nhận nhầm tiếng: “\(film.language)”, nghe ra: \(text)") }
         guard words.allSatisfy({ text.lowercased().contains($0) }) else {
             throw Wrong(text: "nghe ra: " + film.lines.map { "\($0.start)-\($0.end) \($0.text)" }.joined(separator: " | ") + "; đã nghe \(film.done), dài \(length)")
         }

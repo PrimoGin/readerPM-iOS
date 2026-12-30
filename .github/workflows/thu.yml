@@ -40,6 +40,11 @@ jobs:
           for f in vi ja; do [ -f research/tieng/$f.m4a ] && echo "TIENG $f $(base64 -i research/tieng/$f.m4a | tr -d '\n')"; done; true
       - name: Chuẩn bị Python và yt-dlp
         run: scripts/python.sh
+      - name: TinyASR đã dựng lần trước
+        uses: actions/cache@v4
+        with: { path: "~/tiny-out", key: "tinyasr-ios-${{ hashFiles('scripts/tinyasr.sh') }}" }
+      - name: Dựng TinyASR
+        run: scripts/tinyasr.sh
       - name: Dịch thử cho iPhone thật (không đóng gói, không phát hành)
         if: contains(inputs.bai, 'máy thật')
         run: |

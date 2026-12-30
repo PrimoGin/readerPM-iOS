@@ -10,6 +10,11 @@ enum SpeechModel: String, CaseIterable, Identifiable {
     case moonshine = "moon-ja"
     case haas
     case nano
+    case tinyJa = "tiny-ja"
+    case tinyVi = "tiny-vi"
+    case tinyZh = "tiny-zh"
+    case tinyKo = "tiny-ko"
+    case tinyEn = "tiny-en"
     case denoise
 
     struct Part {
@@ -30,6 +35,11 @@ enum SpeechModel: String, CaseIterable, Identifiable {
         case .moonshine: return "Moonshine tiếng Nhật"
         case .haas: return "Haas-ja (tiếng Nhật)"
         case .nano: return "Cohere Nano"
+        case .tinyJa: return "TinyASR tiếng Nhật"
+        case .tinyVi: return "TinyASR tiếng Việt"
+        case .tinyZh: return "TinyASR tiếng Trung"
+        case .tinyKo: return "TinyASR tiếng Hàn"
+        case .tinyEn: return "TinyASR tiếng Anh, Nga, Ukraina"
         case .denoise: return "DPDFNet (lọc nhạc nền)"
         }
     }
@@ -41,12 +51,24 @@ enum SpeechModel: String, CaseIterable, Identifiable {
         case .moonshine: return "Chỉ nghe phim Nhật. Nhẹ và nhanh nhất"
         case .haas: return "Chỉ nghe phim Nhật. Nặng, lúc nghe tốn khoảng 1,2 GB RAM"
         case .nano: return "Nghe tiếng Nhật, Hàn, Anh, Việt; phim Trung vẫn dùng SenseVoice. Ít bịa chữ nhất, nhưng nặng: lúc nghe tốn khoảng 1,5 GB RAM"
+        case .tinyJa: return "Nghe phim Nhật. Nhẹ, có dấu câu, tự nhận ra tiếng phim, không cần SenseVoice"
+        case .tinyVi: return "Nghe phim nói tiếng Việt. Có viết hoa và dấu câu"
+        case .tinyZh, .tinyKo, .tinyEn: return "Nhẹ, có dấu câu, tự nhận ra tiếng phim"
         case .denoise: return "Lọc nhạc và tiếng ồn khỏi lời nói trước khi nghe"
         }
     }
 
     private static let silero = Part(asset: "silero_vad.onnx", local: "silero_vad.onnx", size: 643_854,
                                      sha: "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6")
+
+    private static func tiny(_ asset: String, _ size: Int64, _ packed: Int64, _ sha: String) -> [Part] {
+        [silero,
+         Part(asset: "tinyasr-silero_vad.onnx.gz", local: "tiny_vad.onnx", size: 2_204_103,
+              sha: "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31", packed: 1_936_861),
+         Part(asset: "tinyasr-lid.bin.gz", local: "lid.bin", size: 4_443_098,
+              sha: "fd4535843d26625a3267b5ca269e145007c62188da718672930bb409653e64bc", packed: 3_878_012),
+         Part(asset: "tinyasr-\(asset).tzf.gz", local: "asr.tzf", size: size, sha: sha, packed: packed)]
+    }
 
     var parts: [Part] {
         switch self {
@@ -103,6 +125,11 @@ enum SpeechModel: String, CaseIterable, Identifiable {
                 Part(asset: "cohere-nano-encoder.int8.onnx.gz", local: "encoder.int8.onnx", size: 754_558_800,
                      sha: "178e6ab1e93f4e3f19fcaef52d7051c18fa948ada3546018881d6beee968d04a", packed: 459_792_482),
             ]
+        case .tinyJa: return Self.tiny("ja", 43_302_166, 38_764_152, "a26b9d0a81371d26fd8bb53feff6488051496d9843da86a74f5838dc560b6da8")
+        case .tinyVi: return Self.tiny("vi", 41_179_177, 36_794_081, "6c4f2ad58ad6444bae8c636c98d0ed6ef8305f266bac5769d948dcb366ade31f")
+        case .tinyZh: return Self.tiny("zh", 49_852_403, 37_248_441, "77e634e6b16298862169df056b9f279dc9d4fd13f982eccc4f690c86a35e1bdd")
+        case .tinyKo: return Self.tiny("ko", 42_241_406, 37_771_646, "e35c44fd5da9f41daed7a7a2f18ef5cf3c00946a828de698258a28dce367dc4b")
+        case .tinyEn: return Self.tiny("en-ru-uk", 38_257_705, 33_400_935, "78ab8bfdf294829dcc804ec9403283bb9ce4e69483ea59812c49ea5934b7ee69")
         case .denoise:
             return [Part(asset: "dpdfnet2.onnx", local: "dpdfnet2.onnx", size: 10_249_356,
                          sha: "ce35d6025fc71df0ef10d1540e1b7916837bbfe5f6896deb744508d2cad487a9")]
@@ -248,7 +275,15 @@ enum PickedEar {
         set { UserDefaults.standard.set(newValue.rawValue, forKey: key) }
     }
 
-    static let all: [HeardFilm.Kind] = [.foreign, .apple, .nano, .haas, .moonshine]
+    static let all: [HeardFilm.Kind] = [.foreign, .tiny, .apple, .nano, .haas, .moonshine]
+
+    /// Chưa biết phim nói tiếng gì thì bắt đầu bằng bộ nào. TinyASR tự nhận ra tiếng; bộ nghe của iPhone thì không, nên
+    /// có SenseVoice vẫn để SenseVoice nhận trước.
+    static var first: HeardFilm.Kind {
+        if kind == .tiny, kind.isReady { return .tiny }
+        if kind == .apple, kind.isReady, !HeardFilm.Kind.foreign.isReady { return .apple }
+        return .foreign
+    }
 
     /// Bộ nghe đã chọn, nếu nghe được tiếng này và đã tải; không thì SenseVoice.
     static func best(for language: String) -> HeardFilm.Kind {
@@ -256,7 +291,10 @@ enum PickedEar {
     }
 
     /// Phim nói tiếng Việt thì nghe bằng bộ nào.
-    static var vietnamese: HeardFilm.Kind { best(for: "vi") == .nano ? .nano : .vietnamese }
+    static var vietnamese: HeardFilm.Kind {
+        let one = best(for: "vi")
+        return one == .nano || one == .tiny ? one : .vietnamese
+    }
 
     private(set) static var isHeavy = false
 

@@ -30,6 +30,11 @@ jobs:
         with: { python-version: "3.13" }
       - name: Chuẩn bị Python và yt-dlp
         run: scripts/python.sh
+      - name: TinyASR đã dựng lần trước
+        uses: actions/cache@v4
+        with: { path: "~/tiny-out", key: "tinyasr-ios-${{ hashFiles('scripts/tinyasr.sh') }}" }
+      - name: Dựng TinyASR
+        run: scripts/tinyasr.sh
       - name: Tạo project
         run: |
           brew list xcodegen >/dev/null 2>&1 || brew install xcodegen

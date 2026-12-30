@@ -62,7 +62,7 @@ struct SubtitlePanel: View {
                 done()
             }
         }
-        hear(.foreign, "Máy nghe rồi dịch")
+        hear(PickedEar.first, "Máy nghe rồi dịch")
         PopLine()
         PopRow(icon: "doc.text", title: "File phụ đề", value: fileValue, opens: true) { go(.file) }
         PopRow(icon: "textformat.size", title: "Chỉnh chữ", opens: true) { go(.look) }
@@ -148,9 +148,9 @@ struct SubtitlePanel: View {
             }
         } else { small(explanation) }
         PopLine()
-        if let heard = subtitles.heard, !heard.isVietnamese, !heard.kind.isPikPak { spoken(heard) }
+        if let heard = subtitles.heard, !heard.isVietnamese || heard.kind == .tiny, !heard.kind.isPikPak { spoken(heard) }
         PopRow(icon: "ear", title: "Máy nghe bằng", value: PickedEar.kind.ear, opens: true) { go(.ear) }
-        hear(PickedEar.vietnamese, "Phim nói tiếng Việt", "Hiện lời nói thành chữ")
+        hear(PickedEar.vietnamese, "Phim nói tiếng Việt", "Hiện lời nói thành chữ", language: "vi")
         if subtitles.heard?.kind.isApple == true { copyTrace { AppleTrace.shared.text() } }
         if isPikPak {
             cloud(.pikpak, "PikPak nghe, app dịch", "Dịch bằng Gemini hoặc Groq, dùng được bảng tên riêng")
@@ -181,11 +181,12 @@ struct SubtitlePanel: View {
 
     @ViewBuilder private var ears: some View {
         ear(.foreign, "Nghe được nhiều thứ tiếng")
+        ear(.tiny, "Nhẹ, tự nhận ra tiếng phim, không cần SenseVoice. " + SpeechModel.tinyNames)
         if AppleSpeech.isOn { ear(.apple, "Có sẵn trong iPhone, không tốn RAM của app. Phim Nhật, Trung, Hàn, Anh, Quảng Đông") }
         ear(.nano, "Ít bịa chữ nhất. Phim Nhật, Hàn, Anh, Việt; cần khoảng 1,5 GB RAM")
         ear(.haas, "Chỉ phim Nhật, cần khoảng 1,2 GB RAM")
         ear(.moonshine, "Chỉ phim Nhật, nhẹ và nhanh nhất")
-        small("SenseVoice nhận ra tiếng phim trước, rồi app đổi sang bộ anh chọn. Đang xem thì bấm qua lại để so: máy nghe lại từ chỗ đang xem, phần đã nghe vẫn giữ.")
+        small("TinyASR mỗi tiếng một gói, tải thêm ở Cài đặt › Phụ đề › Mô hình nghe. Các bộ khác: SenseVoice nhận ra tiếng phim trước, rồi app đổi sang bộ anh chọn. Đang xem thì bấm qua lại để so: máy nghe lại từ chỗ đang xem, phần đã nghe vẫn giữ.")
     }
 
     /// Một bộ nghe: chưa có thì bấm để tải, có rồi thì chọn và dùng luôn cho phim đang nghe.
@@ -203,13 +204,13 @@ struct SubtitlePanel: View {
     // MARK: - Dòng dùng chung
 
     /// Máy tự nghe; chưa có mô hình thì bấm để tải.
-    private func hear(_ kind: HeardFilm.Kind, _ title: String, _ note: String = "") -> some View {
-        let isOn = subtitles.heard.map { !$0.kind.isPikPak && $0.kind != .appleVi && $0.isVietnamese == (kind != .foreign) } ?? false
-        let state = SpeechModels.shared.state(kind.model)
-        return PopRow(icon: kind == .foreign ? "iphone" : "text.bubble", title: title, note: state == .ready ? note : SpeechScreen.text(state, kind.model),
+    private func hear(_ kind: HeardFilm.Kind, _ title: String, _ note: String = "", language: String = "") -> some View {
+        let isOn = subtitles.heard.map { !$0.kind.isPikPak && $0.kind != .appleVi && $0.isVietnamese == (language == "vi") } ?? false
+        let state = kind.isApple ? .ready : SpeechModels.shared.state(kind.model)
+        return PopRow(icon: language.isEmpty ? "iphone" : "text.bubble", title: title, note: state == .ready ? note : SpeechScreen.text(state, kind.model),
                       isOn: isOn, downloads: state != .ready) {
             whenReady(kind) {
-                if !isOn { model.hearFilm(kind, language: kind == .foreign ? "" : "vi") }
+                if !isOn { model.hearFilm(kind, language: language) }
                 done()
             }
         }
@@ -239,7 +240,7 @@ struct SubtitlePanel: View {
         let known = heard.language.isEmpty ? "" : HeardFilm.name(of: heard.language)
         return Menu {
             if !heard.kind.isApple { Button("Tự nhận") { speak("") } }
-            ForEach(["ja", "zh", "yue", "ko", "en"], id: \.self) { code in
+            ForEach(heard.kind == .tiny ? ["ja", "zh", "ko", "en", "vi", "ru", "uk"] : ["ja", "zh", "yue", "ko", "en"], id: \.self) { code in
                 Button { speak(code) } label: {
                     if isFixed && heard.language == code { Label(HeardFilm.name(of: code), systemImage: "checkmark") } else { Text(HeardFilm.name(of: code)) }
                 }

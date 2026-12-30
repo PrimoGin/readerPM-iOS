@@ -15,6 +15,8 @@ final class HeardFilm {
         case haas = "ai-haas"
         /// Nghe được nhiều tiếng nhưng phải được bảo trước là tiếng gì; để tự nhận thì hay bịa chữ.
         case nano = "ai-nano"
+        /// Mỗi tiếng một gói nhẹ, tự nhận ra tiếng phim, không cần SenseVoice.
+        case tiny = "ai-tiny"
         /// Máy chủ PikPak nghe hộ, cần tài khoản Premium.
         case pikpak = "ai-pikpak"
         /// PikPak vừa nghe vừa dịch sang tiếng Việt, không tốn lượt Gemini.
@@ -30,11 +32,12 @@ final class HeardFilm {
             case .moonshine: return .moonshine
             case .haas: return .haas
             case .nano: return .nano
+            case .tiny: return SpeechModel.tinies.first(where: \.isReady) ?? .tinyJa
             }
         }
 
         /// Dùng được ngay: đã tải mô hình, hoặc không cần mô hình.
-        @MainActor var isReady: Bool { isApple ? AppleSpeech.isOn : isPikPak || SpeechModels.shared.isReady(model) }
+        @MainActor var isReady: Bool { isApple ? AppleSpeech.isOn : self == .tiny ? SpeechModel.tinies.contains { SpeechModels.shared.isReady($0) } : isPikPak || SpeechModels.shared.isReady(model) }
         var isApple: Bool { self == .apple || self == .appleVi }
         var isPikPak: Bool { self == .pikpak || self == .pikpakVi }
         var isJapanese: Bool { self == .moonshine || self == .haas }
@@ -47,6 +50,7 @@ final class HeardFilm {
             case .vietnamese: return language == "vi"
             case .moonshine, .haas: return language == "ja"
             // Phim Trung để SenseVoice: lúc nhạc to nó nghe đúng hơn Nano (đo 24/12).
+            case .tiny: return SpeechModel.tiny(for: language)?.isReady == true
             case .nano: return ["ja", "ko", "en", "vi"].contains(language)
             case .apple, .appleVi: return AppleSpeech.languages.contains(language)
             }
@@ -60,6 +64,7 @@ final class HeardFilm {
             case .moonshine: return "Moonshine"
             case .haas: return "Haas-ja"
             case .nano: return "Cohere Nano"
+            case .tiny: return "TinyASR"
             case .pikpak: return "PikPak"
             case .pikpakVi: return "PikPak nghe và dịch"
             case .apple: return "iPhone"
@@ -149,6 +154,8 @@ final class HeardFilm {
     /// Xin chỗ gửi tiếng lên PikPak, và câu báo hạn mức còn lại.
     @ObservationIgnored private let voice: (@Sendable () async throws -> PikPakVoice)?
     private(set) var quota = ""
+    /// Tên riêng của phim, mỗi dòng một tên, để TinyASR viết cho đúng.
+    @ObservationIgnored var names = ""
 
     /// `language`, `fixed`: tiếng phim đã biết từ bộ nghe trước, `fixed` là do anh chọn.
     init(_ kind: Kind, film: String, track: Int32?, language known: String = "", fixed: Bool = false,
@@ -160,7 +167,7 @@ final class HeardFilm {
         file = Self.file(kind, film, track)
         if kind == .vietnamese { language = "vi" }
         if kind.isJapanese { language = "ja" }
-        if kind == .nano || (kind == .foreign && fixed) {
+        if kind == .nano || kind == .tiny || (kind == .foreign && fixed) {
             language = known
             isFixed = fixed
         }
@@ -211,7 +218,7 @@ final class HeardFilm {
         case "ko": return "tiếng Hàn"
         case "yue": return "tiếng Quảng Đông"
         case "vi": return "tiếng Việt"
-        default: return language
+        default: return Locale(identifier: "vi").localizedString(forLanguageCode: language)?.lowercased() ?? language
         }
     }
 
@@ -358,7 +365,7 @@ final class HeardFilm {
                     let spoken = kind == .foreign && language == "en" && !isFixed ? "" : language
                     ear += 1
                     let own = ear
-                    hearer = Hearer(kind.model, language: spoken, denoises: denoises) { [weak self] event in
+                    hearer = Hearer(kind == .tiny ? .tinyToOpen(for: spoken) : kind.model, language: spoken, denoises: denoises, names: names) { [weak self] event in
                         Task { @MainActor in if self?.ear == own { self?.received(event) } }
                     }
                 }
@@ -517,7 +524,7 @@ final class HeardFilm {
 
     /// Anh vừa chỉ lại tiếng phim: bỏ phần các bộ kia nghe theo tiếng sai, để lần sau mở lại không dùng nhầm.
     static func forget(_ film: String, _ track: Int32?, keeping language: String) {
-        for kind in [Kind.moonshine, .haas, .nano, .pikpak, .pikpakVi, .apple, .appleVi] where !(kind.isJapanese && language == "ja") {
+        for kind in [Kind.moonshine, .haas, .nano, .tiny, .pikpak, .pikpakVi, .apple, .appleVi] where !(kind.isJapanese && language == "ja") {
             try? FileManager.default.removeItem(at: file(kind, film, track))
         }
     }
@@ -553,14 +560,17 @@ final class HeardFilm {
         var language = had.contains(where: \.isJapanese) ? "ja" : ""
         if had.contains(.nano), !spoken(.nano).isEmpty { language = spoken(.nano) }
         if language.isEmpty, had.contains(.apple) { language = spoken(.apple) }
-        if language.isEmpty { return (first, "") }
+        if language.isEmpty, had.contains(.tiny) { language = spoken(.tiny) }
+        if language.isEmpty { return (first == .tiny || first == .foreign ? PickedEar.first : first, "") }
+        // Bộ đang chọn chưa nghe được tiếng này mà lần trước TinyASR nghe được: dùng lại bản đó.
+        if had.contains(.tiny), Kind.tiny.hears(language), !PickedEar.best(for: language).isReady { return (.tiny, language) }
         if language == "vi" { return (PickedEar.vietnamese, "vi") }
         return (PickedEar.best(for: language), language)
     }
 
     private func load() {
         guard let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode(Saved.self, from: data) else { return }
-        if kind == .nano || isFixed {
+        if kind == .nano || kind == .tiny || isFixed {
             // Lần trước nghe bằng tiếng khác: phần đó là chữ bịa, nghe lại từ đầu.
             guard language.isEmpty || saved.language == language else { return }
             language = saved.language
