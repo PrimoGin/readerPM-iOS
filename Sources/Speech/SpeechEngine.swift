@@ -29,7 +29,7 @@ private final class SpeechEngine {
     init(_ model: SpeechModel, language: String, denoises: Bool, names: String) throws {
         self.model = model
         self.names = names
-        let short = Self.isJapanese(model, language)
+        let short = Self.wantsShort(model, language)
         guard let made = Self.detector(model, short: short) else { throw NasError("không mở được bộ dò tiếng nói") }
         vad = made
         cutsShort = short
@@ -48,6 +48,11 @@ private final class SpeechEngine {
     }
 
     static func isJapanese(_ model: SpeechModel, _ language: String) -> Bool { model == .haas || model == .moonshine || language == "ja" }
+
+    /// Phim Nhật cắt câu ngắn, trừ TinyASR và Nano: hai bộ đó nghe đúng hơn khi có nhiều chữ xung quanh. Android đo 30/12
+    /// bằng đúng bộ dò này, tỉ lệ chữ sai khi đổi 4 giây thành 15: TinyASR 9,1 xuống 6,1%, Nano 8,7 xuống 7,2%, còn Haas-ja
+    /// thì ngược lại, 5,3 lên 8,2%. App luôn nghe trước chỗ đang xem nên câu dài không làm chữ hiện trễ.
+    static func wantsShort(_ model: SpeechModel, _ language: String) -> Bool { !model.isTiny && model != .nano && isJapanese(model, language) }
 
     /// `short`: câu tối đa 4 giây thay cho 15. Quá mức thì bộ dò nhận cả chỗ nghỉ ngắn, không cắt giữa chữ. Android đo trên
     /// giọng đọc Nhật: câu dài nhất từ 12,1 xuống 6,8 giây mà nghe không sai thêm; 3 giây thì sai nhiều hơn.
@@ -510,7 +515,7 @@ final class Hearer: @unchecked Sendable {
                     speechFrom = nil
                 }
                 collect()
-                if !engine.cutsShort, !engine.isSpeaking, SpeechEngine.isJapanese(model, language) { engine.cutShort() }
+                if !engine.cutsShort, !engine.isSpeaking, SpeechEngine.wantsShort(model, language) { engine.cutShort() }
             }
             let sure = speechFrom ?? time(fed) - 700
             if !cues.isEmpty || sure - reported > 3000 { tell(sure) }
