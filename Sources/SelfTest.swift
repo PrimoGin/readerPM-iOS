@@ -314,6 +314,7 @@ private final class SelfTest {
             PickedEar.heavy(false)
             return "tự quay về SenseVoice"
         }
+        await test("cập nhật mô hình", seconds: 900) { try await self.updatesModel() }
         await test("tải mô hình nghe", seconds: 1200) {
             for model in SpeechModel.allCases {
                 SpeechModels.shared.download(model)
@@ -337,6 +338,28 @@ private final class SelfTest {
         await test("link chia sẻ PikPak") { try self.shareLinks() }
         await test("đọc tin Telegram") { try self.telegramWords() }
         await test("Telegram hiểu mọi yêu cầu của màn chat", seconds: 60) { try await self.telegramAsks() }
+        await test("TinyASR: cắt mẩu hội thoại") {
+            // 10 giây tiếng đều, có ba chỗ im: phải cắt đúng vào chỗ im.
+            var sound = (0..<160_000).map { Float(sin(Double($0) * 0.2)) * 0.5 }
+            for hole in [32_000, 72_000, 112_000] { for i in hole..<(hole + 3200) { sound[i] = 0 } }
+            let at = TalkCut.cuts(sound)
+            guard at.first == 0, at.last == 160_000, [32_000, 72_000, 112_000].allSatisfy({ hole in at.contains { $0 >= hole && $0 <= hole + 3200 } }),
+                  zip(at, at.dropFirst()).allSatisfy({ $1 - $0 <= 48_000 }) else { throw Wrong(text: "cắt ở \(at)") }
+            let parts = [("そうですね。", 0), ("今日は映画を見に。", 2), ("行きますか？", 4), ("はい。", 6)].map { TalkCut.Part(from: $1 * 16_000, to: ($1 + 2) * 16_000, text: $0) }
+            let lines = TalkCut.lines(parts).map(\.text)
+            guard lines == ["そうですね、今日は映画を見に", "行きますか？", "はい"], TalkCut.isBetter(parts, than: "そうですね。"), !TalkCut.isBetter([parts[0]], than: "そうですねえ。") else { throw Wrong(text: "ghép: \(lines)") }
+            return "cắt \(at.count - 1) mẩu"
+        }
+        await test("lưu phụ đề đang nghe dở") {
+            let name = "ZZZQ-777.dang-do.thu.goc"
+            try SavedSubtitles.keep(Data(WebSubtitle.srt([Cue(start: 1000, end: 2000, text: "あ")]).utf8), name: name)
+            let film = PlayItem(source: .local, fileId: "ZZZQ-777.mp4", folderId: "", name: "ZZZQ-777.mp4")
+            let file = SavedSubtitles.folder.appending(path: name + ".srt")
+            defer { try? FileManager.default.removeItem(at: file) }
+            guard try String(contentsOf: file, encoding: .utf8).contains("00:00:01,000 --> 00:00:02,000"), !SavedSubtitles.list(film).contains(where: { $0.lastPathComponent == file.lastPathComponent }),
+                  SavedSubtitles.all().contains(where: { $0.lastPathComponent == file.lastPathComponent }) else { throw Wrong(text: "file dở bị nhận làm phụ đề của phim, hoặc không thấy file") }
+            return "ghi được, không tự mở nhầm"
+        }
         await test("TinyASR: ghép chữ và nhận tiếng phim") {
             let text = TinyRecognizer.text([#"[{"text":"舞い。","start":0,"end":1},{"text":".看板も","start":1,"end":2,"join":true}]"#, #"[{"text":"あり","join":true}]"#])
             guard text == "舞い。看板もあり" else { throw Wrong(text: "ghép ra: " + text) }
@@ -1367,6 +1390,55 @@ private final class SelfTest {
             return top...low
         }
         throw Wrong(text: "không thấy chữ trên hình (\(name)): \(seen)")
+    }
+
+    /// Máy có Haas-ja 1.0 (file giả đúng cỡ) thì phải báo bản 1.5, tải xong mới bỏ bản cũ. Danh sách chung: bản lạ thì báo cần app mới.
+    private func updatesModel() async throws -> String {
+        let model = SpeechModel.haas, files = FileManager.default, models = SpeechModels.shared
+        models.remove(model)
+        try files.createDirectory(at: model.folder, withIntermediateDirectories: true)
+        for part in model.own[1].parts {
+            let file = model.folder.appending(path: part.local)
+            files.createFile(atPath: file.path, contents: nil)
+            let handle = try FileHandle(forWritingTo: file)
+            try handle.truncate(atOffset: UInt64(part.size))
+            try handle.close()
+        }
+        models.refresh()
+        guard models.isReady(model), models.editions[model]?.name == "v1.0", models.update(model)?.name == "v1.5", ModelNews.waiting == "Haas-ja v1.5" else {
+            throw Wrong(text: "không báo bản mới: \(ModelNews.waiting)")
+        }
+        // Danh sách giả: v1.6 cùng kiểu, bản khác kiểu, bản sai mã băm, tên file đòi ra ngoài thư mục.
+        func pack(_ n: Int, _ parts: [SpeechModel.Part], _ bend: (Int, [String: Any]) -> [String: Any] = { $1 }) -> [String: Any] {
+            ["n": n, "name": "v1.6", "app": 58, "note": "thử", "parts": parts.enumerated().map { bend($0, ["asset": $1.asset, "local": $1.local, "size": $1.size, "sha256": $1.sha, "gz": $1.packed > 0, "transfer": max($1.packed, $1.size)]) }]
+        }
+        func answer(_ map: [String: Any]) throws -> ModelNews.Answer {
+            let text = String(decoding: try JSONSerialization.data(withJSONObject: ["v": 1, "packs": ["haas": map]]), as: UTF8.self)
+            return ModelNews.parse(text)["haas"] ?? .none
+        }
+        let now = model.own[0].parts
+        guard case let .edition(same) = try answer(pack(3, now)), same.n == 3, same.folder == "v1.6", same.parts.count == now.count else { throw Wrong(text: "không nhận bản cùng kiểu") }
+        guard case .needsApp("v1.6") = try answer(pack(3, Array(now.dropLast()))) else { throw Wrong(text: "bản khác kiểu mà không báo cần app mới") }
+        guard case .none = try answer(pack(3, now) { i, one in i == 1 ? one.merging(["sha256": "zz"]) { $1 } : one }) else { throw Wrong(text: "nhận mã băm sai") }
+        guard case .none = try answer(pack(3, now) { i, one in i == 1 ? one.merging(["asset": "../x"]) { $1 } : one }) else { throw Wrong(text: "nhận tên file lạ") }
+        guard case .edition = ModelNews.parse(#"{"v":1,"packs":{}}"#)["haas"] ?? .none else { return try await finish() }
+        throw Wrong(text: "danh sách trống mà vẫn có bản mới")
+
+        func finish() async throws -> String {
+            _ = await ModelNews.check(now: true)
+            let list = UserDefaults.standard.string(forKey: ModelNews.key) ?? ""
+            guard list.contains("packs") else { throw Wrong(text: "không đọc được danh sách chung") }
+            models.download(model)
+            var usable = true
+            while models.update(model) != nil {
+                usable = usable && models.isReady(model)
+                if case let .failed(why) = models.state(model) { throw Wrong(text: why) }
+                try await Task.sleep(for: .milliseconds(300))
+            }
+            let left = try files.contentsOfDirectory(atPath: model.folder.path)
+            guard usable, models.editions[model]?.name == "v1.5", left == ["v1.5"] else { throw Wrong(text: "sau khi tải: \(left)") }
+            return "báo v1.5, tải \(PikPakFile.sizeText(model.transfer)), bỏ bản cũ"
+        }
     }
 
     /// Giả lập không có bộ nghe của Apple: ở đây chỉ kiểm được cách ghép dòng, và lúc không chạy được thì báo rõ chứ không treo.

@@ -29,7 +29,8 @@ private final class SpeechEngine {
     init(_ model: SpeechModel, language: String, denoises: Bool, names: String) throws {
         self.model = model
         self.names = names
-        let short = Self.wantsShort(model, language)
+        hearsLong = model.isTiny || model == .nano || (model == .haas && (model.active?.n ?? 1) >= 2)
+        let short = !hearsLong && Self.isJapanese(model, language)
         guard let made = Self.detector(model, short: short) else { throw NasError("không mở được bộ dò tiếng nói") }
         vad = made
         cutsShort = short
@@ -49,10 +50,11 @@ private final class SpeechEngine {
 
     static func isJapanese(_ model: SpeechModel, _ language: String) -> Bool { model == .haas || model == .moonshine || language == "ja" }
 
-    /// Phim Nhật cắt câu ngắn, trừ TinyASR và Nano: hai bộ đó nghe đúng hơn khi có nhiều chữ xung quanh. Android đo 30/12
-    /// bằng đúng bộ dò này, tỉ lệ chữ sai khi đổi 4 giây thành 15: TinyASR 9,1 xuống 6,1%, Nano 8,7 xuống 7,2%, còn Haas-ja
-    /// thì ngược lại, 5,3 lên 8,2%. App luôn nghe trước chỗ đang xem nên câu dài không làm chữ hiện trễ.
-    static func wantsShort(_ model: SpeechModel, _ language: String) -> Bool { !model.isTiny && model != .nano && isJapanese(model, language) }
+    /// Phim Nhật cắt câu ngắn, trừ mấy bộ nghe đúng hơn khi có nhiều chữ xung quanh. Android đo 30/12 bằng đúng bộ dò này, tỉ lệ
+    /// chữ sai khi đổi 4 giây thành 15: TinyASR 9,1 xuống 6,1%, Nano 8,7 xuống 7,2%, Haas-ja 1.5 không đổi mà hội thoại đúng hơn;
+    /// Haas-ja 1.0 thì ngược lại, 5,3 lên 8,2%. App luôn nghe trước chỗ đang xem nên câu dài không làm chữ hiện trễ.
+    private let hearsLong: Bool
+    func wantsShort(_ language: String) -> Bool { !hearsLong && Self.isJapanese(model, language) }
 
     /// `short`: câu tối đa 4 giây thay cho 15. Quá mức thì bộ dò nhận cả chỗ nghỉ ngắn, không cắt giữa chữ. Android đo trên
     /// giọng đọc Nhật: câu dài nhất từ 12,1 xuống 6,8 giây mà nghe không sai thêm; 3 giây thì sai nhiều hơn.
@@ -107,7 +109,8 @@ private final class SpeechEngine {
         let m = model
         switch m {
         case .vietnamese, .haas:
-            c.model_config.transducer.encoder = words[m.path("encoder.int8.onnx")]
+            let small = m.path("encoder.int4.onnx")
+            c.model_config.transducer.encoder = words[m == .haas && FileManager.default.fileExists(atPath: small) ? small : m.path("encoder.int8.onnx")]
             c.model_config.transducer.decoder = words[m.path(m == .haas ? "decoder.int8.onnx" : "decoder.onnx")]
             c.model_config.transducer.joiner = words[m.path("joiner.int8.onnx")]
             if m == .haas { c.model_config.model_type = words["nemo_transducer"] }
@@ -164,6 +167,15 @@ private final class SpeechEngine {
 
     /// Câu này nói tiếng gì; chỉ có ở TinyASR lúc chưa biết tiếng phim.
     func identify(_ samples: [Float]) -> (language: String, sure: Double) { guesser?.identify(clean(samples)) ?? ("", 0) }
+
+    /// TinyASR nghe hội thoại tiếng Nhật: nghe cả câu và từng mẩu, trả về các dòng khi mẩu nhiều chữ hơn hẳn.
+    func talk(_ samples: [Float]) -> (whole: String, lines: [TalkCut.Part]) {
+        guard let tiny else { return ("", []) }
+        let sound = clean(samples), whole = tiny.hear(sound), at = TalkCut.cuts(sound)
+        guard at.count > 2 else { return (whole, []) }
+        let parts = zip(at, at.dropFirst()).map { TalkCut.Part(from: $0, to: $1, text: tiny.hear(Array(sound[$0..<$1]))) }
+        return (whole, TalkCut.isBetter(parts, than: whole) ? TalkCut.lines(parts) : [])
+    }
 
     func hear(_ samples: [Float]) -> (text: String, language: String) {
         if model.isTiny { return (tiny?.hear(clean(samples)) ?? "", language) }
@@ -418,6 +430,10 @@ final class Hearer: @unchecked Sendable {
                     if isDead { return }
                     continue
                 }
+                if model.isTiny {
+                    cues += tinyWords(engine, sound, from: start, to: end)
+                    continue
+                }
                 let (text, spoken) = engine.hear(sound)
                 cues += words(text, from: start, to: end)
                 guard model == .senseVoice, language == "auto" else { continue }
@@ -452,7 +468,7 @@ final class Hearer: @unchecked Sendable {
                 return
             }
             while let one = held.first, isCurrent(run.id) {
-                cues += words(engine.hear(one.sound).text, from: one.from, to: one.to)
+                cues += tinyWords(engine, one.sound, from: one.from, to: one.to)
                 held.removeFirst()
             }
         }
@@ -515,7 +531,7 @@ final class Hearer: @unchecked Sendable {
                     speechFrom = nil
                 }
                 collect()
-                if !engine.cutsShort, !engine.isSpeaking, SpeechEngine.wantsShort(model, language) { engine.cutShort() }
+                if !engine.cutsShort, !engine.isSpeaking, engine.wantsShort(language) { engine.cutShort() }
             }
             let sure = speechFrom ?? time(fed) - 700
             if !cues.isEmpty || sure - reported > 3000 { tell(sure) }
@@ -557,6 +573,18 @@ final class Hearer: @unchecked Sendable {
             voted = 0
             try? engine.open("auto")
             return false
+        }
+    }
+
+    private func tinyWords(_ engine: SpeechEngine, _ sound: [Float], from: Int64, to: Int64) -> [Cue] {
+        guard language == "ja" else { return words(engine.hear(sound).text, from: from, to: to) }
+        let (whole, lines) = engine.talk(sound), rate = Int64(SpeechEngine.rate)
+        guard !lines.isEmpty else { return words(whole, from: from, to: to) }
+        // `sound` có thêm một chút tiếng ở trước câu.
+        let zero = from - min(Self.pad, max(0, Int64(sound.count) - (to - from) * rate / 1000)) * 1000 / rate
+        return lines.flatMap { one -> [Cue] in
+            let start = max(from, zero + Int64(one.from) * 1000 / rate), end = min(to, zero + Int64(one.to) * 1000 / rate)
+            return end > start ? words(one.text, from: start, to: end) : []
         }
     }
 

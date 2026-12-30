@@ -137,7 +137,7 @@ struct AboutScreen: View {
         Source(name: "SenseVoice Small (Alibaba)", note: "Nghe tiếng Trung, Anh, Nhật, Hàn, Quảng Đông", link: "https://github.com/FunAudioLLM/SenseVoice"),
         Source(name: "VietASR Zipformer (ĐH Giao thông Thượng Hải, Tencent AI Lab)", note: "Nghe tiếng Việt", link: "https://arxiv.org/abs/2505.21527"),
         Source(name: "Moonshine (Moonshine AI)", note: "Nghe tiếng Nhật · Moonshine Community License, không dùng để kinh doanh", link: "https://github.com/moonshine-ai/moonshine"),
-        Source(name: "Các mô hình khác", note: "Haas-ja, Cohere Transcribe 2 Nano, DPDFNet, lấy từ kho của sherpa-onnx", link: "https://github.com/k2-fsa/sherpa-onnx/releases"),
+        Source(name: "Các mô hình khác", note: "Haas-ja v1.5 (Third Intelligence, Apache 2.0), Cohere Transcribe 2 Nano, DPDFNet, lấy từ kho của sherpa-onnx", link: "https://github.com/k2-fsa/sherpa-onnx/releases"),
         Source(name: "Silero VAD (Silero)", note: "Tìm đoạn có tiếng nói · MIT", link: "https://github.com/snakers4/silero-vad"),
     ]
 

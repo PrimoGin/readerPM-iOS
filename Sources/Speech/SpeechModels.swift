@@ -49,9 +49,9 @@ enum SpeechModel: String, CaseIterable, Identifiable {
         case .senseVoice: return "Nghe tiếng Trung, Anh, Nhật, Hàn, Quảng Đông"
         case .vietnamese: return "Nghe phim nói tiếng Việt"
         case .moonshine: return "Chỉ nghe phim Nhật. Nhẹ và nhanh nhất"
-        case .haas: return "Chỉ nghe phim Nhật. Nặng, lúc nghe tốn khoảng 1,2 GB RAM"
+        case .haas: return "Chỉ nghe phim Nhật, đúng nhất cho hội thoại. Nặng"
         case .nano: return "Nghe tiếng Nhật, Hàn, Anh, Việt; phim Trung vẫn dùng SenseVoice. Ít bịa chữ nhất, nhưng nặng: lúc nghe tốn khoảng 1,5 GB RAM"
-        case .tinyJa: return "Nghe phim Nhật. Nhẹ, có dấu câu, tự nhận ra tiếng phim, không cần SenseVoice"
+        case .tinyJa: return "Nghe phim Nhật. Nhẹ, tự nhận ra tiếng phim. Hội thoại dày thì sót chữ hơn Haas-ja và Cohere Nano"
         case .tinyVi: return "Nghe phim nói tiếng Việt. Có viết hoa và dấu câu"
         case .tinyZh, .tinyKo, .tinyEn: return "Nhẹ, có dấu câu, tự nhận ra tiếng phim"
         case .denoise: return "Lọc nhạc và tiếng ồn khỏi lời nói trước khi nghe"
@@ -70,7 +70,30 @@ enum SpeechModel: String, CaseIterable, Identifiable {
          Part(asset: "tinyasr-\(asset).tzf.gz", local: "asr.tzf", size: size, sha: sha, packed: packed)]
     }
 
-    var parts: [Part] {
+    /// Haas-ja v1.0, tới Bản 23: máy nào đã tải thì dùng tiếp tới khi cập nhật.
+    private static let firstHaas = [
+        silero,
+        Part(asset: "haas-ja-tokens.txt", local: "tokens.txt", size: 28_704,
+             sha: "ec78b13c5d9f156cf0d5fdbd6b5aec5785680f319c92630c11d5d11b14b83a84"),
+        Part(asset: "haas-ja-decoder.int8.onnx", local: "decoder.int8.onnx", size: 3_999_407,
+             sha: "908f927904f173b887df5c8b856a0111b813371f92971084ec8bc1eaff996dfa"),
+        Part(asset: "haas-ja-joiner.int8.onnx", local: "joiner.int8.onnx", size: 3_057_993,
+             sha: "bbd7583a0cad71cc5314d2076057cf7a36de62f9298f708211d9584a6dbbf196"),
+        Part(asset: "haas-ja-encoder.int8.onnx", local: "encoder.int8.onnx", size: 652_283_116,
+             sha: "3c9223f05eb8fb24901709c8b56cfe56459fa01f6702c824085ca16fd979e16f"),
+    ]
+
+    /// Các bản app biết sẵn, mới nhất đứng đầu.
+    var own: [Edition] {
+        guard self == .haas else { return [Edition(n: 1, name: "", folder: "", note: "", parts: first)] }
+        return [Edition(n: 2, name: "v1.5", folder: "v1.5", note: "nghe hội thoại đúng hơn, nhẹ hơn, bỏ tiếng ậm ừ", parts: first),
+                Edition(n: 1, name: "v1.0", folder: "", note: "", parts: Self.firstHaas)]
+    }
+
+    /// File của bản đang dùng; chưa tải thì của bản sẽ tải.
+    var parts: [Part] { (active ?? newest).parts }
+
+    private var first: [Part] {
         switch self {
         case .senseVoice:
             return [
@@ -103,16 +126,20 @@ enum SpeechModel: String, CaseIterable, Identifiable {
                      sha: "9fcd9b71323a496b307e20dd305c4e9a1b533c7bedd6e4f660e974967dd60bb6"),
             ]
         case .haas:
+            // Bản 4 bit của sherpa-onnx, bộ giải mã nối sẵn kiểu bỏ tiếng ậm ừ (`tools/wrap_haas_ja.py`, repo readerPM).
+            // Encoder gọi file .weights theo tên: hai file phải nằm cạnh nhau, giữ đúng tên.
             return [
                 Self.silero,
                 Part(asset: "haas-ja-tokens.txt", local: "tokens.txt", size: 28_704,
                      sha: "ec78b13c5d9f156cf0d5fdbd6b5aec5785680f319c92630c11d5d11b14b83a84"),
-                Part(asset: "haas-ja-decoder.int8.onnx", local: "decoder.int8.onnx", size: 3_999_407,
-                     sha: "908f927904f173b887df5c8b856a0111b813371f92971084ec8bc1eaff996dfa"),
-                Part(asset: "haas-ja-joiner.int8.onnx", local: "joiner.int8.onnx", size: 3_057_993,
-                     sha: "bbd7583a0cad71cc5314d2076057cf7a36de62f9298f708211d9584a6dbbf196"),
-                Part(asset: "haas-ja-encoder.int8.onnx", local: "encoder.int8.onnx", size: 652_283_116,
-                     sha: "3c9223f05eb8fb24901709c8b56cfe56459fa01f6702c824085ca16fd979e16f"),
+                Part(asset: "haas-ja-v1.5-decoder.int8.onnx", local: "decoder.int8.onnx", size: 4_001_073,
+                     sha: "89fcd645b0f276f909878d78ee4bcdad1c8dba6b28a8ae3c4deecec68f78b150"),
+                Part(asset: "haas-ja-v1.5-joiner.int8.onnx", local: "joiner.int8.onnx", size: 3_057_993,
+                     sha: "7c0b79d8e7191984aef2e41e30fd53e3e36c398ce8e9fbbbd621e11063064b2b"),
+                Part(asset: "haas-ja-v1.5-encoder.int4.onnx.gz", local: "encoder.int4.onnx", size: 41_939_117,
+                     sha: "988723e640db6731a6b362b2605018cd60b847c656a521c93f0ff47859b462ff", packed: 37_347_118),
+                Part(asset: "haas-ja-v1.5-encoder.int4.weights.gz", local: "encoder.int4.weights", size: 346_660_864,
+                     sha: "e2a15518a27915f00ad4d2ebbe1e179275e9687d150af751232871ed2cced000", packed: 290_280_557),
             ]
         case .nano:
             // Bản int8 của sherpa-onnx, bọc lại bằng `tools/wrap_cohere_nano.py` (repo readerPM) cho bản 2.0.4 đọc được.
@@ -137,17 +164,20 @@ enum SpeechModel: String, CaseIterable, Identifiable {
     }
 
     /// RAM còn trống cần có trước khi mở, để iOS không tắt app giữa chừng.
-    var memory: Int { self == .nano ? 1_900 << 20 : self == .haas ? 1_400 << 20 : 0 }
+    var memory: Int { self == .nano ? 1_900 << 20 : self == .haas ? ((active?.n ?? 2) >= 2 ? 1_000 : 1_400) << 20 : 0 }
 
-    var transfer: Int64 { parts.reduce(0) { $0 + ($1.packed > 0 ? $1.packed : $1.size) } }
+    var transfer: Int64 { newest.transfer }
+
+    /// Tên không kèm phần trong ngoặc.
+    var shortName: String { name.replacing(#/\s*\(.*/#, with: "") }
 
     static let home = URL.applicationSupportDirectory.appending(path: "models")
     var folder: URL { Self.home.appending(path: rawValue) }
 
-    func path(_ local: String) -> String { folder.appending(path: local).path }
+    func path(_ local: String) -> String { place(of: active ?? newest).appending(path: local).path }
 
-    /// Mọi file đã đủ; từng file đã qua SHA-256 lúc tải về.
-    var isReady: Bool { parts.allSatisfy { Self.size(folder.appending(path: $0.local)) == $0.size } }
+    /// Có bản nào đủ file chưa; từng file đã qua SHA-256 lúc tải về.
+    var isReady: Bool { active != nil }
 
     static func size(_ file: URL) -> Int64 {
         ((try? FileManager.default.attributesOfItem(atPath: file.path)[.size]) as? NSNumber)?.int64Value ?? -1
@@ -169,17 +199,35 @@ final class SpeechModels {
     }
 
     private(set) var states: [SpeechModel: State] = [:]
+    /// Bản đang dùng được trên máy, kể cả lúc đang tải bản mới hơn.
+    private(set) var editions: [SpeechModel: SpeechModel.Edition] = [:]
     @ObservationIgnored private var tasks: [SpeechModel: Task<Void, Never>] = [:]
 
     private static let release = "https://github.com/PrimoGin/readerPM-Public-APK/releases/download/asr-models/"
 
-    init() { for model in SpeechModel.allCases { states[model] = model.isReady ? .ready : .missing } }
+    init() { refresh() }
+
+    /// Xem lại trên máy có gì; gọi khi vừa đọc danh sách bản mới.
+    func refresh() {
+        for model in SpeechModel.allCases where tasks[model] == nil {
+            editions[model] = model.active
+            if case .failed = state(model), editions[model] == nil { continue }
+            states[model] = editions[model] == nil ? .missing : .ready
+        }
+    }
+
+    /// Bản mới hơn bản đang dùng, chưa tải.
+    func update(_ model: SpeechModel) -> SpeechModel.Edition? {
+        guard let now = editions[model] else { return nil }
+        let new = model.newest
+        return new.n > now.n ? new : nil
+    }
 
     func state(_ model: SpeechModel) -> State { states[model] ?? .missing }
-    func isReady(_ model: SpeechModel) -> Bool { state(model) == .ready }
+    func isReady(_ model: SpeechModel) -> Bool { editions[model] != nil }
 
     func download(_ model: SpeechModel) {
-        guard tasks[model] == nil, !isReady(model) else { return }
+        guard tasks[model] == nil, !isReady(model) || update(model) != nil else { return }
         states[model] = .loading(0)
         ScreenAwake.set(.models, true)
         tasks[model] = Task {
@@ -187,8 +235,9 @@ final class SpeechModels {
                 try await fetch(model)
                 states[model] = .ready
             } catch {
-                states[model] = errorText(error).map { .failed($0) } ?? .missing
+                states[model] = errorText(error).map { .failed($0) } ?? (isReady(model) ? .ready : .missing)
             }
+            editions[model] = model.active
             tasks[model] = nil
             ScreenAwake.set(.models, !tasks.isEmpty)
         }
@@ -199,25 +248,26 @@ final class SpeechModels {
     func remove(_ model: SpeechModel) {
         cancel(model)
         try? FileManager.default.removeItem(at: model.folder)
+        editions[model] = nil
         states[model] = .missing
     }
 
     private func fetch(_ model: SpeechModel) async throws {
-        let files = FileManager.default
-        try files.createDirectory(at: model.folder, withIntermediateDirectories: true)
+        let files = FileManager.default, edition = model.newest, place = model.place(of: edition)
+        try files.createDirectory(at: place, withIntermediateDirectories: true)
         // Tải lại được lúc nào cũng được, không cần vào bản sao lưu iCloud.
         var home = SpeechModel.home
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
         try? home.setResourceValues(values)
 
-        let missing = model.parts.filter { SpeechModel.size(model.folder.appending(path: $0.local)) != $0.size }
+        let missing = edition.parts.filter { SpeechModel.size(place.appending(path: $0.local)) != $0.size }
         try FileDownload.checkSpace(missing.reduce(0) { $0 + $1.size + $1.packed })
-        let total = Double(model.transfer)
+        let total = Double(edition.transfer)
         var before = total - Double(missing.reduce(0) { $0 + ($1.packed > 0 ? $1.packed : $1.size) })
         for part in missing {
             guard let url = URL(string: Self.release + part.asset) else { throw URLError(.badURL) }
-            let work = model.folder.appending(path: part.asset + ".tai")
+            let work = place.appending(path: part.asset + ".tai")
             try files.createDirectory(at: work, withIntermediateDirectories: true)
             let meter = DownloadMeter()
             let had = before
@@ -231,7 +281,7 @@ final class SpeechModels {
             let got = try await FileDownload.run(url, headers: ["User-Agent": "readerPM"], folder: work, meter: meter, anything: true).file
             ticker.cancel()
             states[model] = .checking
-            let target = model.folder.appending(path: part.local)
+            let target = place.appending(path: part.local)
             do { try await Self.unpack(got, part, to: target) } catch {
                 try? files.removeItem(at: work)
                 throw error
@@ -240,6 +290,10 @@ final class SpeechModels {
             before += Double(part.packed > 0 ? part.packed : part.size)
             states[model] = .loading(before / total)
         }
+        ModelNews.keep(model, edition.n)
+        // Đủ và đúng rồi mới bỏ bản cũ. Phim đang nghe bằng bản cũ vẫn chạy: file đang mở thì iOS giữ tới lúc đóng.
+        guard !edition.folder.isEmpty, model.active?.n == edition.n else { return }
+        for old in (try? files.contentsOfDirectory(at: model.folder, includingPropertiesForKeys: nil)) ?? [] where old.lastPathComponent != edition.folder { try? files.removeItem(at: old) }
     }
 
     /// Giải nén, kiểm SHA-256 rồi mới đặt vào chỗ. Chạy ngoài luồng chính.
@@ -280,6 +334,8 @@ enum PickedEar {
     /// Chưa biết phim nói tiếng gì thì bắt đầu bằng bộ nào. TinyASR tự nhận ra tiếng; bộ nghe của iPhone thì không, nên
     /// có SenseVoice vẫn để SenseVoice nhận trước.
     static var first: HeardFilm.Kind {
+        // Anh chọn hẳn bộ chỉ nghe tiếng Nhật thì nghe luôn, khỏi chờ nhận tiếng và không cần SenseVoice.
+        if kind.isJapanese, kind.isReady { return kind }
         if kind == .tiny, kind.isReady { return .tiny }
         if kind == .apple, kind.isReady, !HeardFilm.Kind.foreign.isReady { return .apple }
         return .foreign

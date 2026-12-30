@@ -12,6 +12,7 @@ struct SubtitlePanel: View {
 
     @State private var page = Page.main
     @State private var copied = false
+    @State private var saved = ""
     @AppStorage("ai.ja") private var picked = HeardFilm.Kind.foreign.rawValue
     @AppStorage(Options.pikPakOriginal) private var sendsOriginal = true
 
@@ -166,6 +167,9 @@ struct SubtitlePanel: View {
         if let heard = subtitles.heard, !heard.isVietnamese || heard.kind == .tiny || heard.kind.isApple, !heard.kind.isPikPak { spoken(heard) }
         PopRow(icon: "ear", title: "Máy nghe bằng", note: PickedEar.kind.ear, opens: true) { go(.ear) }
         hear(PickedEar.vietnamese, "Phim nói tiếng Việt", "Hiện lời nói thành chữ", language: "vi")
+        if subtitles.canSave {
+            PopRow(icon: saved.isEmpty ? "square.and.arrow.down" : "checkmark", title: "Lưu phụ đề hiện có", note: saved.isEmpty ? "Ghi ra file .srt, đang nghe dở cũng lưu được" : saved) { saved = subtitles.saveNow(for: model.item) }
+        }
         if subtitles.heard?.kind.isApple == true { copyTrace { AppleTrace.shared.text() } }
         if isPikPak {
             cloud(.pikpak, "PikPak nghe, app dịch", "Dịch bằng Gemini hoặc Groq, dùng được bảng tên riêng")
@@ -199,14 +203,15 @@ struct SubtitlePanel: View {
         ear(.tiny, "Nhẹ, tự nhận ra tiếng phim, không cần SenseVoice. " + SpeechModel.tinyNames)
         if AppleSpeech.isOn { ear(.apple, "Có sẵn trong iPhone, không tốn RAM của app. Nghe được \(AppleSpeech.languages.count) thứ tiếng, chọn ở Phim đang nói") }
         ear(.nano, "Ít bịa chữ nhất. Phim Nhật, Hàn, Anh, Việt; cần khoảng 1,5 GB RAM")
-        ear(.haas, "Chỉ phim Nhật, cần khoảng 1,2 GB RAM")
+        ear(.haas, "Phim nào cũng nghe như tiếng Nhật, không cần SenseVoice. Đúng nhất cho hội thoại tiếng Nhật")
         ear(.moonshine, "Chỉ phim Nhật, nhẹ và nhanh nhất")
+        if !ModelNews.waiting.isEmpty { small("Có bản mới: \(ModelNews.waiting). Cập nhật ở Cài đặt › Phụ đề › Mô hình nghe.") }
         small("TinyASR mỗi tiếng một gói, tải thêm ở Cài đặt › Phụ đề › Mô hình nghe. Các bộ khác: SenseVoice nhận ra tiếng phim trước, rồi app đổi sang bộ anh chọn. Đang xem thì bấm qua lại để so: máy nghe lại từ chỗ đang xem, phần đã nghe vẫn giữ.")
     }
 
     /// Một bộ nghe: chưa có thì bấm để tải, có rồi thì chọn và dùng luôn cho phim đang nghe.
     private func ear(_ kind: HeardFilm.Kind, _ note: String) -> some View {
-        let state = kind.isApple ? .ready : SpeechModels.shared.state(kind.model)
+        let state = kind.isReady ? .ready : SpeechModels.shared.state(kind.model)
         return PopRow(icon: "waveform", title: kind.ear, note: state == .ready ? note : SpeechScreen.text(state, kind.model),
                       isOn: picked == kind.rawValue, downloads: state != .ready) {
             whenReady(kind) {
@@ -221,7 +226,7 @@ struct SubtitlePanel: View {
     /// Máy tự nghe; chưa có mô hình thì bấm để tải.
     private func hear(_ kind: HeardFilm.Kind, _ title: String, _ note: String = "", language: String = "") -> some View {
         let isOn = subtitles.heard.map { !$0.kind.isPikPak && !$0.kind.isApple && $0.isVietnamese == (language == "vi") } ?? false
-        let state = kind.isApple ? .ready : SpeechModels.shared.state(kind.model)
+        let state = kind.isReady ? .ready : SpeechModels.shared.state(kind.model)
         return PopRow(icon: language.isEmpty ? "iphone" : "text.bubble", title: title, note: state == .ready ? note : SpeechScreen.text(state, kind.model),
                       isOn: isOn, downloads: state != .ready) {
             whenReady(kind) {
@@ -232,7 +237,7 @@ struct SubtitlePanel: View {
     }
 
     private func whenReady(_ kind: HeardFilm.Kind, _ use: () -> Void) {
-        if kind.isApple { return use() }
+        if kind.isReady { return use() }
         switch SpeechModels.shared.state(kind.model) {
         case .ready: use()
         case .missing, .failed: SpeechModels.shared.download(kind.model)

@@ -47,7 +47,8 @@ struct SubtitleSettings: View {
     }
 
     private var modelNote: String {
-        let ready = SpeechModel.allCases.filter(\.isReady)
+        if !ModelNews.waiting.isEmpty { return "Có bản mới: " + ModelNews.waiting }
+        let ready = SpeechModel.allCases.filter { SpeechModels.shared.isReady($0) }
         return ready.isEmpty ? "Chưa tải mô hình nào" : "Đã tải " + ready.map(\.name).joined(separator: ", ")
     }
 
@@ -56,7 +57,7 @@ struct SubtitleSettings: View {
          (.tiny, "Nhẹ, tự nhận ra tiếng phim, không cần SenseVoice"),
          (.apple, "Có sẵn trong iPhone, nghe được \(AppleSpeech.languages.count) thứ tiếng"),
          (.nano, "Ít bịa chữ nhất. Phim Nhật, Hàn, Anh, Việt; cần khoảng 1,5 GB RAM"),
-         (.haas, "Chỉ phim Nhật, cần khoảng 1,2 GB RAM"),
+         (.haas, "Phim nào cũng nghe như tiếng Nhật, không cần SenseVoice"),
          (.moonshine, "Chỉ phim Nhật, nhẹ và nhanh nhất")]
             .filter { $0.0 == .foreign || $0.0.rawValue == ear || $0.0.isReady }
             .map { .init(value: $0.0.rawValue, name: $0.0.ear, note: $0.1) }

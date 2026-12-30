@@ -616,6 +616,34 @@ final class SubtitleModel {
         return found.count == 50 || gap < 180_000 || reachesEnd ? found : []
     }
 
+    // MARK: - Lưu ra file
+
+    /// Đang có phụ đề AI, hoặc đã dịch được câu nào của file phụ đề.
+    var canSave: Bool { heard != nil || (selected != nil && translates && canTranslate) }
+
+    /// Ghi phần đã có ra thư mục phụ đề: tiếng gốc và bản dịch mỗi thứ một file. Chưa xong cả phim thì tên có "dang-do", để mở phim
+    /// lần sau app không tưởng đó là phụ đề đủ.
+    func saveNow(for item: PlayItem) -> String {
+        guard !cues.isEmpty else { return "Chưa có câu nào để lưu" }
+        let source = heard == nil ? [] : cues, isVi = heard?.isVietnamese == true
+        let done = cues.indices.compactMap { i -> Cue? in
+            guard !isVi, let text = self.done[ids[i]], !text.isEmpty else { return nil }
+            return Cue(start: cues[i].start, end: cues[i].end, text: text)
+        }
+        // PikPak có khi chỉ trả bản dịch, không có lời gốc.
+        let raw = zip(source, cues.indices).contains { $0.text != self.done[ids[$1]] } ? source : []
+        guard !raw.isEmpty || !done.isEmpty else { return "Chưa dịch được câu nào để lưu" }
+        let isPart = heard?.isFinished == false || (!isVi && done.count < cues.count)
+        let film = MovieCode.find(item.name) ?? (item.name as NSString).deletingPathExtension
+        let ear = (heard?.kind.ear ?? "phu-de").lowercased().folding(options: .diacriticInsensitive, locale: nil).split(whereSeparator: { !$0.isLetter && !$0.isNumber }).joined(separator: "-")
+        let start = film + (isPart ? ".dang-do." : ".") + ear
+        do {
+            if !raw.isEmpty { try SavedSubtitles.keep(Data(WebSubtitle.srt(raw).utf8), name: start + (isVi ? ".vi" : ".goc")) }
+            if !done.isEmpty { try SavedSubtitles.keep(Data(WebSubtitle.srt(done).utf8), name: start + ".vi") }
+        } catch { return "Không ghi được file: " + (errorText(error) ?? "bị ngắt") }
+        return "Đã lưu " + [raw.isEmpty ? "" : "\(raw.count) câu gốc", done.isEmpty ? "" : "\(done.count) câu dịch"].filter { !$0.isEmpty }.joined(separator: ", ") + " vào thư mục Phu de"
+    }
+
     // MARK: - Nhớ bản dịch, mở lại phim khỏi tốn lượt
 
     private func loadCache() {

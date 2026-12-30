@@ -57,6 +57,7 @@ struct RootView: View {
             if scenePhase != .inactive { PickedEar.inBackground(scenePhase == .background) }
         }
         .task { if let text = PickedEar.recover() { message = text } }
+        .task { if let text = await ModelNews.check() { Toasts.shared.show(text) } }
         .overlay { BottomLayer(tab: $tab) }
         .overlay { if playback.isSmall, let film = playback.current { MiniPlayer(model: film).id(ObjectIdentifier(film)).environment(\.colorScheme, .dark) } }
         .overlay { if Privacy.shared.isOn && scenePhase != .active { PrivacyCover() } }

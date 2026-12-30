@@ -74,6 +74,7 @@ enum SavedSubtitles {
 
     static func fits(_ file: String, _ films: [String], _ film: String, _ title: String) -> Bool {
         if films.contains(film) { return true }
+        if file.contains(".dang-do.") { return false }
         if let code = MovieCode.known(title), let other = MovieCode.known(file) { return code == other }
         return films.isEmpty && SubtitleMatch.belongs(file, to: title)
     }
@@ -105,6 +106,13 @@ enum SavedSubtitles {
         let file = free(safe(film + "." + tail) + "." + ext)
         try data.write(to: file, options: .atomic)
         return file
+    }
+
+    /// Phụ đề AI anh lưu lúc đang xem: bấm lại thì ghi đè.
+    static func keep(_ data: Data, name: String) throws {
+        bringOld()
+        try makeFolder()
+        try data.write(to: folder.appending(path: safe(name) + ".srt"), options: .atomic)
     }
 
     static func save(_ data: Data, name: String, ext: String = "srt", for item: PlayItem) throws -> URL {

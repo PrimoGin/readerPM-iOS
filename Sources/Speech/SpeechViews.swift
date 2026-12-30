@@ -33,15 +33,23 @@ struct SpeechScreen: View {
         }
         .background(Palette.background.ignoresSafeArea())
         .navigationTitle("Mô hình nghe")
+        .task { _ = await ModelNews.check() }
         .navigationBarTitleDisplayMode(.inline)
         .asksToDelete($removing, title: { "Xoá \($0.name)?" }, message: { _ in "Muốn dùng lại thì phải tải lại." }) { models.remove($0) }
     }
 
     private func card(_ model: SpeechModel) -> some View {
         let state = models.state(model)
+        let update = models.update(model), version = models.editions[model]?.name ?? ""
         return VStack(alignment: .leading, spacing: 10) {
-            Text(model.name).font(.body.weight(.semibold))
+            Text(version.isEmpty ? model.name : model.name + " " + version).font(.body.weight(.semibold))
             Text(model.use).font(.subheadline).foregroundStyle(Palette.textMuted)
+            if let update, state == .ready {
+                Text("Có bản \(update.name)" + (update.note.isEmpty ? "" : ": " + update.note) + ". Tải \(PikPakFile.sizeText(update.transfer)), xong mới thay bản cũ.")
+                    .font(.subheadline).foregroundStyle(Palette.tabActive)
+            } else if let new = ModelNews.needsApp(model), models.isReady(model) {
+                Text("Có bản \(new), cần lên bản app mới hơn mới dùng được.").font(.subheadline).foregroundStyle(Palette.tabActive)
+            }
             if case let .loading(share) = state { ProgressView(value: share).tint(Palette.accent) }
             if model == .denoise && state == .ready {
                 Toggle("Dùng khi nghe", isOn: $denoises).toggleStyle(LucianSwitch())
@@ -50,7 +58,9 @@ struct SpeechScreen: View {
                 Text(Self.text(state, model)).font(.footnote).foregroundStyle(Palette.textMuted)
                 Spacer()
                 switch state {
-                case .ready: button("Xoá", Palette.thumb) { removing = model }
+                case .ready:
+                    if update != nil { button("Cập nhật", Palette.accentButton) { models.download(model) } }
+                    button("Xoá", Palette.thumb) { removing = model }
                 case .loading: button("Dừng", Palette.thumb) { models.cancel(model) }
                 case .checking: ProgressView()
                 case .missing, .failed: button("Tải", Palette.accentButton) { models.download(model) }

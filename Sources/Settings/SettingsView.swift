@@ -114,7 +114,7 @@ struct SettingsView: View {
                             .init(value: 2, name: "Rất lớn, 60 giây", note: "Mạng hay đứt vài giây. Tốn bộ nhớ hơn"),
                           ], choice: $buffer)
             SettingsLine()
-            SettingLink(icon: "captions.bubble", title: "Phụ đề", note: "Dịch sang tiếng Việt, phụ đề AI, mô hình nghe") { SubtitleSettings() }
+            SettingLink(icon: "captions.bubble", title: "Phụ đề", note: ModelNews.waiting.isEmpty ? "Dịch sang tiếng Việt, phụ đề AI, mô hình nghe" : "Mô hình nghe có bản mới: " + ModelNews.waiting) { SubtitleSettings() }
         }
     }
 

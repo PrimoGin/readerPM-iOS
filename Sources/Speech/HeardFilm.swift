@@ -539,7 +539,9 @@ final class HeardFilm {
     private static let folder = URL.applicationSupportDirectory.appending(path: "nghe")
 
     private static func file(_ kind: Kind, _ film: String, _ track: Int32?) -> URL {
-        let name = kind.rawValue + "|" + film + (track.map { "|\($0)" } ?? "")
+        // Đổi bản mô hình hay cách nghe thì cất riêng, để phim cũ được nghe lại.
+        let tag = kind == .tiny ? "ai-tiny2" : kind == .haas && (SpeechModel.haas.active?.n ?? 1) >= 2 ? "ai-haas-" + (SpeechModel.haas.active?.name ?? "") : kind.rawValue
+        let name = tag + "|" + film + (track.map { "|\($0)" } ?? "")
         return folder.appending(path: SHA256.hash(data: Data(name.utf8)).prefix(16).map { String(format: "%02x", $0) }.joined() + ".json")
     }
 
