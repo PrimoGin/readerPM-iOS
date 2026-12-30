@@ -203,7 +203,7 @@ final class HeardFilm {
         return text
     }
 
-    static func name(of language: String) -> String {
+    nonisolated static func name(of language: String) -> String {
         switch language {
         case "zh": return "tiếng Trung"
         case "en": return "tiếng Anh"
