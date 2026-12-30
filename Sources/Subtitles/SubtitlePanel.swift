@@ -148,7 +148,7 @@ struct SubtitlePanel: View {
             }
         } else { small(explanation) }
         PopLine()
-        if let heard = subtitles.heard, !heard.isVietnamese || heard.kind == .tiny, !heard.kind.isPikPak { spoken(heard) }
+        if let heard = subtitles.heard, !heard.isVietnamese || heard.kind == .tiny || heard.kind.isApple, !heard.kind.isPikPak { spoken(heard) }
         PopRow(icon: "ear", title: "Máy nghe bằng", note: PickedEar.kind.ear, opens: true) { go(.ear) }
         hear(PickedEar.vietnamese, "Phim nói tiếng Việt", "Hiện lời nói thành chữ", language: "vi")
         if subtitles.heard?.kind.isApple == true { copyTrace { AppleTrace.shared.text() } }
@@ -182,7 +182,7 @@ struct SubtitlePanel: View {
     @ViewBuilder private var ears: some View {
         ear(.foreign, "Nghe được nhiều thứ tiếng")
         ear(.tiny, "Nhẹ, tự nhận ra tiếng phim, không cần SenseVoice. " + SpeechModel.tinyNames)
-        if AppleSpeech.isOn { ear(.apple, "Có sẵn trong iPhone, không tốn RAM của app. Phim Nhật, Trung, Hàn, Anh, Quảng Đông") }
+        if AppleSpeech.isOn { ear(.apple, "Có sẵn trong iPhone, không tốn RAM của app. Nghe được \(AppleSpeech.languages.count) thứ tiếng, chọn ở Phim đang nói") }
         ear(.nano, "Ít bịa chữ nhất. Phim Nhật, Hàn, Anh, Việt; cần khoảng 1,5 GB RAM")
         ear(.haas, "Chỉ phim Nhật, cần khoảng 1,2 GB RAM")
         ear(.moonshine, "Chỉ phim Nhật, nhẹ và nhanh nhất")
@@ -240,7 +240,7 @@ struct SubtitlePanel: View {
         let known = heard.language.isEmpty ? "" : HeardFilm.name(of: heard.language)
         return Menu {
             if !heard.kind.isApple { Button("Tự nhận") { speak("") } }
-            ForEach(heard.kind == .tiny ? ["ja", "zh", "ko", "en", "vi", "ru", "uk"] : ["ja", "zh", "yue", "ko", "en"], id: \.self) { code in
+            ForEach(heard.kind.isApple ? AppleSpeech.languages : heard.kind == .tiny ? ["ja", "zh", "ko", "en", "vi", "ru", "uk"] : ["ja", "zh", "yue", "ko", "en"], id: \.self) { code in
                 Button { speak(code) } label: {
                     if isFixed && heard.language == code { Label(HeardFilm.name(of: code), systemImage: "checkmark") } else { Text(HeardFilm.name(of: code)) }
                 }

@@ -13,8 +13,43 @@ enum AppleSpeech {
         return false
     }
 
-    static let languages = ["ja", "zh", "yue", "ko", "en"]
-    private static let key = "ai.appleTieng"
+    private static let key = "ai.appleTieng", newKey = "ai.appleTiengMoi", oldKey = "ai.appleTiengCu"
+
+    /// Các tiếng iPhone này nghe được, do iOS báo (`load`), tiếng hay dùng đứng trước. Chưa hỏi xong thì tạm năm tiếng chắc có.
+    static var languages: [String] {
+        let all = (UserDefaults.standard.stringArray(forKey: newKey) ?? []) + (UserDefaults.standard.stringArray(forKey: oldKey) ?? [])
+        return all.isEmpty ? ["ja", "zh", "yue", "ko", "en"] : order(all)
+    }
+
+    static func order(_ codes: [String]) -> [String] {
+        let first = ["ja", "zh", "yue", "ko", "en", "vi"], all = Set(codes)
+        return first.filter(all.contains) + all.subtracting(first).sorted { HeardFilm.name(of: $0).localizedCompare(HeardFilm.name(of: $1)) == .orderedAscending }
+    }
+
+    /// "zh-HK" là tiếng Quảng Đông với bộ nghe của Apple.
+    static func code(_ locale: Locale) -> String? {
+        guard let code = locale.language.languageCode?.identifier else { return nil }
+        if code == "zh" || code == "cmn" { return locale.region?.identifier == "HK" ? "yue" : "zh" }
+        return code
+    }
+
+    /// Hỏi iOS máy này nghe được tiếng nào: bộ nghe mới trước, tiếng nào nó không có thì dùng bộ đọc chính tả. Gọi lúc mở app,
+    /// vì iOS cập nhật hay thêm tiếng.
+    static func load() async {
+        #if compiler(>=6.2)
+        guard #available(iOS 26.0, *) else { return }
+        let new = SpeechTranscriber.isAvailable ? await SpeechTranscriber.supportedLocales.compactMap(code) : []
+        let old = await DictationTranscriber.supportedLocales.compactMap(code)
+        guard !new.isEmpty || !old.isEmpty else { return }
+        UserDefaults.standard.set(order(new), forKey: newKey)
+        UserDefaults.standard.set(order(old.filter { !new.contains($0) }), forKey: oldKey)
+        #endif
+    }
+
+    static var summary: String {
+        func list(_ key: String) -> String { (UserDefaults.standard.stringArray(forKey: key) ?? []).joined(separator: " ") }
+        return "bộ nghe mới: \(list(newKey)); bộ đọc chính tả thêm: \(list(oldKey))"
+    }
 
     /// Tiếng phim anh chọn lần gần nhất.
     static var last: String {
@@ -28,7 +63,12 @@ enum AppleSpeech {
         case "yue": return ["yue-CN", "zh-HK"]
         case "ko": return ["ko-KR"]
         case "en": return ["en-US", "en-GB"]
-        default: return ["ja-JP"]
+        case "ja": return ["ja-JP"]
+        case "es": return ["es-ES", "es-MX", "es"]
+        case "pt": return ["pt-BR", "pt-PT", "pt"]
+        case "fr": return ["fr-FR", "fr"]
+        case "de": return ["de-DE", "de"]
+        default: return [language]
         }
     }
 
@@ -53,7 +93,7 @@ enum AppleSpeech {
 
         init(language: String) { self.language = language }
 
-        private var isDense: Bool { ["ja", "zh", "yue"].contains(language) }
+        private var isDense: Bool { ["ja", "zh", "yue", "th", "lo", "km", "my"].contains(language) }
         private static func text(_ pieces: some Sequence<Piece>) -> String { pieces.map(\.text).joined() }
 
         mutating func add(_ new: [Piece]) -> [Cue] {
@@ -117,7 +157,7 @@ enum AppleSpeech {
             var edges: Set<Int> = [], at = 0
             let tokens = NLTokenizer(unit: .word)
             tokens.string = text
-            tokens.setLanguage(["ja": .japanese, "zh": .simplifiedChinese, "yue": .traditionalChinese, "ko": .korean][language] ?? .english)
+            tokens.setLanguage(["zh": .simplifiedChinese, "yue": .traditionalChinese][language] ?? NLLanguage(rawValue: language))
             tokens.enumerateTokens(in: text.startIndex..<text.endIndex) { range, _ in
                 edges.insert(text.utf16.distance(from: text.startIndex, to: range.lowerBound))
                 return true
@@ -190,6 +230,7 @@ final class AppleTrace: @unchecked Sendable {
             let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
             let system = ProcessInfo.processInfo.operatingSystemVersion
             var out = ["iPhone nghe và dịch · Bản \(version) · iOS \(system.majorVersion).\(system.minorVersion)"] + list
+            out.append(AppleSpeech.summary)
             out.append("nghe: \(results) đoạn, \(lines) dòng; dịch: \(translated) dòng trong \(calls) lần, lâu nhất \(String(format: "%.1f", slowest)) giây")
             return out.joined(separator: "\n")
         }
@@ -290,13 +331,35 @@ final class AppleEar: FilmEar, @unchecked Sendable {
             }
         }
 
+        /// Bộ nghe mới của Apple nghe đúng hơn nhưng ít tiếng; tiếng nó không có thì dùng bộ đọc chính tả.
+        private func open() async throws -> (any SpeechModule, Locale, @Sendable () async throws -> Void) {
+            let names = AppleSpeech.locales(language).map { Locale(identifier: $0) }
+            // iOS trả về tiếng gần giống khi không có đúng tiếng cần: phải so lại.
+            func same(_ found: Locale?) -> Locale? { found.flatMap { AppleSpeech.code($0) == language ? $0 : nil } }
+            if SpeechTranscriber.isAvailable {
+                for name in names {
+                    guard let locale = same(await SpeechTranscriber.supportedLocale(equivalentTo: name)) else { continue }
+                    let ear = SpeechTranscriber(locale: locale, transcriptionOptions: [], reportingOptions: [], attributeOptions: [.audioTimeRange])
+                    return (ear, locale, { [self] in for try await one in ear.results { take(one.text, one.range, isFinal: one.isFinal) } })
+                }
+            }
+            for name in names {
+                guard let locale = same(await DictationTranscriber.supportedLocale(equivalentTo: name)) else { continue }
+                AppleTrace.shared.note("dùng bộ đọc chính tả", once: "chính tả")
+                let ear = DictationTranscriber(locale: locale, preset: .timeIndexedLongDictation)
+                return (ear, locale, { [self] in for try await one in ear.results { take(one.text, one.range, isFinal: one.isFinal) } })
+            }
+            throw NasError("Bộ nghe của iPhone này chưa có \(HeardFilm.name(of: language)).")
+        }
+
         private func listen() async throws {
             let trace = AppleTrace.shared
-            guard SpeechTranscriber.isAvailable else { throw NasError("iPhone này chưa dùng được bộ nghe mới của Apple.") }
-            var locale: Locale?
-            for name in AppleSpeech.locales(language) where locale == nil { locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: name)) }
-            guard let locale else { throw NasError("Bộ nghe của iPhone chưa có \(HeardFilm.name(of: language)).") }
-            let ear = SpeechTranscriber(locale: locale, transcriptionOptions: [], reportingOptions: [], attributeOptions: [.audioTimeRange])
+            let (ear, locale, read) = try await open()
+            // iOS chỉ cho app giữ một số tiếng: đầy thì trả bớt tiếng cũ, không thì tiếng mới không tải được.
+            let kept = await AssetInventory.reservedLocales
+            if kept.count >= AssetInventory.maximumReservedLocales, !kept.contains(where: { $0.identifier(.bcp47) == locale.identifier(.bcp47) }), let old = kept.first {
+                _ = await AssetInventory.release(reservedLocale: old)
+            }
             if let request = try await AssetInventory.assetInstallationRequest(supporting: [ear]) {
                 trace.note("tải bộ nghe \(locale.identifier)")
                 let progress = request.progress
@@ -318,7 +381,7 @@ final class AppleEar: FilmEar, @unchecked Sendable {
             let analyzer = SpeechAnalyzer(modules: [ear], options: SpeechAnalyzer.Options(priority: .userInitiated, modelRetention: .processLifetime))
             let (stream, feed) = AsyncStream.makeStream(of: AnalyzerInput.self)
             let reading = Task {
-                do { for try await result in ear.results { take(result.text, result.range, isFinal: result.isFinal) } } catch {
+                do { try await read() } catch {
                     lock.withLock { if broken == nil { broken = error } }
                 }
             }

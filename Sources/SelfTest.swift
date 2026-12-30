@@ -1395,6 +1395,9 @@ private final class SelfTest {
         guard parts.count >= 2, parts.map(\.text).joined() == long, parts.allSatisfy({ $0.text.count <= 40 && !"ゃっょゅーかった".prefix(5).contains($0.text.first ?? " ") }) else {
             throw Wrong(text: "câu dài cắt sai: " + parts.map(\.text).joined(separator: " | "))
         }
+        let order = AppleSpeech.order(["th", "ko", "fr", "ja", "vi", "ko"])
+        guard Array(order.prefix(3)) == ["ja", "ko", "vi"], order.count == 5, AppleSpeech.code(Locale(identifier: "zh-HK")) == "yue", AppleSpeech.code(Locale(identifier: "zh_CN")) == "zh",
+              AppleSpeech.code(Locale(identifier: "vi-VN")) == "vi" else { throw Wrong(text: "xếp tiếng sai: \(order)") }
         guard AppleSpeech.isOn else { return "ghép dòng đúng; máy này dưới iOS 26" }
         guard let url = URL(string: "http://127.0.0.1:8090/chirp.mp4") else { return "" }
         let film = HeardFilm(.appleVi, film: "thu-\(UUID())", track: nil, language: "ja") { HeardFilm.Sound(link: PlayLink(url: url)) }

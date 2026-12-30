@@ -360,7 +360,7 @@ final class SubtitleModel {
 
     /// Anh chọn phim nói tiếng gì; trống là để máy tự nhận.
     func speak(_ code: String) {
-        guard let now = heard, !now.isVietnamese || now.kind == .tiny else { return }
+        guard let now = heard, !now.isVietnamese || now.kind == .tiny || now.kind.isApple else { return }
         if now.kind.isApple {
             // Bộ nghe của iPhone không tự nhận ra tiếng: anh chọn tiếng nào thì nghe tiếng đó.
             guard AppleSpeech.languages.contains(code) else { return }

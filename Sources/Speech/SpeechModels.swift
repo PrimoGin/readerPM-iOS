@@ -293,7 +293,7 @@ enum PickedEar {
     /// Phim nói tiếng Việt thì nghe bằng bộ nào.
     static var vietnamese: HeardFilm.Kind {
         let one = best(for: "vi")
-        return one == .nano || one == .tiny ? one : .vietnamese
+        return one == .nano || one == .tiny || (one == .apple && !HeardFilm.Kind.vietnamese.isReady) ? one : .vietnamese
     }
 
     private(set) static var isHeavy = false
