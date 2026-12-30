@@ -352,7 +352,7 @@ private final class SelfTest {
         }
         await test("lưu phụ đề đang nghe dở") {
             let name = "ZZZQ-777.dang-do.thu.goc"
-            try SavedSubtitles.keep(Data(WebSubtitle.srt([Cue(start: 1000, end: 2000, text: "あ")]).utf8), name: name)
+            try SavedSubtitles.keep(Data(WebSubtitles.srt([Cue(start: 1000, end: 2000, text: "あ")]).utf8), name: name)
             let film = PlayItem(source: .local, fileId: "ZZZQ-777.mp4", folderId: "", name: "ZZZQ-777.mp4")
             let file = SavedSubtitles.folder.appending(path: name + ".srt")
             defer { try? FileManager.default.removeItem(at: file) }
@@ -1414,14 +1414,14 @@ private final class SelfTest {
         }
         func answer(_ map: [String: Any]) throws -> ModelNews.Answer {
             let text = String(decoding: try JSONSerialization.data(withJSONObject: ["v": 1, "packs": ["haas": map]]), as: UTF8.self)
-            return ModelNews.parse(text)["haas"] ?? .none
+            return ModelNews.parse(text)["haas"] ?? .nothing
         }
         let now = model.own[0].parts
         guard case let .edition(same) = try answer(pack(3, now)), same.n == 3, same.folder == "v1.6", same.parts.count == now.count else { throw Wrong(text: "không nhận bản cùng kiểu") }
         guard case .needsApp("v1.6") = try answer(pack(3, Array(now.dropLast()))) else { throw Wrong(text: "bản khác kiểu mà không báo cần app mới") }
-        guard case .none = try answer(pack(3, now) { i, one in i == 1 ? one.merging(["sha256": "zz"]) { $1 } : one }) else { throw Wrong(text: "nhận mã băm sai") }
-        guard case .none = try answer(pack(3, now) { i, one in i == 1 ? one.merging(["asset": "../x"]) { $1 } : one }) else { throw Wrong(text: "nhận tên file lạ") }
-        guard case .edition = ModelNews.parse(#"{"v":1,"packs":{}}"#)["haas"] ?? .none else { return try await finish() }
+        guard case .nothing = try answer(pack(3, now) { i, one in i == 1 ? one.merging(["sha256": "zz"]) { $1 } : one }) else { throw Wrong(text: "nhận mã băm sai") }
+        guard case .nothing = try answer(pack(3, now) { i, one in i == 1 ? one.merging(["asset": "../x"]) { $1 } : one }) else { throw Wrong(text: "nhận tên file lạ") }
+        guard case .edition = ModelNews.parse(#"{"v":1,"packs":{}}"#)["haas"] ?? .nothing else { return try await finish() }
         throw Wrong(text: "danh sách trống mà vẫn có bản mới")
 
         func finish() async throws -> String {
@@ -2727,7 +2727,10 @@ private final class SelfTest {
         guard words.allSatisfy({ text.lowercased().contains($0) }) else {
             throw Wrong(text: "nghe ra: " + film.lines.map { "\($0.start)-\($0.end) \($0.text)" }.joined(separator: " | ") + "; đã nghe \(film.done), dài \(length)")
         }
-        return text
+        guard kind == .haas else { return text }
+        var info = task_vm_info_data_t(), size = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
+        let ok = withUnsafeMutablePointer(to: &info) { $0.withMemoryRebound(to: integer_t.self, capacity: Int(size)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &size) } }
+        return text + (ok == KERN_SUCCESS ? "; app đang dùng \(info.phys_footprint >> 20) MB RAM" : "")
     }
 
     /// Không có tài khoản để thử: chỉ xem TDLib mở được, trả lời, và báo sai API ID.

@@ -43,7 +43,7 @@ enum ModelNews {
         case edition(SpeechModel.Edition)
         /// Bản này có file khác kiểu: app chưa biết mở.
         case needsApp(String)
-        case none
+        case nothing
     }
 
     private static let lock = NSLock()
@@ -53,7 +53,7 @@ enum ModelNews {
         let text = UserDefaults.standard.string(forKey: key) ?? ""
         return lock.withLock {
             if read?.text != text { read = (text, parse(text)) }
-            return read?.answers[model.rawValue] ?? .none
+            return read?.answers[model.rawValue] ?? .nothing
         }
     }
 
@@ -90,23 +90,23 @@ enum ModelNews {
     /// Mục nào sai mẫu thì bỏ cả bản đó. Tên file phải là tên trơn, để không ghi ra ngoài thư mục mô hình.
     private static func edition(_ map: [String: Any], for model: SpeechModel) -> Answer {
         func isPlain(_ name: String) -> Bool { name.wholeMatch(of: #/[A-Za-z0-9][A-Za-z0-9._-]*/#) != nil }
-        guard let n = (map["n"] as? NSNumber)?.intValue, let name = map["name"] as? String, isPlain(name), let list = map["parts"] as? [[String: Any]], !list.isEmpty else { return .none }
+        guard let n = (map["n"] as? NSNumber)?.intValue, let name = map["name"] as? String, isPlain(name), let list = map["parts"] as? [[String: Any]], !list.isEmpty else { return .nothing }
         // `ios`: số bản app iPhone thấp nhất mở được, khi danh sách có ghi.
         let app = Int(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "") ?? 0
-        if let least = (map["ios"] as? NSNumber)?.intValue, least > app { return n > model.own[0].n ? .needsApp(name) : .none }
+        if let least = (map["ios"] as? NSNumber)?.intValue, least > app { return n > model.own[0].n ? .needsApp(name) : .nothing }
         var parts: [SpeechModel.Part] = []
         for one in list {
             guard let asset = one["asset"] as? String, let sha = one["sha256"] as? String, let size = (one["size"] as? NSNumber)?.int64Value, size > 0,
-                  isPlain(asset), sha.wholeMatch(of: #/[0-9a-f]{64}/#) != nil else { return .none }
+                  isPlain(asset), sha.wholeMatch(of: #/[0-9a-f]{64}/#) != nil else { return .nothing }
             let local = one["local"] as? String ?? asset
-            guard isPlain(local) else { return n > model.own[0].n ? .needsApp(name) : .none }
+            guard isPlain(local) else { return n > model.own[0].n ? .needsApp(name) : .nothing }
             let packed = one["gz"] as? Bool == true ? (one["transfer"] as? NSNumber)?.int64Value ?? size : 0
             parts.append(.init(asset: asset, local: local, size: size, sha: sha, packed: packed))
         }
         // Cùng tên file trong máy thì mở như cũ; thiếu hay thừa file nghĩa là kiểu khác.
         let had = Set(parts.map(\.local)), need = Set(model.own[0].parts.map(\.local))
         if !had.contains("silero_vad.onnx"), let vad = model.own[0].parts.first(where: { $0.local == "silero_vad.onnx" }) { parts.append(vad) }
-        guard had.union(["silero_vad.onnx"]) == need.union(["silero_vad.onnx"]) else { return n > model.own[0].n ? .needsApp(name) : .none }
+        guard had.union(["silero_vad.onnx"]) == need.union(["silero_vad.onnx"]) else { return n > model.own[0].n ? .needsApp(name) : .nothing }
         return .edition(.init(n: n, name: name, folder: name, note: map["note"] as? String ?? "", parts: parts))
     }
 

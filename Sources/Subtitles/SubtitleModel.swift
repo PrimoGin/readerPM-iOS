@@ -373,6 +373,11 @@ final class SubtitleModel {
             now.speak(code)
             return startTranslating()
         }
+        if now.kind.isJapanese, code == "ja" {
+            HeardFilm.forget(film, track, keeping: code)
+            now.speak(code)
+            return startTranslating()
+        }
         if now.kind != .foreign { hear(.foreign) }
         HeardFilm.forget(film, track, keeping: code)
         heard?.speak(code)
@@ -638,8 +643,8 @@ final class SubtitleModel {
         let ear = (heard?.kind.ear ?? "phu-de").lowercased().folding(options: .diacriticInsensitive, locale: nil).split(whereSeparator: { !$0.isLetter && !$0.isNumber }).joined(separator: "-")
         let start = film + (isPart ? ".dang-do." : ".") + ear
         do {
-            if !raw.isEmpty { try SavedSubtitles.keep(Data(WebSubtitle.srt(raw).utf8), name: start + (isVi ? ".vi" : ".goc")) }
-            if !done.isEmpty { try SavedSubtitles.keep(Data(WebSubtitle.srt(done).utf8), name: start + ".vi") }
+            if !raw.isEmpty { try SavedSubtitles.keep(Data(WebSubtitles.srt(raw).utf8), name: start + (isVi ? ".vi" : ".goc")) }
+            if !done.isEmpty { try SavedSubtitles.keep(Data(WebSubtitles.srt(done).utf8), name: start + ".vi") }
         } catch { return "Không ghi được file: " + (errorText(error) ?? "bị ngắt") }
         return "Đã lưu " + [raw.isEmpty ? "" : "\(raw.count) câu gốc", done.isEmpty ? "" : "\(done.count) câu dịch"].filter { !$0.isEmpty }.joined(separator: ", ") + " vào thư mục Phu de"
     }
