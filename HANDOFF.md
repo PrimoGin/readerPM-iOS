@@ -4,6 +4,7 @@ Bàn giao cho phiên làm app iPhone. Viết 22/12/2026 11:30. **Đọc mục 0 
 Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ ghi tên secret.
 
 ## 0. Trạng thái
+- **Đã viết sau Bản 22, CHƯA DỰNG:** ô tìm SubtitleCat chỉ điền mã phim; "iPhone nghe" không cắt câu giữa từ (mục 60). Chờ Sơn nói "build".
 - **Bản mới nhất: Bản 22** (30/12 14:14, thẻ `ban-22`, commit `05deab7`, CFBundleVersion 22, 56,8 MB; Sơn 12:31: "Viết rồi build đi em"). Gồm mục 57 và mục 59 (iPhone nghe và dịch). Releases còn 20, 21, 22. **ĐANG CHỜ SƠN THỬ** danh sách cuối mục 59, và các mục còn lại của Bản 21 (cuối mục 56). Bản 23 phải chờ Sơn nói "build"; để dành: quét cả kho PikPak, chọn thư mục tải, gom menu ⋯ trình duyệt.
 - **Bản 21** (30/12 00:38, thẻ `ban-21`, commit `c0fdb8a`, CFBundleVersion 21, 56,7 MB, SDK iOS 26.2, đã mở gói kiểm; Sơn 29/12 23:21: "Xong thì build luôn mai a test"). Gồm mục 54, 55, 56. Releases còn 19, 20, 21. **ĐANG CHỜ SƠN THỬ** danh sách cuối mục 56; Bản 20 Sơn cũng chưa báo kết quả. Bản 22 phải chờ Sơn nói "build"; để dành: bộ nghe Apple, quét cả kho PikPak, chọn thư mục tải.
 - **Từ Bản 21 dựng bằng Xcode 26** (`build.yml`, `thu.yml` đều có bước chọn).
@@ -902,3 +903,11 @@ Sơn 13:24 chọn cả tám việc, màu Tối, cho phép dựng ngay khi thử 
 **CHƯA THỬ ĐƯỢC, chỉ có trên máy thật:** nghe ra chữ, giờ của chữ, tốc độ, tải mô hình và gói dịch, chất lượng dịch, có giống PikPak iOS không.
 **Nhờ Sơn thử theo thứ tự:** (1) đúng đoạn phim trong video 12:27, thẻ Phụ đề → iPhone nghe và dịch, có bảng tải của Apple thì bấm tải; (2) so với PikPak iPhone; (3) Thêm → Chép số đo, gửi lại; (4) tua xa rồi xem chữ có ra tiếp và đúng giờ không; (5) PikPak nghe và dịch, chép số đo (có tên máy dịch và tiếng phim); (6) phim nói tiếng khác: Thêm → Phim đang nói.
 **Đọc thử gói PikPak iOS 2.0.1 (Sơn gửi 30/12 14:44):** bản này trước khi có phụ đề AI (App Store ghi từ 2.3.0), không gắn `Speech`, `Translation`, `CoreML` hay bộ nghe nào. Trình phát chung của họ đã có sẵn chỗ cho phụ đề AI: lấy tiếng phim, cắt đoạn theo chỗ im lặng (dài nhất, ngắn nhất, ngưỡng, độ im đều chỉnh được), đưa ra cho app, app trả chữ vào; chỗ dành cho bộ nghe trong trình phát còn để trống. Chưa kết luận được bản mới dùng bộ nghe nào; cần gói từ 2.3.0 trở lên, chỉ cần danh sách thư viện của app chính và `Frameworks`.
+
+## 60. Sơn thử Bản 22 (30/12 15:18, video cùng đoạn phim với mục 58)
+**"iPhone nghe và dịch" CHẠY ĐƯỢC trên iPhone 15 Pro, iOS 27:** ra chữ đều, đúng chỗ. Chưa có số đo.
+**Lời khác hẳn PikPak iOS** ở cùng đoạn phim (chia câu, từ dùng, có câu PikPak nghe ra mà Apple nghe hụt). Vậy PikPak iOS gần như chắc không dùng cặp nghe và dịch này của Apple. Bộ nghe của nó là gì vẫn chưa biết (gói 2.0.1 quá cũ, xem cuối mục 59).
+**Chất lượng:** bộ nghe Apple khá, bộ dịch Apple yếu ở câu cụt, nhiều câu sai nghĩa. Hướng nên bàn: iPhone nghe, Gemini dịch, không cần tải SenseVoice.
+**Lỗi thấy trong video, đã sửa:** câu bị cắt giữa từ, mất chữ đơn ở chỗ nối hai khúc nghe. `AppleSpeech.Joiner` giữ câu dở chờ khúc sau, chỉ cắt ở đầu từ (`NLTokenizer`), câu dở chưa tính là đã nghe.
+**SubtitleCat:** ô tìm điền cả tên file nên không ra kết quả; nay có mã phim thì chỉ điền mã (`SubtitleCat.words`), như Android.
+**Kiểm trên giả lập:** lượt 52711416776 (iPhone nghe, mã phim, SubtitleCat, PikPak dịch) đạt.
