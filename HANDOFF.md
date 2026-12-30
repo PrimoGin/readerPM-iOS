@@ -4,7 +4,7 @@ Bàn giao cho phiên làm app iPhone. Viết 22/12/2026 11:30. **Đọc mục 0 
 Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ ghi tên secret.
 
 ## 0. Trạng thái
-- **Đã viết sau Bản 21, CHƯA DỰNG:** PikPak nghe và dịch mở nhanh hơn, có câu đầu là phim chạy (mục 57). Chờ Sơn thử nốt Bản 21 và nói "build".
+- **Đã viết sau Bản 21, CHƯA DỰNG:** PikPak nghe và dịch mở nhanh hơn, có câu đầu là phim chạy, gửi đúng mã bản phim, số đo ghi máy dịch và tiếng phim (mục 57). Chờ Sơn thử nốt Bản 21 và nói "build".
 - **Bản mới nhất: Bản 21** (30/12 00:38, thẻ `ban-21`, commit `c0fdb8a`, CFBundleVersion 21, 56,7 MB, SDK iOS 26.2, đã mở gói kiểm; Sơn 29/12 23:21: "Xong thì build luôn mai a test"). Gồm mục 54, 55, 56. Releases còn 19, 20, 21. **ĐANG CHỜ SƠN THỬ** danh sách cuối mục 56; Bản 20 Sơn cũng chưa báo kết quả. Bản 22 phải chờ Sơn nói "build"; để dành: bộ nghe Apple, quét cả kho PikPak, chọn thư mục tải.
 - **Từ Bản 21 dựng bằng Xcode 26** (`build.yml`, `thu.yml` đều có bước chọn).
 - **Bản 20** (29/12 17:50, thẻ `ban-20`, commit `76bed83`, CFBundleVersion 20, 56,7 MB, đã mở gói kiểm; Sơn 13:24: "1-2-3-4-5-6-7-8, màu tối. Viết xong đạt thì build luôn"). Gồm mục 52, 53. Releases còn 18, 19, 20. **ĐANG CHỜ SƠN THỬ** danh sách cuối mục 53. Bản 21 phải chờ Sơn nói "build"; để dành: nền Kem, bộ nghe Apple.
@@ -881,3 +881,7 @@ Sơn 13:24 chọn cả tám việc, màu Tối, cho phép dựng ngay khi thử 
 **Để ý, chưa đổi:** phim MP4 đọc qua `SoundCuts` nên địa chỉ là 127.0.0.1, không có `g=`, `media_id` gửi lên luôn là mã bản gốc, kể cả khi lấy tiếng bản nhỏ. Android gửi mã của link đang phát.
 **Sơn 10:46 (số đo thứ hai, bản gốc):** lời dịch "về cơ bản cũng giống nhau" nhưng app PikPak văn phong tự nhiên hơn. Lượt này mở tiếng 1,1 giây; 14,9 giây mới gửi tiếng là vì phim đã có sẵn chữ tới giây 36 từ lần xem trước, app chỉ gửi trước phim 15 giây (đúng thiết kế); chữ sớm hơn lời nói 9,1 giây.
 **Vì sao văn phong khác: CHƯA BIẾT.** Lời gửi lên của mình giống PikPak Android 2.7.1; app PikPak iOS mới hơn có thể gửi thêm mục mà mình chưa thấy. Đừng đoán mục lạ rồi gửi. Hướng đang bàn: (a) dùng kiểu có sẵn "PikPak nghe, app dịch" (có lời gốc, Gemini dịch theo ngữ cảnh); (b) để Gemini chuốt lại câu tiếng Việt của PikPak trong khoảng 9 giây đi trước, câu cũ hiện trước, câu mới thay vào khi kịp; (c) số đo ghi thêm giá trị `name` của chỗ gửi.
+**Sơn 10:55 chốt:** không làm (a), (b); chỉ làm (c) và tìm cách cho khớp bản dịch của PikPak nhất. Sơn sẽ thử trên bản Android.
+**So cách gửi (iOS, `AiSubtitle.java`, PikPak Android 2.7.1):** lời chào giống hệt, chỉ khác `media_id` (iOS gửi mã bản gốc cho mọi phim MP4). Đã sửa: `SoundReader.copy` giữ `g=` của link gốc. "Nghe từ bản gốc" nay bật sẵn.
+**Manh mối đáng theo nhất, CHƯA KIỂM:** chỗ gửi trả về `source_language` và `source_language_detection`; bảng của PikPak iOS hiện "(tiếng phim) >> English" và tải voice model vài chục MB ở đúng chỗ tiếng phim. Có thể app PikPak tự dò tiếng phim trên máy rồi báo cho máy chủ, còn mình để máy chủ tự đoán (`enable_language_identification`). Chưa biết tên mục phải gửi nên chưa gửi gì thêm.
+**Số đo mới (c):** `PikPakTrace.node` ghi giá trị `name`, `source_language`, `source_language_detection`; địa chỉ và mã dài chỉ ghi "có".
