@@ -540,6 +540,7 @@ final class AppleEar: FilmEar, @unchecked Sendable {
                 if let end = Self.ms(range.end), end > seen ?? -1 {
                     seen = end
                     movedAt = Date()
+                    waitsSince = Date()
                 }
                 if let start = Self.ms(range.start), start > sure ?? -1 { sure = start }
             }

@@ -300,7 +300,7 @@ private final class SelfTest {
         await test("trình phát: phụ đề sớm muộn", seconds: 60) { try await self.subtitleOffset() }
         await test("trình phát: cỡ và chỗ phụ đề trong phim", seconds: 120) { try await self.insideSubtitle() }
         await test("trình phát: tự sang tập kế", seconds: 120) { try await self.goesToNext() }
-        await test("iPhone nghe: ghép dòng và báo lỗi", seconds: 150) { try await self.appleEar() }
+        await test("iPhone nghe: ghép dòng và báo lỗi", seconds: 240) { try await self.appleEar() }
         await test("trình phát: màn hình khoá và lặp đoạn", seconds: 120) { try await self.lockScreenAndLoop() }
         await test("bộ dịch: bảng tên riêng") { try await self.fixedNames() }
         await test("bộ dịch gặp mô hình hỏng", seconds: 90) { try await self.geminiTroubles() }
@@ -1399,18 +1399,21 @@ private final class SelfTest {
         guard Array(order.prefix(3)) == ["ja", "ko", "vi"], order.count == 5, AppleSpeech.code(Locale(identifier: "zh-HK")) == "yue", AppleSpeech.code(Locale(identifier: "zh_CN")) == "zh",
               AppleSpeech.code(Locale(identifier: "vi-VN")) == "vi" else { throw Wrong(text: "xếp tiếng sai: \(order)") }
         guard AppleSpeech.isOn else { return "ghép dòng đúng; máy này dưới iOS 26" }
-        guard let url = URL(string: "http://127.0.0.1:8090/chirp.mp4") else { return "" }
+        guard let url = URL(string: "http://127.0.0.1:8090/ja.m4a") else { return "" }
+        guard ((try await URLSession.shared.data(from: url).1) as? HTTPURLResponse)?.statusCode == 200 else { return "ghép dòng đúng; máy này không có giọng để thử" }
+        let length = Int64(try await AVURLAsset(url: url).load(.duration).seconds * 1000)
         let film = HeardFilm(.appleVi, film: "thu-\(UUID())", track: nil, language: "ja") { HeardFilm.Sound(link: PlayLink(url: url)) }
         defer { film.close() }
         let began = Date()
-        while film.problem == nil, film.lines.isEmpty, Date().timeIntervalSince(began) < 80 {
-            film.follow(0, of: 130_000)
+        while film.problem == nil, !film.isFinished || film.isReading, Date().timeIntervalSince(began) < 150 {
+            film.follow(0, of: length)
             try await Task.sleep(for: .milliseconds(200))
         }
         var answer = ""
         do { answer = "dịch được: " + (try await AppleTranslate.shared.translate(["Good morning"], from: "en")[0] ?? "") } catch { answer = "dịch: " + (errorText(error) ?? "\(error)") }
-        guard film.problem != nil || !film.lines.isEmpty else { throw Wrong(text: "chờ mãi không có chữ, không báo lỗi: " + AppleTrace.shared.text()) }
-        return "ghép dòng đúng, câu dài thành: \(parts.map(\.text).joined(separator: " / ")); \(film.problem ?? "nghe được \(film.lines.count) câu"); \(answer) | " + AppleTrace.shared.text().replacingOccurrences(of: "\n", with: " · ")
+        let heard = film.lines.map { "\($0.start)-\($0.end) \($0.text)" }.joined(separator: " | ")
+        guard film.problem != nil || film.isFinished else { throw Wrong(text: "chờ mãi không có chữ, không báo lỗi: \(heard); " + AppleTrace.shared.text()) }
+        return "ghép dòng đúng, câu dài thành: \(parts.map(\.text).joined(separator: " / ")); \(film.problem ?? "nghe được: " + heard); \(answer) | " + AppleTrace.shared.text().replacingOccurrences(of: "\n", with: " · ")
     }
 
     /// Màn hình khoá có đúng tên, giờ; bấm từ đó thì phim nghe theo; lặp đoạn thì quay về đầu đoạn.
