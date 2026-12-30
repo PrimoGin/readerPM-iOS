@@ -555,7 +555,7 @@ final class HeardFilm {
         }
         let newest = had.max(by: { date($0) < date($1) })
         if newest == .pikpakVi { return (.pikpakVi, "") }
-        if newest == .appleVi, AppleSpeech.isOn { return (.appleVi, spoken(.appleVi)) }
+        if let newest, newest.isApple, AppleSpeech.isOn { return (newest, spoken(newest)) }
         guard let first = had.first(where: { !$0.isApple || AppleSpeech.isOn }) else { return nil }
         var language = had.contains(where: \.isJapanese) ? "ja" : ""
         if had.contains(.nano), !spoken(.nano).isEmpty { language = spoken(.nano) }

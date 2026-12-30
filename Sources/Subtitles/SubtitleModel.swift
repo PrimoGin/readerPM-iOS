@@ -121,7 +121,7 @@ final class SubtitleModel {
     @ObservationIgnored private var gaveUp = false
 
     @ObservationIgnored private let catalog: Catalog
-    @ObservationIgnored private let translators: Translators
+    @ObservationIgnored let translators: Translators
     private var cues: [Cue] = []
     /// Mã của từng câu. Câu AI được chèn thêm vào giữa nên không dùng thứ tự làm mã được.
     @ObservationIgnored private var ids: [Int] = []

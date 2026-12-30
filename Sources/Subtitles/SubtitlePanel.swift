@@ -62,12 +62,27 @@ struct SubtitlePanel: View {
                 done()
             }
         }
+        if AppleSpeech.isOn {
+            let isOn = subtitles.heard?.kind == .apple
+            PopRow(icon: "apple.logo", title: "iPhone nghe, \(engineName) dịch", note: "Phim " + HeardFilm.name(of: isOn ? subtitles.heard?.language ?? "" : AppleSpeech.last) + (isOn ? ". Đổi tiếng trong Thêm" : ""), isOn: isOn) {
+                if !isOn { model.hearFilm(.apple) }
+                done()
+            }
+        }
         hear(PickedEar.first, "Máy nghe rồi dịch")
         PopLine()
         PopRow(icon: "doc.text", title: "File phụ đề", value: fileValue, opens: true) { go(.file) }
         PopRow(icon: "textformat.size", title: "Chỉnh chữ", opens: true) { go(.look) }
         PopRow(icon: "ellipsis", title: "Thêm", opens: true) { go(.more) }
         state
+    }
+
+    /// Bộ đang dịch thật; chưa dịch câu nào thì bộ đứng trước mà có khoá.
+    private var engineName: String {
+        let all = subtitles.translators
+        if subtitles.heard?.kind == .apple, let now = subtitles.engine, now != .apple { return now.rawValue }
+        let other: Translators.Engine = all.preferred == .gemini ? .groq : .gemini
+        return (all.hints[all.preferred] == nil && all.hints[other] != nil ? other : all.preferred).rawValue
     }
 
     private var fileValue: String {
@@ -205,7 +220,7 @@ struct SubtitlePanel: View {
 
     /// Máy tự nghe; chưa có mô hình thì bấm để tải.
     private func hear(_ kind: HeardFilm.Kind, _ title: String, _ note: String = "", language: String = "") -> some View {
-        let isOn = subtitles.heard.map { !$0.kind.isPikPak && $0.kind != .appleVi && $0.isVietnamese == (language == "vi") } ?? false
+        let isOn = subtitles.heard.map { !$0.kind.isPikPak && !$0.kind.isApple && $0.isVietnamese == (language == "vi") } ?? false
         let state = kind.isApple ? .ready : SpeechModels.shared.state(kind.model)
         return PopRow(icon: language.isEmpty ? "iphone" : "text.bubble", title: title, note: state == .ready ? note : SpeechScreen.text(state, kind.model),
                       isOn: isOn, downloads: state != .ready) {
