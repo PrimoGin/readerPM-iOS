@@ -4,7 +4,7 @@ Bàn giao cho phiên làm app iPhone. Viết 22/12/2026 11:30. **Đọc mục 0 
 Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ ghi tên secret.
 
 ## 0. Trạng thái
-- **Đã viết sau Bản 22, CHƯA DỰNG:** TinyASR, câu tiếng Nhật dài hơn cho TinyASR và Nano (mục 61); ô tìm SubtitleCat chỉ điền mã phim, "iPhone nghe" không cắt câu giữa từ (mục 60); PikPak nghe và dịch không dính chữ sau dấu câu. Chờ Sơn nói "build".
+- **Đã viết sau Bản 22, CHƯA DỰNG:** TinyASR, câu tiếng Nhật dài hơn cho TinyASR và Nano (mục 61); bộ nghe iPhone chọn được mọi tiếng máy hỗ trợ (mục 62); ô tìm SubtitleCat chỉ điền mã phim, "iPhone nghe" không cắt câu giữa từ (mục 60); PikPak nghe và dịch không dính chữ sau dấu câu. Chờ Sơn nói "build".
 - **Bản mới nhất: Bản 22** (30/12 14:14, thẻ `ban-22`, commit `05deab7`, CFBundleVersion 22, 56,8 MB; Sơn 12:31: "Viết rồi build đi em"). Gồm mục 57 và mục 59 (iPhone nghe và dịch). Releases còn 20, 21, 22. **ĐANG CHỜ SƠN THỬ** danh sách cuối mục 59, và các mục còn lại của Bản 21 (cuối mục 56). Bản 23 phải chờ Sơn nói "build"; để dành: quét cả kho PikPak, chọn thư mục tải, gom menu ⋯ trình duyệt.
 - **Bản 21** (30/12 00:38, thẻ `ban-21`, commit `c0fdb8a`, CFBundleVersion 21, 56,7 MB, SDK iOS 26.2, đã mở gói kiểm; Sơn 29/12 23:21: "Xong thì build luôn mai a test"). Gồm mục 54, 55, 56. Releases còn 19, 20, 21. **ĐANG CHỜ SƠN THỬ** danh sách cuối mục 56; Bản 20 Sơn cũng chưa báo kết quả. Bản 22 phải chờ Sơn nói "build"; để dành: bộ nghe Apple, quét cả kho PikPak, chọn thư mục tải.
 - **Từ Bản 21 dựng bằng Xcode 26** (`build.yml`, `thu.yml` đều có bước chọn).
@@ -921,3 +921,6 @@ Sơn 13:24 chọn cả tám việc, màu Tối, cho phép dựng ngay khi thử 
 **Kiểm:** giả lập macos-15 lượt 52716329528: tải đủ 11 mô hình, TinyASR nghe Nhật và Việt đúng tiếng, đúng chữ chính, các bộ cũ vẫn đạt, mười hai bảng mở được. Dịch cho iPhone thật và "PikPak dịch": lượt 52719726366 đạt.
 **CHƯA thử:** trên iPhone thật (tốc độ, nóng máy, độ đúng với phim thật).
 **Câu tiếng Nhật dài hơn (Sơn nhắc 17:26; Android `2d5c7d8`, mục 15ch bên đó):** TinyASR và Cohere Nano cắt câu tối đa 15 giây thay vì 4 (`SpeechEngine.wantsShort`). SenseVoice, Haas-ja, Moonshine giữ 4 giây. Số đo của Android (chữ sai, 4 → 15 giây, sạch): TinyASR 9,1 → 6,1%, Nano 8,7 → 7,2%, Haas-ja 5,3 → 8,2%. Phim đã nghe bằng hai bộ này phải nghe lại mới thấy khác. Đã đối chiếu Android tới `f7c1d43`. Android bỏ phần màn hình khoá theo ý Sơn; bản iPhone giữ, vì Sơn chưa nói gì về bản iPhone.
+
+## 62. Bộ nghe iPhone: mọi tiếng máy hỗ trợ (Sơn 30/12 18:36: "Bản nghe của iphone anh thấy có nhiều ngôn ngữ khác nữa đấy")
+Trước đây mã tự giới hạn năm tiếng. Nay `AppleSpeech.load` hỏi iOS lúc mở app: `SpeechTranscriber.supportedLocales` trước, tiếng nào không có thì `DictationTranscriber` (bộ đọc chính tả, nhiều tiếng hơn, kém đúng hơn). Danh sách hiện ở Thêm → Phim đang nói, và có trong "Chép số đo". Đầy chỗ giữ tiếng của iOS thì trả bớt tiếng cũ (`AssetInventory.release`). Chỉ iPhone thật mới cho biết danh sách đúng; các nguồn trên mạng nói khác nhau. Đã dịch được cho iPhone thật và thử thẻ trên giả lập (lượt 52741906563).
