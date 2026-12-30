@@ -4,7 +4,7 @@ Bàn giao cho phiên làm app iPhone. Viết 22/12/2026 11:30. **Đọc mục 0 
 Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ ghi tên secret.
 
 ## 0. Trạng thái
-- **Đã viết sau Bản 22, CHƯA DỰNG:** ô tìm SubtitleCat chỉ điền mã phim; "iPhone nghe" không cắt câu giữa từ (mục 60). Chờ Sơn nói "build".
+- **Đã viết sau Bản 22, CHƯA DỰNG:** TinyASR (mục 61); ô tìm SubtitleCat chỉ điền mã phim, "iPhone nghe" không cắt câu giữa từ (mục 60); PikPak nghe và dịch không dính chữ sau dấu câu. Chờ Sơn nói "build".
 - **Bản mới nhất: Bản 22** (30/12 14:14, thẻ `ban-22`, commit `05deab7`, CFBundleVersion 22, 56,8 MB; Sơn 12:31: "Viết rồi build đi em"). Gồm mục 57 và mục 59 (iPhone nghe và dịch). Releases còn 20, 21, 22. **ĐANG CHỜ SƠN THỬ** danh sách cuối mục 59, và các mục còn lại của Bản 21 (cuối mục 56). Bản 23 phải chờ Sơn nói "build"; để dành: quét cả kho PikPak, chọn thư mục tải, gom menu ⋯ trình duyệt.
 - **Bản 21** (30/12 00:38, thẻ `ban-21`, commit `c0fdb8a`, CFBundleVersion 21, 56,7 MB, SDK iOS 26.2, đã mở gói kiểm; Sơn 29/12 23:21: "Xong thì build luôn mai a test"). Gồm mục 54, 55, 56. Releases còn 19, 20, 21. **ĐANG CHỜ SƠN THỬ** danh sách cuối mục 56; Bản 20 Sơn cũng chưa báo kết quả. Bản 22 phải chờ Sơn nói "build"; để dành: bộ nghe Apple, quét cả kho PikPak, chọn thư mục tải.
 - **Từ Bản 21 dựng bằng Xcode 26** (`build.yml`, `thu.yml` đều có bước chọn).
@@ -911,3 +911,12 @@ Sơn 13:24 chọn cả tám việc, màu Tối, cho phép dựng ngay khi thử 
 **Lỗi thấy trong video, đã sửa:** câu bị cắt giữa từ, mất chữ đơn ở chỗ nối hai khúc nghe. `AppleSpeech.Joiner` giữ câu dở chờ khúc sau, chỉ cắt ở đầu từ (`NLTokenizer`), câu dở chưa tính là đã nghe.
 **SubtitleCat:** ô tìm điền cả tên file nên không ra kết quả; nay có mã phim thì chỉ điền mã (`SubtitleCat.words`), như Android.
 **Kiểm trên giả lập:** lượt 52711416776 (iPhone nghe, mã phim, SubtitleCat, PikPak dịch) đạt.
+
+## 61. TinyASR như bản Android (Sơn 30/12 15:53: "Bên android mới thêm tiny, kiểm tra xem bản mình có cần thêm gì thì sửa 1 thể")
+**Đối chiếu Android tới `c18a5ca` (bản thử `3c6c090`, mục 15ca–15cf bên đó):** các việc còn lại của bản thử đó (tai nghe và màn hình khoá, phụ đề trang web, lặp đoạn, bộ lọc ghép file con, nút x) là chép từ iPhone sang, bên này đã có. Thiếu hai thứ: TinyASR, và dấu cách khi PikPak nối hai khúc ("này,người").
+**Dựng:** `scripts/tinyasr.sh` (chạy sau `python.sh`), Rust, ghim commit `c2e03f2`, cùng miếng vá bộ dò giọng như Android, ra `Vendor/TinyAsr.xcframework` (thư viện tĩnh, iPhone + giả lập). Có cache trên Actions.
+**Mô hình:** 5 gói `tinyasr-*` trên `asr-models`, mỗi gói khoảng 40–45 MB kèm phần nhận tiếng (`lid.bin`) và Silero. Mã băm lấy theo `ModelPack.java`.
+**Mã:** `Speech/TinyEars.swift` (`TinyRecognizer`, `TinyLanguage`, `FilmTally`), kiểu `HeardFilm.Kind.tiny`. Chưa biết tiếng phim thì câu nằm chờ trong `Hearer.held`, chốt tiếng xong nghe bù, không mất câu; phần đang chờ chưa tính là đã nghe. Nhận ra tiếng chưa có gói: đổi sang bộ đã tải nghe được, không có thì báo tên gói cần tải. Bảng tên riêng của phim đưa vào cho nó viết đúng.
+**"Máy nghe rồi dịch" (`PickedEar.first`):** chọn TinyASR thì chạy thẳng bằng TinyASR; chọn iPhone mà chưa tải SenseVoice thì chạy thẳng bằng bộ nghe iPhone rồi Gemini hoặc Groq dịch.
+**Kiểm:** giả lập macos-15 lượt 52716329528: tải đủ 11 mô hình, TinyASR nghe Nhật và Việt đúng tiếng, đúng chữ chính, các bộ cũ vẫn đạt, mười hai bảng mở được. Dịch cho iPhone thật và "PikPak dịch": lượt 52719726366 đạt.
+**CHƯA thử:** trên iPhone thật (tốc độ, nóng máy, độ đúng với phim thật).
