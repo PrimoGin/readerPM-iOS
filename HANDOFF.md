@@ -4,7 +4,7 @@ Bàn giao cho phiên làm app iPhone. Viết 22/12/2026 11:30. **Đọc mục 0 
 Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ ghi tên secret.
 
 ## 0. Trạng thái
-- **DANH SÁCH BẢN 24 (Sơn 30/12 22:22, chưa viết, chờ bàn rồi mới làm): mục 64.**
+- **ĐANG DỰNG BẢN 24** (Sơn 30/12 22:49: "Bên android đưa haasja lên rồi, em check, viết và build"). Gồm mục 65.
 - **Bản mới nhất: Bản 23** (30/12 22:07, thẻ `ban-23`, commit `eb3d5d6`, CFBundleVersion 23, 57,3 MB, đã mở gói kiểm; Sơn 21:35: "Build"). Gồm mục 60–63: TinyASR, câu dài hơn cho TinyASR và Nano, dòng "iPhone nghe, Gemini dịch", mọi tiếng iPhone hỗ trợ, "iPhone nghe" không cắt giữa từ, SubtitleCat chỉ điền mã phim, PikPak hết dính chữ. Releases còn 21, 22, 23. **ĐANG CHỜ SƠN THỬ:** so bốn kiểu trên cùng đoạn phim Nhật, đổi tiếng ở bộ nghe iPhone, chép số đo, tìm SubtitleCat. Bản 24 phải chờ Sơn nói "build"; để dành: quét cả kho PikPak, chọn thư mục tải, gom menu ⋯ trình duyệt, Moonshine Hàn, Trung, Việt.
 - **Bản 22** (30/12 14:14, thẻ `ban-22`, commit `05deab7`, CFBundleVersion 22, 56,8 MB; Sơn 12:31: "Viết rồi build đi em"). Gồm mục 57 và mục 59 (iPhone nghe và dịch). Releases còn 20, 21, 22. **ĐANG CHỜ SƠN THỬ** danh sách cuối mục 59, và các mục còn lại của Bản 21 (cuối mục 56). Bản 23 phải chờ Sơn nói "build"; để dành: quét cả kho PikPak, chọn thư mục tải, gom menu ⋯ trình duyệt.
 - **Bản 21** (30/12 00:38, thẻ `ban-21`, commit `c0fdb8a`, CFBundleVersion 21, 56,7 MB, SDK iOS 26.2, đã mở gói kiểm; Sơn 29/12 23:21: "Xong thì build luôn mai a test"). Gồm mục 54, 55, 56. Releases còn 19, 20, 21. **ĐANG CHỜ SƠN THỬ** danh sách cuối mục 56; Bản 20 Sơn cũng chưa báo kết quả. Bản 22 phải chờ Sơn nói "build"; để dành: bộ nghe Apple, quét cả kho PikPak, chọn thư mục tải.
@@ -945,3 +945,13 @@ Trước đó phải vào Máy nghe bằng → iPhone. Nay có dòng riêng ở 
 **3. TinyASR sót chữ ở phim Nhật (thấy khi đọc Android 15cj, 15ck; Bản 23 ĐANG BỊ).** Phim thật của Sơn, mốc là Cohere Nano: kiểu cắt 15 giây như Bản 23 chỉ được 47% số chữ. Android thêm `TalkCut` (nghe cả câu và từng mẩu 1,2–3 giây, lấy bản nhiều chữ hơn 15%) được 72%, vẫn kém Nano. Chép `TalkCut.java` + `AutoSub.hearTalk` sang, đổi khoá cất để tự nghe lại.
 **4. Nút "Lưu phụ đề hiện có"** (Android 15ci): lưu phụ đề AI ra file .srt lúc đang nghe dở, gồm bản gốc và bản dịch. Tiện để so hai bộ nghe. Sơn chưa chọn cho iPhone.
 **Để dành từ trước:** quét cả kho PikPak, chọn thư mục tải về và giới hạn bộ nhớ tạm, gom menu ⋯ trình duyệt, Moonshine Hàn, Trung, Việt.
+
+## 65. Bản 24: Haas-ja 1.5, báo bản mới của mô hình, TinyASR nghe từng mẩu, lưu phụ đề (Sơn 30/12 22:49)
+Đối chiếu Android tới `17fb65c` (15ci–15cm bên đó). **Thay đề xuất ở mục 64:** Android đã làm danh sách chung theo mẫu riêng, tên `models.json` (`docs/MO-HINH.md` bên đó); bên này theo đúng mẫu ấy.
+**Haas-ja 1.5:** `SpeechModel.own` có hai bản (số 2 v1.5, số 1 v1.0). v1.5 ở thư mục con `models/haas/v1.5`, tải 320 MB, trên máy 377 MB, encoder 4 bit gọi file `.weights` cạnh nó. Câu tối đa 15 giây; v1.0 vẫn 4 giây. Máy còn v1.0 thì dùng tiếp tới khi bấm Cập nhật.
+**Chọn Haas-ja hay Moonshine thì nghe luôn như tiếng Nhật** (`PickedEar.first`), không cần SenseVoice, như Android.
+**`Speech/ModelNews.swift`:** đọc `models.json` lúc mở app và mở màn Mô hình nghe, cách nhau ít nhất 12 giờ. Bản cùng bộ tên file thì hiện nút Cập nhật; khác tên file (kiểu mới) hoặc `ios` lớn hơn số bản app thì chỉ báo "cần lên bản app mới". `app` trong danh sách là số bản Android, bên này bỏ qua. Tải xong, đúng SHA-256 mới xoá bản cũ; đang tải vẫn nghe được bằng bản cũ (`editions`).
+**TinyASR tiếng Nhật:** `TalkCut` chép từ Android. Phim đã nghe bằng TinyASR hay Haas-ja 1.0 tự nghe lại (đổi khoá cất trong `HeardFilm.file`).
+**Lưu phụ đề hiện có:** Thêm → Lưu phụ đề hiện có, ghi `MÃ[.dang-do].bộ-nghe.goc.srt` và `.vi.srt` vào thư mục Phu de; file `.dang-do.` không tự mở theo phim.
+**Kiểm (macos-15, lượt 52785951197):** cập nhật từ v1.0 giả lên v1.5 thật, đọc danh sách chung thật, từ chối mục sai; Haas-ja 1.5 nghe đúng cả ba câu, app dùng 473 MB RAM trên giả lập; các bộ nghe khác vẫn đạt; mười hai bảng mở được.
+**CHƯA thử:** trên iPhone thật; phim thật; danh sách chung hiện đang trống nên nút Cập nhật mới thử với Haas-ja 1.0 → 1.5.
