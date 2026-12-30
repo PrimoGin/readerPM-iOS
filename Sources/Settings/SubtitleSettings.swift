@@ -53,10 +53,11 @@ struct SubtitleSettings: View {
 
     private var ears: [SettingChoice<String>.Option] {
         [(HeardFilm.Kind.foreign, "Nghe được nhiều thứ tiếng"),
+         (.apple, "Có sẵn trong iPhone. Phim Nhật, Trung, Hàn, Anh, Quảng Đông"),
          (.nano, "Ít bịa chữ nhất. Phim Nhật, Hàn, Anh, Việt; cần khoảng 1,5 GB RAM"),
          (.haas, "Chỉ phim Nhật, cần khoảng 1,2 GB RAM"),
          (.moonshine, "Chỉ phim Nhật, nhẹ và nhanh nhất")]
-            .filter { $0.0 == .foreign || $0.0.rawValue == ear || $0.0.model.isReady }
+            .filter { $0.0 == .foreign || $0.0.rawValue == ear || $0.0.isReady }
             .map { .init(value: $0.0.rawValue, name: $0.0.ear, note: $0.1) }
     }
 }

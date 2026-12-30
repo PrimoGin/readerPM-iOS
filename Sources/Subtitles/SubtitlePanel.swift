@@ -55,6 +55,13 @@ struct SubtitlePanel: View {
             done()
         }
         if isPikPak { cloud(.pikpakVi, "PikPak nghe và dịch") }
+        if AppleSpeech.isOn {
+            let isOn = subtitles.heard?.kind == .appleVi
+            PopRow(icon: "apple.logo", title: "iPhone nghe và dịch", value: HeardFilm.name(of: isOn ? subtitles.heard?.language ?? "" : AppleSpeech.last), isOn: isOn) {
+                if !isOn { model.hearFilm(.appleVi) }
+                done()
+            }
+        }
         hear(.foreign, "Máy nghe rồi dịch")
         PopLine()
         PopRow(icon: "doc.text", title: "File phụ đề", value: fileValue, opens: true) { go(.file) }
@@ -136,7 +143,7 @@ struct SubtitlePanel: View {
         if subtitles.canTranslate {
             if !subtitles.isTranslatedByPikPak { toggle("character.bubble", "Dịch sang tiếng Việt", $words.translates) }
             if subtitles.isTranslatedByPikPak || subtitles.translates { toggle("text.below.photo", "Hiện cả tiếng gốc", $words.showsOriginal) }
-            if subtitles.translates && !subtitles.isTranslatedByPikPak {
+            if subtitles.translates && !subtitles.isTranslatedByPikPak && subtitles.heard?.kind != .appleVi {
                 PopRow(icon: "character.book.closed", title: "Bảng tên riêng", value: subtitles.names.isEmpty ? "" : "\(subtitles.names.count)", action: names)
             }
         } else { small(explanation) }
@@ -144,19 +151,22 @@ struct SubtitlePanel: View {
         if let heard = subtitles.heard, !heard.isVietnamese, !heard.kind.isPikPak { spoken(heard) }
         PopRow(icon: "ear", title: "Máy nghe bằng", value: PickedEar.kind.ear, opens: true) { go(.ear) }
         hear(PickedEar.vietnamese, "Phim nói tiếng Việt", "Hiện lời nói thành chữ")
+        if subtitles.heard?.kind.isApple == true { copyTrace { AppleTrace.shared.text() } }
         if isPikPak {
             cloud(.pikpak, "PikPak nghe, app dịch", "Dịch bằng Gemini hoặc Groq, dùng được bảng tên riêng")
             toggle("waveform.badge.magnifyingglass", "Nghe từ bản gốc", Binding(get: { sendsOriginal }, set: {
                 sendsOriginal = $0
                 model.voiceSourceChanged()
             }), "PikPak nghe tiếng của phim gốc thay cho bản nhỏ. Tốn mạng hơn")
-            if subtitles.heard?.kind.isPikPak == true {
-                PopRow(icon: copied ? "checkmark" : "doc.on.doc", title: copied ? "Đã chép số đo" : "Chép số đo", note: "Chữ về nhanh hay chậm") {
-                    UIPasteboard.general.string = PikPakTrace.shared.text()
-                    copied = true
-                }
-            }
+            if subtitles.heard?.kind.isPikPak == true { copyTrace { PikPakTrace.shared.text() } }
             small("PikPak nghe cần Premium, có hạn mức mỗi tháng, gửi lên khoảng 115 MB mỗi giờ phim.")
+        }
+    }
+
+    private func copyTrace(_ text: @escaping () -> String) -> some View {
+        PopRow(icon: copied ? "checkmark" : "doc.on.doc", title: copied ? "Đã chép số đo" : "Chép số đo", note: "Chữ về nhanh hay chậm") {
+            UIPasteboard.general.string = text()
+            copied = true
         }
     }
 
@@ -171,6 +181,7 @@ struct SubtitlePanel: View {
 
     @ViewBuilder private var ears: some View {
         ear(.foreign, "Nghe được nhiều thứ tiếng")
+        if AppleSpeech.isOn { ear(.apple, "Có sẵn trong iPhone, không tốn RAM của app. Phim Nhật, Trung, Hàn, Anh, Quảng Đông") }
         ear(.nano, "Ít bịa chữ nhất. Phim Nhật, Hàn, Anh, Việt; cần khoảng 1,5 GB RAM")
         ear(.haas, "Chỉ phim Nhật, cần khoảng 1,2 GB RAM")
         ear(.moonshine, "Chỉ phim Nhật, nhẹ và nhanh nhất")
@@ -179,7 +190,7 @@ struct SubtitlePanel: View {
 
     /// Một bộ nghe: chưa có thì bấm để tải, có rồi thì chọn và dùng luôn cho phim đang nghe.
     private func ear(_ kind: HeardFilm.Kind, _ note: String) -> some View {
-        let state = SpeechModels.shared.state(kind.model)
+        let state = kind.isApple ? .ready : SpeechModels.shared.state(kind.model)
         return PopRow(icon: "waveform", title: kind.ear, note: state == .ready ? note : SpeechScreen.text(state, kind.model),
                       isOn: picked == kind.rawValue, downloads: state != .ready) {
             whenReady(kind) {
@@ -193,7 +204,7 @@ struct SubtitlePanel: View {
 
     /// Máy tự nghe; chưa có mô hình thì bấm để tải.
     private func hear(_ kind: HeardFilm.Kind, _ title: String, _ note: String = "") -> some View {
-        let isOn = subtitles.heard.map { !$0.kind.isPikPak && $0.isVietnamese == (kind != .foreign) } ?? false
+        let isOn = subtitles.heard.map { !$0.kind.isPikPak && $0.kind != .appleVi && $0.isVietnamese == (kind != .foreign) } ?? false
         let state = SpeechModels.shared.state(kind.model)
         return PopRow(icon: kind == .foreign ? "iphone" : "text.bubble", title: title, note: state == .ready ? note : SpeechScreen.text(state, kind.model),
                       isOn: isOn, downloads: state != .ready) {
@@ -205,6 +216,7 @@ struct SubtitlePanel: View {
     }
 
     private func whenReady(_ kind: HeardFilm.Kind, _ use: () -> Void) {
+        if kind.isApple { return use() }
         switch SpeechModels.shared.state(kind.model) {
         case .ready: use()
         case .missing, .failed: SpeechModels.shared.download(kind.model)
@@ -226,7 +238,7 @@ struct SubtitlePanel: View {
         let isFixed = heard.isFixed || heard.kind.isJapanese
         let known = heard.language.isEmpty ? "" : HeardFilm.name(of: heard.language)
         return Menu {
-            Button("Tự nhận") { speak("") }
+            if !heard.kind.isApple { Button("Tự nhận") { speak("") } }
             ForEach(["ja", "zh", "yue", "ko", "en"], id: \.self) { code in
                 Button { speak(code) } label: {
                     if isFixed && heard.language == code { Label(HeardFilm.name(of: code), systemImage: "checkmark") } else { Text(HeardFilm.name(of: code)) }

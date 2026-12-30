@@ -43,6 +43,7 @@ struct PlayerView: View {
                 if locked && showsUnlock { unlockButton.transition(.opacity) }
             }
         }
+        .asksForAppleTranslate()
         .overlayPreferenceValue(PanelSpots.self) { spots in
             GeometryReader { room in
                 if let panel, model.error == nil, !model.isFloating, model.upNext == nil {

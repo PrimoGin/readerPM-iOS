@@ -80,6 +80,7 @@ targets:
             UTTypeTagSpecification: { public.filename-extension: [rmvb, rm], public.mime-type: [application/vnd.rn-realmedia-vbr] }
         NSLocalNetworkUsageDescription: readerPM cần vào mạng nhà để mở phim trên NAS.
         NSCameraUsageDescription: Trang web anh đang mở muốn dùng máy ảnh.
+        NSSpeechRecognitionUsageDescription: Nghe tiếng phim ngay trên iPhone để làm phụ đề.
         NSMicrophoneUsageDescription: Trang web anh đang mở muốn dùng micro.
         NSLocationWhenInUseUsageDescription: Trang web anh đang mở muốn biết vị trí.
         NSPhotoLibraryAddUsageDescription: Lưu ảnh từ trang web vào app Ảnh.

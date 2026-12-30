@@ -336,6 +336,7 @@ final class SubtitleModel {
         select(nil)
         defer { if let beside, heard != nil { compare(with: beside) } }
         guard let soundSource, !film.isEmpty else { return }
+        if kind == .appleVi { AppleTranslate.shared.restart() }
         // Hai nguồn tiếng cất riêng, để bật qua tắt lại là so được ngay.
         let name = kind.isPikPak && Options.sendsOriginal ? film + "|goc" : film
         let new = HeardFilm(kind, film: name, track: track, language: language, fixed: fixed, voice: pikPakVoice, source: soundSource)
@@ -359,6 +360,13 @@ final class SubtitleModel {
     /// Anh chọn phim nói tiếng gì; trống là để máy tự nhận.
     func speak(_ code: String) {
         guard let now = heard, !now.isVietnamese else { return }
+        if now.kind.isApple {
+            // Bộ nghe của iPhone không tự nhận ra tiếng: anh chọn tiếng nào thì nghe tiếng đó.
+            guard AppleSpeech.languages.contains(code) else { return }
+            AppleSpeech.last = code
+            now.speak(code)
+            return startTranslating()
+        }
         if now.kind != .foreign { hear(.foreign) }
         HeardFilm.forget(film, track, keeping: code)
         heard?.speak(code)
@@ -511,9 +519,14 @@ final class SubtitleModel {
             // Trong lúc chờ dịch, câu AI mới có thể chen vào giữa: nhớ mã câu, đừng nhớ thứ tự.
             let keys = batch.map { ids[$0] }
             do {
-                let result = try await translators.translate(
-                    context: Array(context.suffix(6)), lines: lines, source: language, heard: heard != nil,
-                    names: NameList.needed(names, in: lines))
+                let result: (lines: [String?], engine: Translators.Engine)
+                if let heard, heard.kind == .appleVi {
+                    result = (try await AppleTranslate.shared.translate(lines, from: heard.language), .apple)
+                } else {
+                    result = try await translators.translate(
+                        context: Array(context.suffix(6)), lines: lines, source: language, heard: heard != nil,
+                        names: NameList.needed(names, in: lines))
+                }
                 guard !Task.isCancelled else { return }
                 for (k, i) in keys.enumerated() {
                     if let text = result.lines[k] {

@@ -19,10 +19,13 @@ final class HeardFilm {
         case pikpak = "ai-pikpak"
         /// PikPak vừa nghe vừa dịch sang tiếng Việt, không tốn lượt Gemini.
         case pikpakVi = "ai-pikpak-vi"
+        /// Bộ nghe có sẵn của iPhone; `appleVi` thì dịch luôn bằng bộ dịch của iPhone.
+        case apple = "ai-apple"
+        case appleVi = "ai-apple-vi"
 
         var model: SpeechModel {
             switch self {
-            case .foreign, .pikpak, .pikpakVi: return .senseVoice
+            case .foreign, .pikpak, .pikpakVi, .apple, .appleVi: return .senseVoice
             case .vietnamese: return .vietnamese
             case .moonshine: return .moonshine
             case .haas: return .haas
@@ -31,7 +34,8 @@ final class HeardFilm {
         }
 
         /// Dùng được ngay: đã tải mô hình, hoặc không cần mô hình.
-        @MainActor var isReady: Bool { isPikPak || SpeechModels.shared.isReady(model) }
+        @MainActor var isReady: Bool { isApple ? AppleSpeech.isOn : isPikPak || SpeechModels.shared.isReady(model) }
+        var isApple: Bool { self == .apple || self == .appleVi }
         var isPikPak: Bool { self == .pikpak || self == .pikpakVi }
         var isJapanese: Bool { self == .moonshine || self == .haas }
         var isHeavy: Bool { self == .haas || self == .nano }
@@ -44,6 +48,7 @@ final class HeardFilm {
             case .moonshine, .haas: return language == "ja"
             // Phim Trung để SenseVoice: lúc nhạc to nó nghe đúng hơn Nano (đo 24/12).
             case .nano: return ["ja", "ko", "en", "vi"].contains(language)
+            case .apple, .appleVi: return AppleSpeech.languages.contains(language)
             }
         }
 
@@ -57,6 +62,8 @@ final class HeardFilm {
             case .nano: return "Cohere Nano"
             case .pikpak: return "PikPak"
             case .pikpakVi: return "PikPak nghe và dịch"
+            case .apple: return "iPhone"
+            case .appleVi: return "iPhone nghe và dịch"
             }
         }
     }
@@ -156,6 +163,10 @@ final class HeardFilm {
         if kind == .nano || (kind == .foreign && fixed) {
             language = known
             isFixed = fixed
+        }
+        if kind.isApple {
+            language = AppleSpeech.languages.contains(known) ? known : AppleSpeech.last
+            isFixed = true
         }
         load()
     }
@@ -329,6 +340,17 @@ final class HeardFilm {
                         Task { @MainActor in if self?.ear == own { self?.received(event) } }
                     })
                 }
+                if hearer == nil, kind.isApple {
+                    ear += 1
+                    let own = ear
+                    AppleTrace.shared.begin("\(kind == .appleVi ? "nghe và dịch" : "chỉ nghe"), \(Self.name(of: language)), bắt đầu ở giây \(place / 1000) của phim")
+                    hearer = AppleSpeech.ear(language, told: { [weak self] text in
+                        Task { @MainActor in if self?.ear == own { self?.quota = text } }
+                    }, report: { [weak self] event in
+                        Task { @MainActor in if self?.ear == own { self?.received(event) } }
+                    })
+                    if hearer == nil { throw NasError("Bộ nghe của iPhone cần iOS 26 trở lên.") }
+                }
                 if hearer == nil {
                     let denoises = UserDefaults.standard.object(forKey: "ai.denoise") as? Bool ?? true
                     if kind.isHeavy { PickedEar.heavy(true) }
@@ -495,7 +517,7 @@ final class HeardFilm {
 
     /// Anh vừa chỉ lại tiếng phim: bỏ phần các bộ kia nghe theo tiếng sai, để lần sau mở lại không dùng nhầm.
     static func forget(_ film: String, _ track: Int32?, keeping language: String) {
-        for kind in [Kind.moonshine, .haas, .nano, .pikpak, .pikpakVi] where !(kind.isJapanese && language == "ja") {
+        for kind in [Kind.moonshine, .haas, .nano, .pikpak, .pikpakVi, .apple, .appleVi] where !(kind.isJapanese && language == "ja") {
             try? FileManager.default.removeItem(at: file(kind, film, track))
         }
     }
@@ -520,11 +542,17 @@ final class HeardFilm {
         let had = Kind.allCases.filter { FileManager.default.fileExists(atPath: file($0, film, nil).path) }
         // Lần gần nhất để PikPak dịch: mở lại đúng bản đó, đừng đổi sang bộ nghe khác rồi nghe lại từ đầu.
         func date(_ kind: Kind) -> Date { (try? FileManager.default.attributesOfItem(atPath: file(kind, film, nil).path)[.modificationDate] as? Date) ?? .distantPast }
-        if had.max(by: { date($0) < date($1) }) == .pikpakVi { return (.pikpakVi, "") }
-        guard let first = had.first else { return nil }
+        func spoken(_ kind: Kind) -> String {
+            guard let data = try? Data(contentsOf: file(kind, film, nil)), let saved = try? JSONDecoder().decode(Saved.self, from: data) else { return "" }
+            return saved.language
+        }
+        let newest = had.max(by: { date($0) < date($1) })
+        if newest == .pikpakVi { return (.pikpakVi, "") }
+        if newest == .appleVi, AppleSpeech.isOn { return (.appleVi, spoken(.appleVi)) }
+        guard let first = had.first(where: { !$0.isApple || AppleSpeech.isOn }) else { return nil }
         var language = had.contains(where: \.isJapanese) ? "ja" : ""
-        if had.contains(.nano), let data = try? Data(contentsOf: file(.nano, film, nil)),
-           let saved = try? JSONDecoder().decode(Saved.self, from: data) { language = saved.language }
+        if had.contains(.nano), !spoken(.nano).isEmpty { language = spoken(.nano) }
+        if language.isEmpty, had.contains(.apple) { language = spoken(.apple) }
         if language.isEmpty { return (first, "") }
         if language == "vi" { return (PickedEar.vietnamese, "vi") }
         return (PickedEar.best(for: language), language)

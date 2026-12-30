@@ -554,7 +554,7 @@ final class PlayerModel: NSObject, Identifiable {
             PikPakTrace.shared.note("chờ quá 6 giây nên cho phim chạy trước")
             return stopWaiting(plays: true)
         }
-        let most: Int64 = kind == .pikpakVi ? 2500 : kind == .pikpak ? 12_000 : 60_000
+        let most: Int64 = kind == .pikpakVi ? 2500 : kind == .pikpak ? 12_000 : kind?.isApple == true ? 10_000 : 60_000
         let need = duration > 0 ? min(most, max(0, duration - position - 5000)) : most
         let ready = min(need, subtitles.ready(from: position))
         if ready >= need || (kind == .pikpakVi && subtitles.heard?.hasWords(after: position) == true) {

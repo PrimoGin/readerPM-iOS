@@ -248,7 +248,7 @@ enum PickedEar {
         set { UserDefaults.standard.set(newValue.rawValue, forKey: key) }
     }
 
-    static let all: [HeardFilm.Kind] = [.foreign, .nano, .haas, .moonshine]
+    static let all: [HeardFilm.Kind] = [.foreign, .apple, .nano, .haas, .moonshine]
 
     /// Bộ nghe đã chọn, nếu nghe được tiếng này và đã tải; không thì SenseVoice.
     static func best(for language: String) -> HeardFilm.Kind {

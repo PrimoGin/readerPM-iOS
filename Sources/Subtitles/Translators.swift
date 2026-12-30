@@ -9,7 +9,10 @@ final class Translators {
     enum Engine: String, CaseIterable, Identifiable {
         case gemini = "Gemini"
         case groq = "Groq"
+        /// Bộ dịch của iPhone chỉ đi với "iPhone nghe và dịch", không có khoá nên không nằm trong danh sách chọn.
+        case apple = "iPhone"
 
+        static let allCases: [Engine] = [.gemini, .groq]
         var id: String { rawValue }
         fileprivate var keyName: String { self == .groq ? GroqClient.keyName : GeminiClient.keyName }
         var keyPage: String { self == .groq ? "console.groq.com/keys" : "aistudio.google.com/apikey" }
@@ -62,6 +65,8 @@ final class Translators {
             let models = try await gemini.findModels()
             let out = try await gemini.translate(context: [], lines: line, source: "en", heard: false)
             return "Dùng được. Câu thử: “\(out[0] ?? "")”\nMô hình: \(models)"
+        case .apple:
+            return try await AppleTranslate.shared.translate(line, from: "en")[0] ?? ""
         }
     }
 
@@ -76,6 +81,7 @@ final class Translators {
             switch engine {
             case .gemini: return try await gemini.translate(context: context, lines: lines, source: source, heard: heard, names: names)
             case .groq: return try await groq.translate(context: context, lines: lines, source: source, heard: heard, names: names)
+            case .apple: return try await AppleTranslate.shared.translate(lines, from: source)
             }
         }
     }
