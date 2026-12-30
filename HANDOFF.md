@@ -4,8 +4,7 @@ Bàn giao cho phiên làm app iPhone. Viết 22/12/2026 11:30. **Đọc mục 0 
 Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ ghi tên secret.
 
 ## 0. Trạng thái
-- **Đã viết sau Bản 21, CHƯA DỰNG:** PikPak nghe và dịch mở nhanh hơn, có câu đầu là phim chạy, gửi đúng mã bản phim, số đo ghi máy dịch và tiếng phim (mục 57). Chờ Sơn thử nốt Bản 21 và nói "build".
-- **Đang bàn:** thêm bộ nghe và bộ dịch của Apple để gần với PikPak iPhone (mục 58). Chưa viết.
+- **ĐANG DỰNG BẢN 22** (Sơn 30/12 12:31: "Viết rồi build đi em"). Gồm mục 57 (PikPak nghe và dịch mở nhanh hơn, có câu đầu là phim chạy, gửi đúng mã bản phim, "Nghe từ bản gốc" bật sẵn) và mục 59 (iPhone nghe và dịch).
 - **Bản mới nhất: Bản 21** (30/12 00:38, thẻ `ban-21`, commit `c0fdb8a`, CFBundleVersion 21, 56,7 MB, SDK iOS 26.2, đã mở gói kiểm; Sơn 29/12 23:21: "Xong thì build luôn mai a test"). Gồm mục 54, 55, 56. Releases còn 19, 20, 21. **ĐANG CHỜ SƠN THỬ** danh sách cuối mục 56; Bản 20 Sơn cũng chưa báo kết quả. Bản 22 phải chờ Sơn nói "build"; để dành: bộ nghe Apple, quét cả kho PikPak, chọn thư mục tải.
 - **Từ Bản 21 dựng bằng Xcode 26** (`build.yml`, `thu.yml` đều có bước chọn).
 - **Bản 20** (29/12 17:50, thẻ `ban-20`, commit `76bed83`, CFBundleVersion 20, 56,7 MB, đã mở gói kiểm; Sơn 13:24: "1-2-3-4-5-6-7-8, màu tối. Viết xong đạt thì build luôn"). Gồm mục 52, 53. Releases còn 18, 19, 20. **ĐANG CHỜ SƠN THỬ** danh sách cuối mục 53. Bản 21 phải chờ Sơn nói "build"; để dành: nền Kem, bộ nghe Apple.
@@ -893,3 +892,12 @@ Sơn 13:24 chọn cả tám việc, màu Tối, cho phép dựng ngay khi thử 
 **Thấy trong video:** PikPak iOS ra lời khác hẳn PikPak Android và readerPM Android: chia câu khác, cuối câu không có dấu chấm, câu đầy đủ hơn nhưng có câu lệch nghĩa. readerPM iOS dùng máy chủ của bản Android nên không thể giống PikPak iOS.
 **Giả thuyết, CHƯA KIỂM:** PikPak iOS nghe và dịch trên máy: bảng của nó tải "voice model" và tải cả hai đầu ("Downloading... >> English"), giống bộ nghe `SpeechTranscriber` và bộ dịch `Translation` của Apple. Trái với giả thuyết: Sơn báo app PikPak nặng thêm vài chục MB, mà mô hình của Apple do hệ thống giữ chung. Cách kiểm: Cài đặt iPhone, Ứng dụng, Dịch, xem ngôn ngữ đã tải; hoặc bật chế độ máy bay với phim đã tải trong PikPak.
 **Đang bàn cho Bản 22:** thêm bộ nghe và bộ dịch của Apple vào readerPM (nay dựng bằng Xcode 26 nên làm được). `SpeechTranscriber` có tiếng Nhật, Trung, Hàn, Anh, Quảng Đông; không chạy trên giả lập, phải thử trên máy Sơn. `TranslationSession(installedSource:target:)` dùng được từ iOS 26. Không tốn hạn mức PikPak hay lượt Gemini, dùng được cho mọi nguồn phim.
+
+## 59. "iPhone nghe và dịch" bằng bộ có sẵn của Apple (Sơn 30/12 12:31, có trong Bản 22)
+**File mới:** `Speech/AppleEar.swift` (bộ nghe, ghép dòng, nhật ký `AppleTrace`), `Subtitles/AppleTranslate.swift` (bộ dịch và chỗ mở bảng tải gói dịch của iOS). Chỉ hiện từ iOS 26.
+**Hai kiểu mới của `HeardFilm.Kind`:** `appleVi` (nghe và dịch đều bằng iPhone, dòng riêng ở trang đầu thẻ Phụ đề) và `apple` (chỉ nghe, dịch bằng Gemini hoặc Groq, nằm trong "Máy nghe bằng").
+**Bộ nghe:** `SpeechTranscriber` lấy tiếng từ `SoundReader` như mọi bộ khác, giờ tính theo mẫu tiếng để các khúc nối khít. Mô hình tải qua `AssetInventory`, phần trăm hiện ở dòng trạng thái. Nghe chậm hơn mạng quá 60 giây thì dừng đọc. **Không tự nhận ra tiếng:** nhớ tiếng chọn lần gần nhất (`ai.appleTieng`, đầu tiên là tiếng Nhật), đổi ở Thêm → Phim đang nói. Bộ nghe đòi quyền nhận dạng giọng nói thì xin một lần rồi nghe lại.
+**Bộ dịch:** `TranslationSession(installedSource:target:)`, dịch từng câu, không đọc câu trước. Chưa có gói dịch thì mở bảng tải của iOS (`prepareTranslation` qua `translationTask`, gắn ở màn trình phát).
+**Kiểm trên giả lập iOS 26.2:** ghép dòng đúng; giả lập không có bộ nghe và bộ dịch thì báo rõ, không treo; mười hai bảng mở được; PikPak dịch, đọc trước tiếng, tiếng MP4 (1,0 giây trên macos-15) đạt. Bài "tiếng MP4" trên máy Intel hỏng (2,9 và 3,3 giây so với mốc 2,5) chỉ vì máy chậm.
+**CHƯA THỬ ĐƯỢC, chỉ có trên máy thật:** nghe ra chữ, giờ của chữ, tốc độ, tải mô hình và gói dịch, chất lượng dịch, có giống PikPak iOS không.
+**Nhờ Sơn thử theo thứ tự:** (1) đúng đoạn phim trong video 12:27, thẻ Phụ đề → iPhone nghe và dịch, có bảng tải của Apple thì bấm tải; (2) so với PikPak iPhone; (3) Thêm → Chép số đo, gửi lại; (4) tua xa rồi xem chữ có ra tiếp và đúng giờ không; (5) PikPak nghe và dịch, chép số đo (có tên máy dịch và tiếng phim); (6) phim nói tiếng khác: Thêm → Phim đang nói.

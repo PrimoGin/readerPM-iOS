@@ -57,7 +57,7 @@ struct SubtitlePanel: View {
         if isPikPak { cloud(.pikpakVi, "PikPak nghe và dịch") }
         if AppleSpeech.isOn {
             let isOn = subtitles.heard?.kind == .appleVi
-            PopRow(icon: "apple.logo", title: "iPhone nghe và dịch", value: HeardFilm.name(of: isOn ? subtitles.heard?.language ?? "" : AppleSpeech.last), isOn: isOn) {
+            PopRow(icon: "apple.logo", title: "iPhone nghe và dịch", note: "Phim " + HeardFilm.name(of: isOn ? subtitles.heard?.language ?? "" : AppleSpeech.last) + (isOn ? ". Đổi tiếng trong Thêm" : ""), isOn: isOn) {
                 if !isOn { model.hearFilm(.appleVi) }
                 done()
             }
