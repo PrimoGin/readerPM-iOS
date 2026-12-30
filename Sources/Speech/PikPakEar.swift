@@ -148,7 +148,7 @@ final class PikPakEar: FilmEar, @unchecked Sendable {
 
         func start() {
             link.resume()
-            let media = URLComponents(url: sound.address, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "g" }?.value ?? ""
+            let media = sound.copy
             var hello: JSONMap = [
                 "type": "start", "gcid": voice.gcid, "file_id": voice.fileId,
                 "media_id": media.wholeMatch(of: #/[0-9A-Fa-f]{40}/#) != nil ? media.uppercased() : voice.gcid,

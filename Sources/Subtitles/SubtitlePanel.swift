@@ -13,7 +13,7 @@ struct SubtitlePanel: View {
     @State private var page = Page.main
     @State private var copied = false
     @AppStorage("ai.ja") private var picked = HeardFilm.Kind.foreign.rawValue
-    @AppStorage(Options.pikPakOriginal) private var sendsOriginal = false
+    @AppStorage(Options.pikPakOriginal) private var sendsOriginal = true
 
     private var subtitles: SubtitleModel { model.subtitles }
     private var inside: [MediaTrack] { model.subtitleTracks.filter { $0.id != -1 } }

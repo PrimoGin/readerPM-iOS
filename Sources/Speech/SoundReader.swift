@@ -9,6 +9,8 @@ final class SoundReader: @unchecked Sendable {
     /// Mili giây trong phim của mẫu tiếng đầu tiên.
     private let base: Int64
     let address: URL
+    /// Mã bản phim đang lấy tiếng (`g=` trong link PikPak). Phim MP4 đọc qua máy chủ trong máy nên phải nhớ từ link gốc.
+    let copy: String
     // Chỉ luồng nghe đụng tới.
     private var shift: Int64 = 0
     private var lastAt: Int64 = 0
@@ -22,7 +24,7 @@ final class SoundReader: @unchecked Sendable {
 
     /// Gọi ở luồng chính.
     @MainActor
-    init(_ link: PlayLink, start: SoundStart, track: Int32?) throws {
+    init(_ link: PlayLink, start: SoundStart, track: Int32?, origin: URL? = nil) throws {
         guard let tap = pcm_tap_new(20) else { throw NasError("Hết bộ nhớ để đọc tiếng phim.") }
         self.tap = tap
         base = start.base
@@ -34,6 +36,7 @@ final class SoundReader: @unchecked Sendable {
             options.remove(at: i)
         }
         address = url
+        copy = URLComponents(url: origin ?? url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "g" }?.value ?? ""
         // Tiếng MP4 lấy từ máy chủ trong chính iPhone, không cần VLC gom sẵn lâu.
         let isCut = start.link != nil
         let player = VLCMediaPlayer(options: ["--http-reconnect", "--network-caching=\(isCut ? 300 : 1500)", "--no-sub-autodetect-file"])

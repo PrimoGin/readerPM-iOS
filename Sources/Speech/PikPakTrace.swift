@@ -39,7 +39,7 @@ final class PikPakTrace: @unchecked Sendable {
     func source(_ text: String) { lock.withLock { if origin.isEmpty { origin = text } } }
 
     /// Việc phải làm trước khi có tiếng, mỗi việc tốn bao lâu.
-    func note(_ text: String) { lock.withLock { if notes.count < 6 { notes.append(text) } } }
+    func note(_ text: String) { lock.withLock { if notes.count < 10 { notes.append(text) } } }
 
     func film(_ text: String) { lock.withLock { copy = text } }
 
@@ -50,6 +50,26 @@ final class PikPakTrace: @unchecked Sendable {
             for key in ["protocol", "provider", "model", "engine", "asr_provider", "translation_provider", "version", "source"] {
                 if let value = body[key], engines.count < 8 { engines.insert(key + " " + String("\(value)".prefix(30))) }
             }
+        }
+    }
+
+    /// Máy chủ giao cho máy dịch nào, biết sẵn phim nói tiếng gì chưa, có nhờ app dò tiếng không. Chỉ giữ chữ và số ngắn:
+    /// địa chỉ, mã dài thì ghi "có" chứ không chép ra.
+    func node(_ body: [String: Any]) {
+        func plain(_ value: Any, _ depth: Int = 0) -> String {
+            switch value {
+            case is NSNull: return "trống"
+            case let text as String:
+                if text.isEmpty { return "trống" }
+                return text.count > 24 || text.contains("/") || text.contains("@") ? "có (\(text.count) chữ)" : text
+            case let list as [Any]: return depth > 1 ? "\(list.count) mục" : "[" + list.prefix(6).map { plain($0, depth + 1) }.joined(separator: ", ") + "]"
+            case let map as [String: Any]:
+                return depth > 1 ? "\(map.count) mục" : "{" + map.sorted { $0.key < $1.key }.prefix(8).map { $0.key + ": " + plain($0.value, depth + 1) }.joined(separator: ", ") + "}"
+            default: return String("\(value)".prefix(24))
+            }
+        }
+        for key in ["name", "source_language", "source_language_detection"] {
+            if let value = body[key] { note("máy chủ, \(key): " + plain(value)) }
         }
     }
 

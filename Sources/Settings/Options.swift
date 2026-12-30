@@ -22,7 +22,7 @@ enum Options {
     static var hearsWebAhead: Bool { on(webAhead) }
 
     /// Gửi PikPak tiếng của bản gốc thay cho bản nhỏ đổi sẵn: để so lời dịch với app PikPak, tốn mạng hơn.
-    static var sendsOriginal: Bool { on(pikPakOriginal, false) }
+    static var sendsOriginal: Bool { on(pikPakOriginal, true) }
 
     /// Tra thông tin phim theo mã trong tên file.
     static var looksUpMovies: Bool { on(looksUp) }

@@ -311,7 +311,7 @@ final class HeardFilm {
                 staysNear = from.isWeb && !Options.hearsWebAhead
                 patience = from.isSlow ? 180 : 25
                 stallAt = Date().addingTimeInterval(patience)
-                let reader = try SoundReader(start.link ?? from.link, start: start, track: start.link == nil ? track : nil)
+                let reader = try SoundReader(start.link ?? from.link, start: start, track: start.link == nil ? track : nil, origin: from.link.url)
                 sound = reader
                 if kind.isPikPak {
                     PikPakTrace.shared.mark(.sound)
