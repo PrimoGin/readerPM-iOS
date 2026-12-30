@@ -1890,6 +1890,8 @@ private final class SelfTest {
 
     /// Các mảnh chữ theo đúng thứ tự máy chủ gửi: khúc gốc có giờ, rồi bản dịch của khúc đó.
     private func pairedLines() throws -> String {
+        let glued = PairedLines.spaced("Hôm nọ này,người ta nói.Đúng vậy,v.v 1,5 phim")
+        guard glued == "Hôm nọ này, người ta nói. Đúng vậy, v.v 1,5 phim" else { throw Wrong(text: "thiếu dấu cách: " + glued) }
         var lines = PairedLines(), out: [Cue] = []
         // Khúc 1: hai câu gốc, hai câu dịch.
         out += lines.hear("こんにちは。", 1000, 2000)

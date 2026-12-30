@@ -149,7 +149,7 @@ struct SubtitlePanel: View {
         } else { small(explanation) }
         PopLine()
         if let heard = subtitles.heard, !heard.isVietnamese || heard.kind == .tiny, !heard.kind.isPikPak { spoken(heard) }
-        PopRow(icon: "ear", title: "Máy nghe bằng", value: PickedEar.kind.ear, opens: true) { go(.ear) }
+        PopRow(icon: "ear", title: "Máy nghe bằng", note: PickedEar.kind.ear, opens: true) { go(.ear) }
         hear(PickedEar.vietnamese, "Phim nói tiếng Việt", "Hiện lời nói thành chữ", language: "vi")
         if subtitles.heard?.kind.isApple == true { copyTrace { AppleTrace.shared.text() } }
         if isPikPak {

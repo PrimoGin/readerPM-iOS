@@ -46,7 +46,7 @@ struct PairedLines {
 
     /// Phần dịch đã có của khúc đang mở, để hiện ngay. `pending` là chữ máy chủ chưa chốt.
     func draft(_ pending: String, at: Int64) -> [Cue] {
-        let target = (vi + pending).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        let target = Self.spaced(vi + pending).split(whereSeparator: \.isWhitespace).joined(separator: " ")
         guard !target.isEmpty else { return [] }
         let from = max(at, lastEnd)
         let own = parts.isEmpty ? [(start: from, end: from + 1500, text: "")] : parts
@@ -59,7 +59,7 @@ struct PairedLines {
     mutating func cut() -> [Cue] {
         lastEnd = max(lastEnd, parts.last?.end ?? -1)
         defer { (parts, vi) = ([], "") }
-        let target = vi.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        let target = Self.spaced(vi).split(whereSeparator: \.isWhitespace).joined(separator: " ")
         guard !target.isEmpty else { return parts.flatMap { SpeechText.cues(HeardWords.tidy($0.text), from: $0.start, to: $0.end) } }
         let said = Self.sentences(target)
         // Số câu khớp thì mỗi câu một dòng; lệch thì gộp cả khúc, thà dòng dài còn hơn dịch nằm nhầm chỗ.
@@ -82,6 +82,11 @@ struct PairedLines {
             let from = String(source[(source.count * i / count)..<(source.count * (i + 1) / count)]).trimmingCharacters(in: .whitespaces)
             return Cue(start: start + (end - start) * Int64(i) / Int64(count), end: start + (end - start) * Int64(i + 1) / Int64(count), text: from.isEmpty ? own : from, vi: own)
         }
+    }
+
+    /// Máy chủ nối hai khúc hay thiếu dấu cách sau dấu câu: "này,người". Dấu chấm thì chỉ thêm khi sau nó viết hoa, để yên "v.v".
+    static func spaced(_ text: String) -> String {
+        text.replacing(#/(\p{L})([,;:!?…])(?=\p{L})/#) { "\($0.output.1)\($0.output.2) " }.replacing(#/(\p{Ll})\.(?=\p{Lu})/#) { "\($0.output.1). " }
     }
 
     private static func sentences(_ text: String) -> [String] {
