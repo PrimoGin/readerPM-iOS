@@ -58,7 +58,8 @@ struct SubtitleSearchSheet: View {
         .tint(Palette.tabActive)
         .onAppear {
             guard text.isEmpty else { return }
-            text = SubtitleCat.query(for: model.item.name)
+            // Có mã phim thì chỉ tìm bằng mã, như bản Android: chữ phía sau làm trang không ra kết quả.
+            text = SubtitleCat.words(for: model.item.name)
             search()
         }
         .onDisappear { work?.cancel() }

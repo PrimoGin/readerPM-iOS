@@ -343,6 +343,9 @@ private final class SelfTest {
                 ("Tập 12 1080p WEB-DL.mkv", nil), ("tap 05.mp4", nil), ("ABC 123 FHD.mp4", "ABC-123"), ("abc-123.mp4", "ABC-123"), ("Phim hay 2024 HEVC.mp4", nil), ("[Nhom] ABCD-1234-C.mp4", "ABCD-1234"),
             ]
             for (name, code) in cases where MovieCode.find(name) != code { throw Wrong(text: "\(name) ra \(MovieCode.find(name) ?? "không có")") }
+            for (name, words) in [("ABC-123【Ten Dien Vien-Ten Phim】Chu dai o sau.mp4", "ABC-123"), ("Phim.Hay.2024.1080p.WEB-DL.mkv", "Phim Hay 2024")] where SubtitleCat.words(for: name) != words {
+                throw Wrong(text: "ô tìm SubtitleCat: \(name) ra \(SubtitleCat.words(for: name))")
+            }
             return "\(cases.count) tên"
         }
         await test("đọc trang thông tin phim") {
@@ -1359,10 +1362,28 @@ private final class SelfTest {
     /// Giả lập không có bộ nghe của Apple: ở đây chỉ kiểm được cách ghép dòng, và lúc không chạy được thì báo rõ chứ không treo.
     private func appleEar() async throws -> String {
         func piece(_ text: String, _ start: Int64, _ end: Int64) -> AppleSpeech.Piece { .init(text: text, start: start, end: end) }
-        let lines = AppleSpeech.lines([piece("今日は", 1000, 1500), piece("いい天気", 1500, 2300), piece("ですね。", 2300, 2900), piece("映画を", 3000, 3500),
-                                       piece("見に行きましょう", 3500, 4600), piece("ああ", 7000, 7300), piece("週末は", 9000, 9500), piece("暇ですか？", 9500, 10_300)], language: "ja")
-        guard lines.map(\.text) == ["今日はいい天気ですね。", "映画を見に行きましょう", "週末は暇ですか？"], lines[1].start == 3000, lines[2].end == 10_300 else {
-            throw Wrong(text: "ghép dòng sai: " + lines.map { "\($0.start)-\($0.end) \($0.text)" }.joined(separator: " | "))
+        func read(_ parts: [[AppleSpeech.Piece]]) -> [Cue] {
+            var joiner = AppleSpeech.Joiner(language: "ja")
+            var out: [Cue] = []
+            for part in parts { out += joiner.add(part) }
+            return out + joiner.flush()
+        }
+        func check(_ lines: [Cue], _ want: [String], _ what: String) throws {
+            guard lines.map(\.text) == want else { throw Wrong(text: what + ": " + lines.map { "\($0.start)-\($0.end) \($0.text)" }.joined(separator: " | ")) }
+        }
+        let lines = read([[piece("今日は", 1000, 1500), piece("いい天気", 1500, 2300), piece("ですね。", 2300, 2900), piece("映画を", 3000, 3500),
+                           piece("見に行きましょう", 3500, 4600), piece("ああ", 7000, 7300), piece("週末は", 9000, 9500), piece("暇ですか？", 9500, 10_300)]])
+        try check(lines, ["今日はいい天気ですね。", "映画を見に行きましょう", "週末は暇ですか？"], "ghép dòng sai")
+        guard lines[1].start == 3000, lines[2].end == 10_300 else { throw Wrong(text: "ghép dòng sai giờ") }
+        // Khúc trước kết thúc giữa từ của khúc sau, hoặc nghỉ hơi giữa từ: từ phải còn nguyên.
+        try check(read([[piece("実は先", 0, 900)], [piece("月", 900, 1100), piece("五周年を迎えました。", 1100, 3000)]]), ["実は先月五周年を迎えました。"], "khúc cắt giữa từ")
+        try check(read([[piece("これは", 0, 600), piece("ヤバ", 600, 1000), piece("ー", 2100, 2300), piece("イですね。", 2300, 3000)]]), ["これはヤバーイですね。"], "nghỉ hơi giữa từ")
+        // Nói liền một mạch dài: có cắt, không mất chữ, không cắt trước chữ nhỏ.
+        let long = "私が仕事を始めた時は周りに年上の人しかいなかったので毎日とても緊張していましたけど今はもう慣れました"
+        let run = long.enumerated().map { piece(String($1), Int64($0) * 150, Int64($0) * 150 + 150) }
+        let parts = read([run])
+        guard parts.count >= 2, parts.map(\.text).joined() == long, parts.allSatisfy({ $0.text.count <= 40 && !"ゃっょゅーかった".prefix(5).contains($0.text.first ?? " ") }) else {
+            throw Wrong(text: "câu dài cắt sai: " + parts.map(\.text).joined(separator: " | "))
         }
         guard AppleSpeech.isOn else { return "ghép dòng đúng; máy này dưới iOS 26" }
         guard let url = URL(string: "http://127.0.0.1:8090/chirp.mp4") else { return "" }
@@ -1376,7 +1397,7 @@ private final class SelfTest {
         var answer = ""
         do { answer = "dịch được: " + (try await AppleTranslate.shared.translate(["Good morning"], from: "en")[0] ?? "") } catch { answer = "dịch: " + (errorText(error) ?? "\(error)") }
         guard film.problem != nil || !film.lines.isEmpty else { throw Wrong(text: "chờ mãi không có chữ, không báo lỗi: " + AppleTrace.shared.text()) }
-        return "ghép dòng đúng; \(film.problem ?? "nghe được \(film.lines.count) câu"); \(answer) | " + AppleTrace.shared.text().replacingOccurrences(of: "\n", with: " · ")
+        return "ghép dòng đúng, câu dài thành: \(parts.map(\.text).joined(separator: " / ")); \(film.problem ?? "nghe được \(film.lines.count) câu"); \(answer) | " + AppleTrace.shared.text().replacingOccurrences(of: "\n", with: " · ")
     }
 
     /// Màn hình khoá có đúng tên, giờ; bấm từ đó thì phim nghe theo; lặp đoạn thì quay về đầu đoạn.

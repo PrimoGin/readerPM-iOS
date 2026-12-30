@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import NaturalLanguage
 import Speech
 
 /// Bộ nghe có sẵn của iPhone (iOS 26 trở lên): chạy trên máy, không gửi tiếng đi đâu, không tính lượt.
@@ -44,35 +45,108 @@ enum AppleSpeech {
         let end: Int64
     }
 
-    /// Ghép các mẩu chữ có giờ thành dòng: hết câu, nghỉ lâu hoặc quá dài thì sang dòng.
-    static func lines(_ pieces: [Piece], language: String) -> [Cue] {
-        let dense = ["ja", "zh", "yue"].contains(language)
-        let most = dense ? 30 : 84, least = dense ? 14 : 40
-        var out: [Cue] = [], text = "", start: Int64 = 0, end: Int64 = 0
-        func push() {
-            defer { text = "" }
-            var line = SpeechText.joinCJK(text.trimmingCharacters(in: .whitespacesAndNewlines))
-            line = HeardWords.tidy(line)
-            guard line.contains(where: { $0.isLetter || $0.isNumber }), !SpeechText.isNoise(line, in: language) else { return }
-            if HeardWords.skipsSounds && HeardWords.isOnlySound(line) { return }
-            out.append(Cue(start: start, end: max(end, start + 600), text: line))
+    /// Ghép các mẩu chữ có giờ thành dòng: hết câu, nghỉ lâu hoặc quá dài thì sang dòng, nhưng không cắt giữa một từ.
+    /// Bộ nghe trả chữ theo từng khúc, có khi khúc này kết thúc giữa từ của khúc sau, nên câu dở được giữ lại chờ khúc kế.
+    struct Joiner {
+        let language: String
+        private(set) var held: [Piece] = []
+
+        init(language: String) { self.language = language }
+
+        private var isDense: Bool { ["ja", "zh", "yue"].contains(language) }
+        private static func text(_ pieces: some Sequence<Piece>) -> String { pieces.map(\.text).joined() }
+
+        mutating func add(_ new: [Piece]) -> [Cue] {
+            held += new
+            return cut()
         }
-        for piece in pieces {
-            let has = text.contains { !$0.isWhitespace }, blank = piece.text.allSatisfy(\.isWhitespace)
-            if has && !blank {
-                let size = text.count, comma = text.last.map { "、，,".contains($0) } ?? false
-                if PairedLines.endsSentence(text) || piece.start - end > 900 || piece.end - start > 8000 || size >= most || (size >= least && comma) { push() }
-            }
-            if !text.contains(where: { !$0.isWhitespace }) {
-                if blank { continue }
-                (text, start, end) = ("", piece.start, piece.end)
-            }
-            text += piece.text
-            if !blank { end = max(end, piece.end) }
+
+        /// Không còn chữ nào nối tiếp nữa: đưa nốt câu dở ra.
+        mutating func flush() -> [Cue] {
+            let out = cut() + line(held)
+            held = []
+            return Self.apart(out)
         }
-        push()
-        for i in out.indices.dropLast() where out[i].end > out[i + 1].start { out[i] = Cue(start: out[i].start, end: max(out[i].start + 1, out[i + 1].start), text: out[i].text) }
-        return out
+
+        private mutating func cut() -> [Cue] {
+            let most = isDense ? 34 : 84, least = isDense ? 14 : 40
+            let words = starts()
+            var out: [Cue] = [], from = 0, i = 0
+            while i < held.count {
+                let now = held[from..<i], blank = held[i].text.allSatisfy(\.isWhitespace)
+                guard now.contains(where: { !$0.text.allSatisfy(\.isWhitespace) }), !blank else {
+                    i += 1
+                    continue
+                }
+                let text = Self.text(now), gap = held[i].start - held[i - 1].end
+                let comma = text.last.map { "、，,".contains($0) } ?? false
+                if PairedLines.endsSentence(text) || gap > 2500 || (gap > 900 && words.contains(i)) || (text.count >= least && comma) {
+                    out += line(now)
+                    from = i
+                } else if text.count + held[i].text.count > most || held[i].end - held[from].start > 9000 {
+                    // Quá dài: cắt ở chỗ nghỉ lâu nhất giữa hai từ, ưu tiên chỗ từ sau bắt đầu bằng chữ Hán hay Katakana.
+                    var size = 0, best: (at: Int, score: Int64)?
+                    for k in from...i {
+                        if k > from, words.contains(k), size >= least / 2 {
+                            let score = max(0, held[k].start - held[k - 1].end) + (isDense && startsLow(held[k].text) ? 0 : 400) + Int64(size)
+                            if score >= best?.score ?? 0 { best = (k, score) }
+                        }
+                        size += held[k].text.count
+                    }
+                    // Chưa có chỗ cắt nào thì chờ thêm vài chữ, đừng chờ mãi.
+                    if let at = best?.at ?? (text.count > most * 2 ? i : nil) {
+                        out += line(held[from..<at])
+                        from = at
+                        i = max(i, at + 1)
+                        continue
+                    }
+                }
+                i += 1
+            }
+            if from < held.count, PairedLines.endsSentence(Self.text(held[from...])) {
+                out += line(held[from...])
+                from = held.count
+            }
+            held.removeFirst(from)
+            return Self.apart(out)
+        }
+
+        /// Chỗ mẩu chữ trùng với đầu một từ.
+        private func starts() -> Set<Int> {
+            let text = Self.text(held)
+            var edges: Set<Int> = [], at = 0
+            let tokens = NLTokenizer(unit: .word)
+            tokens.string = text
+            tokens.setLanguage(["ja": .japanese, "zh": .simplifiedChinese, "yue": .traditionalChinese, "ko": .korean][language] ?? .english)
+            tokens.enumerateTokens(in: text.startIndex..<text.endIndex) { range, _ in
+                edges.insert(text.utf16.distance(from: text.startIndex, to: range.lowerBound))
+                return true
+            }
+            var out: Set<Int> = []
+            for (i, piece) in held.enumerated() {
+                let lead = piece.text.prefix { $0.isWhitespace }.utf16.count
+                if let first = piece.text.first(where: { !$0.isWhitespace }), !"ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮー々んン".contains(first), edges.contains(at + lead) { out.insert(i) }
+                at += piece.text.utf16.count
+            }
+            return out
+        }
+
+        private func startsLow(_ text: String) -> Bool { text.unicodeScalars.first.map { (0x3041...0x309F).contains($0.value) } ?? true }
+
+        private func line(_ pieces: some Collection<Piece>) -> [Cue] {
+            let real = pieces.filter { !$0.text.allSatisfy(\.isWhitespace) }
+            guard let start = real.first?.start, let end = real.map(\.end).max() else { return [] }
+            let text = HeardWords.tidy(SpeechText.joinCJK(Self.text(pieces).trimmingCharacters(in: .whitespacesAndNewlines)))
+            guard text.contains(where: { $0.isLetter || $0.isNumber }), !SpeechText.isNoise(text, in: language) else { return [] }
+            if HeardWords.skipsSounds && HeardWords.isOnlySound(text) { return [] }
+            return [Cue(start: start, end: max(end, start + 600), text: text)]
+        }
+
+        private static func apart(_ cues: [Cue]) -> [Cue] {
+            var out = cues
+            for i in out.indices.dropLast() where out[i].end > out[i + 1].start { out[i] = Cue(start: out[i].start, end: max(out[i].start + 1, out[i + 1].start), text: out[i].text) }
+            return out
+        }
     }
 }
 
@@ -181,10 +255,12 @@ final class AppleEar: FilmEar, @unchecked Sendable {
         private var sure: Int64?
         private var movedAt = Date()
         private var reported: Int64
+        private var joiner: AppleSpeech.Joiner
 
         init(_ sound: SoundReader, _ language: String, _ id: Int, _ from: Int64, _ told: @escaping @Sendable (String) -> Void, _ report: @escaping @Sendable (Hearer.Event) -> Void) {
             (self.sound, self.language, self.id, self.from, self.told, self.report) = (sound, language, id, from, told, report)
             (fed, reported) = (from, from)
+            joiner = AppleSpeech.Joiner(language: language)
         }
 
         /// Đang tải, đang mở, hoặc còn tiếng chưa nghe xong: im lặng lúc này không phải là hỏng.
@@ -273,11 +349,11 @@ final class AppleEar: FilmEar, @unchecked Sendable {
                 _ = await reading.value
                 if let error = lock.withLock({ broken }) { throw error }
                 guard !isStopped else { return }
-                let start = lock.withLock { () -> Int64 in
+                let (start, lines) = lock.withLock { () -> (Int64, [Cue]) in
                     defer { reported = max(reported, end) }
-                    return reported
+                    return (reported, joiner.flush())
                 }
-                report(.heard(run: id, [], from: start, to: max(start, end)))
+                send(lines, from: start, to: max(start, end))
                 report(.ended(run: id, at: end))
             } catch {
                 await analyzer.cancelAndFinishNow()
@@ -385,25 +461,37 @@ final class AppleEar: FilmEar, @unchecked Sendable {
                 let start = span.flatMap { Self.ms($0.start) } ?? pieces.last?.end ?? from
                 pieces.append(.init(text: word, start: start, end: max(start, span.flatMap { Self.ms($0.end) } ?? (pieces.isEmpty ? to : start))))
             }
-            let lines = AppleSpeech.lines(pieces, language: language).filter { $0.end > self.from }
+            let (start, end, lines) = lock.withLock { () -> (Int64, Int64, [Cue]) in
+                let old = min(reported, max(self.from, from))
+                let lines = joiner.add(pieces)
+                // Câu còn dở thì coi như chưa nghe tới đó, lỡ dừng giữa chừng thì lần sau nghe lại từ đầu câu.
+                let edge = min(to, joiner.held.first?.start ?? to)
+                reported = max(reported, edge)
+                return (old, max(old, edge), lines)
+            }
+            send(lines, from: start, to: end)
+        }
+
+        private func send(_ lines: [Cue], from: Int64, to: Int64) {
+            let lines = lines.filter { $0.end > self.from }
             if !lines.isEmpty { AppleTrace.shared.note("câu đầu tiên, ở giây \(lines[0].start / 1000) của phim", once: "câu") }
             AppleTrace.shared.heard(lines.count)
-            let start = lock.withLock { () -> Int64 in
-                defer { reported = max(reported, to) }
-                return min(reported, max(self.from, from))
-            }
-            report(.heard(run: id, lines, from: start, to: max(start, to)))
+            report(.heard(run: id, lines, from: from, to: to))
         }
 
         /// Đoạn không ai nói thì không có chữ, nhưng vẫn là đã nghe.
         private func tell() {
-            let part = lock.withLock { () -> (Int64, Int64)? in
-                let edge = min(fed, sure ?? fed - 20_000) - 1000
-                guard edge > reported + 2000 else { return nil }
-                defer { reported = edge }
-                return (reported, edge)
+            let part = lock.withLock { () -> (Int64, Int64, [Cue])? in
+                var edge = min(fed, sure ?? fed - 20_000) - 1000, lines: [Cue] = []
+                if let first = joiner.held.first, let last = joiner.held.last {
+                    // Đã nghe qua câu dở hơn một giây rưỡi mà không có chữ nào nối vào: câu đó xong rồi.
+                    if edge > last.end + 1500 { lines = joiner.flush() } else { edge = min(edge, first.start) }
+                }
+                guard !lines.isEmpty || edge > reported + 2000 else { return nil }
+                defer { reported = max(reported, edge) }
+                return (reported, max(reported, edge), lines)
             }
-            if let part { report(.heard(run: id, [], from: part.0, to: part.1)) }
+            if let part { if part.2.isEmpty { report(.heard(run: id, [], from: part.0, to: part.1)) } else { send(part.2, from: part.0, to: part.1) } }
         }
     }
 }

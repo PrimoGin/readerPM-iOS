@@ -190,6 +190,9 @@ enum SubtitleCat {
         }
     }
 
+    /// Chữ điền sẵn vào ô tìm: mã phim, không có mã thì tên file đã dọn.
+    static func words(for name: String) -> String { MovieCode.known(name) ?? query(for: name) }
+
     /// Từ khoá gợi ý lấy từ tên file: bỏ đuôi, độ phân giải, tên nhóm phát hành.
     static func query(for name: String) -> String {
         var n = (name as NSString).deletingPathExtension
