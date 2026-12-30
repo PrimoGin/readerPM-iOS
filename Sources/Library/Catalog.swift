@@ -123,6 +123,8 @@ struct PlayLink: Equatable, Sendable {
 final class Catalog {
     let pikpak: PikPakModel
     let nas: NasModel
+    /// File PikPak vừa hỏi cho trình phát, để máy nghe khỏi hỏi lại.
+    @ObservationIgnored private var asked: (key: PlayItem.ID, file: PikPakFile, at: Date, used: Date)?
 
     init(pikpak: PikPakModel, nas: NasModel) {
         self.pikpak = pikpak
@@ -195,6 +197,17 @@ final class Catalog {
         }
     }
 
+    /// Trình phát vừa hỏi file này thì dùng lại, khỏi chờ PikPak thêm lần nữa. Xin lại trong vòng 30 giây là link có thể hỏng: hỏi mới.
+    private func recentFile(_ item: PlayItem) async throws -> PikPakFile {
+        if let had = asked, had.key == item.id, Date().timeIntervalSince(had.at) < 600, Date().timeIntervalSince(had.used) > 30 {
+            asked?.used = Date()
+            return had.file
+        }
+        let file = try await pikpak.file(for: item)
+        asked = (item.id, file, Date(), Date())
+        return file
+    }
+
     /// Nơi máy nghe lấy tiếng phim. `playing` là link trình phát đang dùng; `track` có khi anh tự chọn rãnh tiếng.
     func sound(for item: PlayItem, playing: PlayLink, track: Int32?, original: Bool = false) async throws -> HeardFilm.Sound {
         switch item.source {
@@ -217,7 +230,7 @@ final class Catalog {
             return sound
         case .pikPak:
             // Bản nhỏ PikPak đổi sẵn chỉ có một rãnh tiếng; đã chọn rãnh khác thì phải đọc bản gốc.
-            let file = try await pikpak.file(for: item)
+            let file = try await recentFile(item)
             let text = track == nil && !original && !file.smallLink.isEmpty ? file.smallLink : file.originalLink
             guard let url = URL(string: text), !text.isEmpty else { throw PikPakError.message("PikPak không trả link cho phim này.") }
             PikPakTrace.shared.film(text == file.originalLink ? "bản gốc" : "bản nhỏ PikPak đổi sẵn")
@@ -255,6 +268,7 @@ final class Catalog {
             return [try await nas.link(server: item.server ?? "", path: item.fileId)]
         case .pikPak:
             let file = try await pikpak.file(for: item)
+            asked = (item.id, file, Date(), .distantPast)
             var links: [PlayLink] = []
             for text in [file.originalLink, file.mediaLink] where !text.isEmpty {
                 guard let url = URL(string: text) else { continue }

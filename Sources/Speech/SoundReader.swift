@@ -148,7 +148,7 @@ struct SoundStart: Sendable {
         seconds <= 0 ? SoundStart() : SoundStart(seek: seconds + 0.02, base: Int64(seconds * 1000))
     }
 
-    static func find(_ link: PlayLink, wanted ms: Int64, isHLS: Bool, track: Int32? = nil, read: Read?, index: [UInt8]? = nil) async -> SoundStart {
+    static func find(_ link: PlayLink, wanted ms: Int64, isHLS: Bool, track: Int32? = nil, read: Read?, index: [UInt8]? = nil, isWide: Bool? = nil) async -> SoundStart {
         guard ms > 2000 else { return SoundStart(index: index) }
         let want = Double(ms) / 1000
         if isHLS { return (try? await playlist(link, want)) ?? SoundStart() }
@@ -156,7 +156,11 @@ struct SoundStart: Sendable {
         let b = [UInt8](head)
         if b[4..<8].elementsEqual(Array("ftyp".utf8)) {
             var moov = index
-            if moov == nil { moov = try? await MP4Index.read(read) }
+            if moov == nil {
+                let began = Date()
+                moov = try? await MP4Index.read(read, isWide: isWide ?? (link.url.scheme?.hasPrefix("http") == true && link.url.host != "127.0.0.1"))
+                if let moov { PikPakTrace.shared.note("mục lục phim: \(moov.count / 1024) KB trong \(Int(Date().timeIntervalSince(began) * 1000)) mili giây") }
+            }
             guard let moov else { return SoundStart() }
             guard let cut = try? await SoundCuts.shared.add(moov, track: track, from: want, read) else { return SoundStart(index: moov) }
             return SoundStart(base: Int64(cut.start * 1000), link: cut.link, index: moov)
@@ -234,7 +238,8 @@ extension PlayLink {
 
 /// Tìm khối mục lục `moov` của file MP4, có thể nằm đầu hoặc cuối file.
 enum MP4Index {
-    static func read(_ read: SoundStart.Read) async throws -> [UInt8]? {
+    /// `isWide`: xin bốn khúc cùng lúc. Mục lục phim dài nặng vài MB mà PikPak phát mỗi đường chậm, xin một đường thì ngồi chờ.
+    static func read(_ read: @escaping SoundStart.Read, isWide: Bool = false) async throws -> [UInt8]? {
         var at: Int64 = 0
         for _ in 0..<64 {
             let head = [UInt8](try await read(at...(at + 15)))
@@ -249,11 +254,27 @@ enum MP4Index {
             guard size > skip, type != "moof" else { return nil }
             if type == "moov" {
                 guard size < 40_000_000 else { return nil }
-                return [UInt8](try await read((at + skip)...(at + size - 1)))
+                return try await gather(read, at + skip, at + size - 1, isWide)
             }
             at += size
         }
         return nil
+    }
+
+    private static func gather(_ read: @escaping SoundStart.Read, _ from: Int64, _ to: Int64, _ isWide: Bool) async throws -> [UInt8] {
+        let total = to - from + 1
+        guard isWide, total > 512 * 1024 else { return [UInt8](try await read(from...to)) }
+        let step = (total + 3) / 4
+        return try await withThrowingTaskGroup(of: (Int, Data).self) { group in
+            for i in 0..<4 {
+                let start = from + Int64(i) * step
+                guard start <= to else { break }
+                group.addTask { (i, try await read(start...min(to, start + step - 1))) }
+            }
+            var parts: [Int: Data] = [:]
+            for try await (i, data) in group { parts[i] = data }
+            return parts.sorted { $0.key < $1.key }.reduce(into: []) { $0 += $1.value }
+        }
     }
 }
 

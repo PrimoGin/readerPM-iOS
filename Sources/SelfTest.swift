@@ -2008,7 +2008,7 @@ private final class SelfTest {
                 if let problem = film.problem { throw Wrong(text: problem) }
                 if draftAt == 0, !film.draft.isEmpty || !film.lines.isEmpty { draftAt = now }
                 if lineAt == 0, !film.lines.isEmpty { lineAt = now }
-                if readyAt == 0, film.ready(from: 0) >= 2500 { readyAt = now }
+                if readyAt == 0, film.ready(from: 0) >= 2500 || film.hasWords(after: 0) { readyAt = now }
                 if draftAt > 0 { behind = max(behind, now - draftAt - Double(film.ready(from: 0)) / 1000) }
                 try await Task.sleep(for: .milliseconds(50))
             }
@@ -2188,6 +2188,19 @@ private final class SelfTest {
             }
             throw Wrong(text: "chờ mãi không tới giây \(to / 1000); đã hỏi \(await log.text)")
         }
+        // Mục lục nặng xin bốn khúc một lúc: ghép lại phải y nguyên.
+        let table = (0..<2_500_001).map { UInt8(truncatingIfNeeded: $0 &* 31 &+ $0 >> 9) }
+        func box(_ type: String, _ body: [UInt8]) -> [UInt8] {
+            let size = UInt32(body.count + 8)
+            return [24, 16, 8, 0].map { UInt8(truncatingIfNeeded: size >> $0) } + Array(type.utf8) + body
+        }
+        let whole = Data(box("ftyp", [UInt8](repeating: 1, count: 16)) + box("mdat", [UInt8](repeating: 7, count: 90_000)) + box("moov", table))
+        let asks = Asked()
+        let got = try await MP4Index.read({ span in
+            await asks.add(1)
+            return whole.subdata(in: Int(span.lowerBound)..<min(whole.count, Int(span.upperBound) + 1))
+        }, isWide: true)
+        guard got == table else { throw Wrong(text: "mục lục ghép từ bốn khúc bị sai") }
         let first = try await wait(0), later = try await wait(start.base + 15_000)
         let asked = await log.text
         guard first < 2.5 else { throw Wrong(text: "tiếng đầu sau \(String(format: "%.1f", first)) giây; hỏi \(asked)") }

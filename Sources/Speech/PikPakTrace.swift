@@ -8,7 +8,7 @@ final class PikPakTrace: @unchecked Sendable {
     enum Step: String, CaseIterable {
         case sound = "mở được tiếng phim", node = "xin được chỗ gửi", first = "VLC đọc ra tiếng", open = "máy chủ trả lời", sent = "gửi khúc tiếng đầu"
         case draft = "chữ gốc đầu (nháp)", spoken = "chữ gốc đầu (chốt)", viDraft = "chữ dịch đầu (nháp)", vi = "chữ dịch đầu (chốt)"
-        case shown = "chữ đầu lên hình"
+        case go = "đủ chữ, phim chạy tiếp", shown = "chữ đầu lên hình"
     }
 
     private let lock = NSLock()
@@ -19,7 +19,7 @@ final class PikPakTrace: @unchecked Sendable {
     private var kind = "", from: Int64 = 0, firstAt: Int64?, messages = 0
     private var kinds: Set<String> = []
     private var shift: Int64?
-    private var origin = "", copy = ""
+    private var origin = "", copy = "", notes: [String] = []
     /// Tên các mục máy chủ trả về, và bộ nghe, bộ dịch nếu nó có nói: để biết app mình và app PikPak có dùng chung một loại không.
     private var fields: [String: Set<String>] = [:], engines: Set<String> = []
 
@@ -29,7 +29,7 @@ final class PikPakTrace: @unchecked Sendable {
             marks = [:]
             (spoken, vi, viDraft, viTimed, lines, lags, kinds, shift) = (0, 0, 0, 0, 0, [], [], nil)
             (lates, firstAt, messages, origin, copy) = ([], nil, 0, "", "")
-            (fields, engines) = ([:], [])
+            (fields, engines, notes) = ([:], [], [])
         }
     }
 
@@ -37,6 +37,9 @@ final class PikPakTrace: @unchecked Sendable {
 
     /// Lấy tiếng từ đâu; chỉ ghi loại file và cỡ khúc, không ghi tên hay link.
     func source(_ text: String) { lock.withLock { if origin.isEmpty { origin = text } } }
+
+    /// Việc phải làm trước khi có tiếng, mỗi việc tốn bao lâu.
+    func note(_ text: String) { lock.withLock { if notes.count < 6 { notes.append(text) } } }
 
     func film(_ text: String) { lock.withLock { copy = text } }
 
@@ -86,6 +89,7 @@ final class PikPakTrace: @unchecked Sendable {
             var out = ["\(kind.isEmpty ? "PikPak" : kind) · Bản \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?")"]
             out.append("bắt đầu ở giây \(from / 1000) của phim, câu đầu tiên ở giây " + (firstAt.map { String($0 / 1000) } ?? "?"))
             if !origin.isEmpty { out.append("tiếng lấy từ: " + [copy, origin].filter { !$0.isEmpty }.joined(separator: ", ")) }
+            out += notes
             out += Step.allCases.map { "\($0.rawValue): " + (marks[$0].map { n($0) + " giây" } ?? "chưa có") }
             out.append("mảnh chốt: gốc \(spoken), dịch \(vi) (có giờ \(viTimed), nháp \(viDraft)); \(messages) tin, \(lines) dòng xong")
             for (name, list) in [("chữ về sau khi gửi đầu câu", lags.sorted()), ("chữ về so với phim (số âm là sớm hơn lời nói)", lates.sorted())] where !list.isEmpty {

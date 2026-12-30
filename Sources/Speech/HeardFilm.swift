@@ -179,6 +179,9 @@ final class HeardFilm {
         return max(until, last.end)
     }
 
+    /// Đã có câu nào phim chưa đi qua: PikPak trả chữ nhanh hơn phim chạy, nên có câu đầu là phát được.
+    func hasWords(after place: Int64) -> Bool { lines.last.map { $0.end > place } == true || draft.contains { $0.end > place } }
+
     var status: String {
         if let problem { return problem }
         let heard = done.reduce(0) { $0 + $1.upperBound - $1.lowerBound }
@@ -293,10 +296,14 @@ final class HeardFilm {
         readTo = place
         isReading = true
         if kind.isPikPak { PikPakTrace.shared.begin() }
+        // Xin chỗ gửi cùng lúc với mở tiếng, đừng làm lần lượt.
+        let node = hearer == nil && kind.isPikPak ? voice.map { ask in (first: Task { try await ask() }, ask: ask) } : nil
         opening = Task {
             defer { opening = nil }
             do {
+                let asked = Date()
                 let from = try await source()
+                if kind.isPikPak { PikPakTrace.shared.note("hỏi link phim: \(Int(Date().timeIntervalSince(asked) * 1000)) mili giây") }
                 let start = await SoundStart.find(from.link, wanted: place, isHLS: from.isHLS, track: track, read: from.read, index: index)
                 guard !Task.isCancelled, mine == run else { return }
                 index = start.index ?? index
@@ -311,10 +318,12 @@ final class HeardFilm {
                     if start.link == nil { PikPakTrace.shared.source(from.isHLS ? "HLS" : start.base > 0 ? "phim gốc, nhảy thẳng tới chỗ xem" : "phim gốc, phải đọc từ đầu phim") }
                 }
                 if hearer == nil, kind.isPikPak {
-                    guard let voice else { throw NasError("phim này không nằm trong kho PikPak") }
+                    guard let node else { throw NasError("phim này không nằm trong kho PikPak") }
                     ear += 1
                     let own = ear
-                    hearer = PikPakEar(translates: kind == .pikpakVi, ask: voice, quota: { [weak self] text in
+                    // Lượt đầu dùng chỗ gửi đã xin sẵn từ lúc còn đang mở tiếng; các lượt sau xin mới.
+                    let ready = OnceVoice(node.first, node.ask)
+                    hearer = PikPakEar(translates: kind == .pikpakVi, ask: { try await ready.take() }, quota: { [weak self] text in
                         Task { @MainActor in if self?.ear == own { self?.quota = text } }
                     }, report: { [weak self] event in
                         Task { @MainActor in if self?.ear == own { self?.received(event) } }
@@ -551,5 +560,19 @@ final class HeardFilm {
         let saved = Saved(lines: lines, done: done.map { [$0.lowerBound, $0.upperBound] }, language: language,
                           fixed: isFixed ? true : nil)
         try? JSONEncoder().encode(saved).write(to: file, options: .atomic)
+    }
+}
+
+/// Chỗ gửi xin trước, chỉ dùng một lần; hỏi nữa thì xin mới.
+private actor OnceVoice {
+    private var first: Task<PikPakVoice, Error>?
+    private let ask: @Sendable () async throws -> PikPakVoice
+
+    init(_ first: Task<PikPakVoice, Error>, _ ask: @escaping @Sendable () async throws -> PikPakVoice) { (self.first, self.ask) = (first, ask) }
+
+    func take() async throws -> PikPakVoice {
+        guard let task = first else { return try await ask() }
+        first = nil
+        return try await task.value
     }
 }
