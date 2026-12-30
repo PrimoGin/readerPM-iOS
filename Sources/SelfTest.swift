@@ -300,7 +300,7 @@ private final class SelfTest {
         await test("trình phát: phụ đề sớm muộn", seconds: 60) { try await self.subtitleOffset() }
         await test("trình phát: cỡ và chỗ phụ đề trong phim", seconds: 120) { try await self.insideSubtitle() }
         await test("trình phát: tự sang tập kế", seconds: 120) { try await self.goesToNext() }
-        await test("iPhone nghe: ghép dòng và báo lỗi", seconds: 90) { try await self.appleEar() }
+        await test("iPhone nghe: ghép dòng và báo lỗi", seconds: 150) { try await self.appleEar() }
         await test("trình phát: màn hình khoá và lặp đoạn", seconds: 120) { try await self.lockScreenAndLoop() }
         await test("bộ dịch: bảng tên riêng") { try await self.fixedNames() }
         await test("bộ dịch gặp mô hình hỏng", seconds: 90) { try await self.geminiTroubles() }
@@ -1403,7 +1403,7 @@ private final class SelfTest {
         let film = HeardFilm(.appleVi, film: "thu-\(UUID())", track: nil, language: "ja") { HeardFilm.Sound(link: PlayLink(url: url)) }
         defer { film.close() }
         let began = Date()
-        while film.problem == nil, film.lines.isEmpty, Date().timeIntervalSince(began) < 40 {
+        while film.problem == nil, film.lines.isEmpty, Date().timeIntervalSince(began) < 80 {
             film.follow(0, of: 130_000)
             try await Task.sleep(for: .milliseconds(200))
         }

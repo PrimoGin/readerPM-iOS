@@ -290,6 +290,9 @@ final class AppleEar: FilmEar, @unchecked Sendable {
         private var stopped = false
         private var broken: Error?
         private var preparing = true
+        /// Đang chờ iOS làm gì, từ lúc nào: có khi iOS im luôn, không trả lỗi, thì app phải tự bỏ cuộc.
+        private var waitsFor = "mở bộ nghe"
+        private var waitsSince = Date()
         private var fed: Int64
         /// Bộ nghe đã nghe tới đâu, và chắc chữ tới đâu.
         private var seen: Int64?
@@ -309,6 +312,12 @@ final class AppleEar: FilmEar, @unchecked Sendable {
         private var isStopped: Bool { lock.withLock { stopped } }
         private var isOff: Bool { lock.withLock { stopped || broken != nil } }
 
+        private func wait(_ what: String) {
+            lock.withLock {
+                (preparing, waitsFor, waitsSince) = (true, what, Date())
+            }
+        }
+
         func stop() {
             lock.withLock { stopped = true }
             sound.stop()
@@ -317,6 +326,20 @@ final class AppleEar: FilmEar, @unchecked Sendable {
         func run() async {
             defer { sound.stop() }
             guard !isStopped else { return }
+            wait("mở bộ nghe")
+            let guardian = Task { [self] in
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(1))
+                    let stuck = lock.withLock { !stopped && preparing && Date().timeIntervalSince(waitsSince) > 45 ? waitsFor : nil }
+                    guard let stuck, !Task.isCancelled else { continue }
+                    AppleTrace.shared.note("iOS im lặng quá lâu lúc " + stuck)
+                    stop()
+                    told("")
+                    report(.failed("iPhone không trả lời lúc \(stuck). Anh kiểm tra mạng rồi thử lại, hoặc chọn bộ nghe khác."))
+                    return
+                }
+            }
+            defer { guardian.cancel() }
             do { try await listen() } catch {
                 guard !isStopped else { return }
                 AppleTrace.shared.note("lỗi bộ nghe: \((error as NSError).domain) \((error as NSError).code)")
@@ -363,8 +386,14 @@ final class AppleEar: FilmEar, @unchecked Sendable {
             if let request = try await AssetInventory.assetInstallationRequest(supporting: [ear]) {
                 trace.note("tải bộ nghe \(locale.identifier)")
                 let progress = request.progress
-                let watch = Task { [told] in
+                wait("tải bộ nghe \(HeardFilm.name(of: language))")
+                let watch = Task { [self] in
+                    var last = -1.0
                     while !Task.isCancelled {
+                        if progress.fractionCompleted != last {
+                            last = progress.fractionCompleted
+                            wait("tải bộ nghe \(HeardFilm.name(of: language))")
+                        }
                         told("đang tải bộ nghe của iPhone \(Int(progress.fractionCompleted * 100))%")
                         try? await Task.sleep(for: .milliseconds(500))
                     }
@@ -374,6 +403,7 @@ final class AppleEar: FilmEar, @unchecked Sendable {
                 watch.cancel()
                 trace.note("tải xong bộ nghe")
             }
+            wait("mở bộ nghe")
             told("")
             guard !isStopped else { return }
             guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [ear]) else { throw NasError("Bộ nghe của iPhone không nhận kiểu tiếng nào.") }
@@ -407,7 +437,7 @@ final class AppleEar: FilmEar, @unchecked Sendable {
                     return
                 }
                 feed.finish()
-                lock.withLock { preparing = true }
+                wait("nghe nốt đoạn cuối")
                 try await analyzer.finalizeAndFinishThroughEndOfInput()
                 _ = await reading.value
                 if let error = lock.withLock({ broken }) { throw error }
