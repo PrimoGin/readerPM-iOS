@@ -79,6 +79,49 @@ final class SettingsTests: XCTestCase {
         shoot("bam-dns-2")
     }
 
+    /// Màn Mô hình nghe: vào trang một mô hình, tải xong dòng nhảy sang nhóm "Đã tải" mà trang đang mở không tự đóng, rồi xoá.
+    func testModels() {
+        continueAfterFailure = true
+        start(["-tab", "3", "-cuon", "phim"])
+        let subtitles = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Phụ đề'")).firstMatch
+        XCTAssertTrue(subtitles.waitForExistence(timeout: 15))
+        subtitles.tap()
+        XCTAssertTrue(button("Mô hình nghe").waitForExistence(timeout: 8))
+        sleep(1)
+        button("Mô hình nghe").tap()
+        let tiny = app.buttons["model-tiny"]
+        XCTAssertTrue(tiny.waitForExistence(timeout: 10))
+        sleep(3)
+        shoot("bam-mo-hinh-1")
+        XCTAssertTrue(tiny.label.contains("5 gói tiếng"), tiny.label)
+        tiny.tap()
+        let page = app.navigationBars["TinyASR"]
+        XCTAssertTrue(page.waitForExistence(timeout: 8), "không mở trang riêng")
+        app.buttons["Tải"].firstMatch.tap()
+        sleep(1)
+        shoot("bam-mo-hinh-2")
+        let remove = app.buttons["Xoá khỏi máy"].firstMatch
+        XCTAssertTrue(remove.waitForExistence(timeout: 240), "tải không xong")
+        sleep(2)
+        XCTAssertTrue(page.exists, "tải xong thì trang tự đóng")
+        shoot("bam-mo-hinh-3")
+        back()
+        XCTAssertTrue(tiny.waitForExistence(timeout: 8) && tiny.label.contains("1 trên 5 gói"), tiny.label)
+        XCTAssertTrue(app.staticTexts["Đã tải"].exists)
+        shoot("bam-mo-hinh-4")
+        tiny.tap()
+        XCTAssertTrue(remove.waitForExistence(timeout: 8))
+        sleep(1)
+        remove.tap()
+        let sure = app.buttons["Xoá"].firstMatch
+        XCTAssertTrue(sure.waitForExistence(timeout: 6), "không hỏi lại trước khi xoá")
+        shoot("bam-mo-hinh-5")
+        sure.tap()
+        sleep(2)
+        XCTAssertFalse(remove.exists, "xoá mà vẫn còn")
+        XCTAssertTrue(page.exists)
+    }
+
     func testOpensGoogle() {
         continueAfterFailure = true
         start(["-tab", "1", "-open", "https://www.google.com/"])

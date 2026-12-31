@@ -66,9 +66,9 @@ final class HeardFilm {
             case .nano: return "Cohere Nano"
             case .tiny: return "TinyASR"
             case .pikpak: return "PikPak"
-            case .pikpakVi: return "PikPak nghe và dịch"
+            case .pikpakVi: return "PikPak dịch sang tiếng Việt"
             case .apple: return "iPhone"
-            case .appleVi: return "iPhone nghe và dịch"
+            case .appleVi: return "iPhone dịch sang tiếng Việt"
             }
         }
     }

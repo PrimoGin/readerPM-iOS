@@ -87,6 +87,7 @@ jobs:
           dan() { sips -s format jpeg -s formatOptions 60 -Z 1100 "ra/$1.png" --out "ra/$1.jpg" >/dev/null && echo "ANH $1 $(base64 -i "ra/$1.jpg" | tr -d '\n')"; }
           if [ -z "$BAI" ] || [[ "$BAI" == *bam-* ]]; then
             chi=""; [[ "$BAI" == *bam-chat* ]] && chi="-only-testing:readerPMUITests/ChatTests"; [[ "$BAI" == *bam-cai-dat* ]] && chi="-only-testing:readerPMUITests/SettingsTests"
+            [[ "$BAI" == *bam-mo-hinh* ]] && chi="-only-testing:readerPMUITests/SettingsTests/testModels"
             [[ "$BAI" == *bam-thu-vien* ]] && chi="-only-testing:readerPMUITests/LibraryTests"
             [[ "$BAI" == *bam-mo-file* ]] && chi="-only-testing:readerPMUITests/LibraryTests/testOpenFile"
             [[ "$BAI" == *bam-tep* ]] && chi="-only-testing:readerPMUITests/LibraryTests/testFilesApp"
@@ -140,6 +141,13 @@ jobs:
             for m in chat speech share phu-de kieu-chu thu-muc-phu-de speed storage mang chan tai-khoan qbit gioi-thieu store ten; do chup "kem-$m" 6 -look.scheme 1 --screen $m; done
             cp research/tieng/chuong.mkv "$(xcrun simctl get_app_container "$sim" $id data)/Documents/chuong.mkv"
             chup kem-phim 16 -look.scheme 1 -giu-nut YES --so-sanh --mo phu-de; chup kem-tim 14 -look.scheme 1 -giu-nut YES --so-sanh --mo tim
+          fi
+          if [[ "$BAI" == *bam-mo-hinh* ]]; then
+            # File rỗng đúng cỡ của bản tiếng Việt cũ: app coi là đã tải và phải báo có bản BKAI.
+            cu="$(xcrun simctl get_app_container "$sim" $id data)/Library/Application Support/models/vi"; rm -rf "$cu"; mkdir -p "$cu"
+            for f in silero_vad.onnx:643854 tokens.txt:25847 decoder.onnx:5165084 joiner.int8.onnx:1033417 encoder.int8.onnx:70876129; do mkfile -n "${f#*:}" "$cu/${f%%:*}"; done
+            chup mh-kem 12 -look.scheme 1 --screen speech; chup mh-toi 9 -look.scheme 0 --screen speech
+            for m in vietnamese haas nano denoise tiny; do chup "mh-$m" 8 -look.scheme 1 -mo-hinh $m --screen speech; done
           fi
           if [[ "$BAI" == *cầm\ dọc* ]]; then
             cp research/tieng/chuong.mkv "$(xcrun simctl get_app_container "$sim" $id data)/Documents/chuong.mkv"

@@ -171,6 +171,9 @@ enum SpeechModel: String, CaseIterable, Identifiable {
     /// Tên không kèm phần trong ngoặc.
     var shortName: String { name.replacing(#/\s*\(.*/#, with: "") }
 
+    /// Tên kèm bản: "Haas-ja v1.5".
+    func title(_ edition: Edition) -> String { edition.name.isEmpty ? shortName : shortName + " " + edition.name }
+
     static let home = URL.applicationSupportDirectory.appending(path: "models")
     var folder: URL { Self.home.appending(path: rawValue) }
 

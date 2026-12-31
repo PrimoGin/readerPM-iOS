@@ -9,7 +9,7 @@ final class Translators {
     enum Engine: String, CaseIterable, Identifiable {
         case gemini = "Gemini"
         case groq = "Groq"
-        /// Bộ dịch của iPhone chỉ đi với "iPhone nghe và dịch", không có khoá nên không nằm trong danh sách chọn.
+        /// Bộ dịch của iPhone chỉ đi với "iPhone dịch sang tiếng Việt", không có khoá nên không nằm trong danh sách chọn.
         case apple = "iPhone"
 
         static let allCases: [Engine] = [.gemini, .groq]

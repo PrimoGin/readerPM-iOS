@@ -55,10 +55,10 @@ struct SubtitlePanel: View {
             model.selectSubtitle(-1)
             done()
         }
-        if isPikPak { cloud(.pikpakVi, "PikPak nghe và dịch") }
+        if isPikPak { cloud(.pikpakVi, "PikPak dịch sang tiếng Việt") }
         if AppleSpeech.isOn {
             let isOn = subtitles.heard?.kind == .appleVi
-            PopRow(icon: "apple.logo", title: "iPhone nghe và dịch", note: "Phim " + HeardFilm.name(of: isOn ? subtitles.heard?.language ?? "" : AppleSpeech.last) + (isOn ? ". Đổi tiếng trong Thêm" : ""), isOn: isOn) {
+            PopRow(icon: "apple.logo", title: "iPhone dịch sang tiếng Việt", note: "Phim " + HeardFilm.name(of: isOn ? subtitles.heard?.language ?? "" : AppleSpeech.last) + (isOn ? ". Đổi tiếng trong Thêm" : ""), isOn: isOn) {
                 if !isOn { model.hearFilm(.appleVi) }
                 done()
             }
@@ -70,7 +70,7 @@ struct SubtitlePanel: View {
                 done()
             }
         }
-        hear(PickedEar.first, "Máy nghe rồi dịch")
+        hear(PickedEar.first, "Máy dịch sang tiếng Việt")
         PopLine()
         PopRow(icon: "doc.text", title: "File phụ đề", value: fileValue, opens: true) { go(.file) }
         PopRow(icon: "textformat.size", title: "Chỉnh chữ", opens: true) { go(.look) }

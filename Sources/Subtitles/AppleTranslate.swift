@@ -39,7 +39,7 @@ final class AppleTranslate {
                     trace.note("hỏi tải gói dịch \(code) sang vi")
                     wants = code
                 }
-                throw TranslateError(text: wants == nil ? "Chưa có gói dịch của iPhone. Tắt rồi bật lại “iPhone nghe và dịch” để tải."
+                throw TranslateError(text: wants == nil ? "Chưa có gói dịch của iPhone. Tắt rồi bật lại “iPhone dịch sang tiếng Việt” để tải."
                                                         : "Cần gói dịch của iPhone: bấm tải trong bảng vừa hiện.", retry: 5)
             }
             let session: TranslationSession

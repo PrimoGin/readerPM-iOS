@@ -229,7 +229,7 @@ final class AppleTrace: @unchecked Sendable {
         lock.withLock {
             let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
             let system = ProcessInfo.processInfo.operatingSystemVersion
-            var out = ["iPhone nghe và dịch · Bản \(version) · iOS \(system.majorVersion).\(system.minorVersion)"] + list
+            var out = ["iPhone dịch sang tiếng Việt · Bản \(version) · iOS \(system.majorVersion).\(system.minorVersion)"] + list
             out.append(AppleSpeech.summary)
             out.append("nghe: \(results) đoạn, \(lines) dòng; dịch: \(translated) dòng trong \(calls) lần, lâu nhất \(String(format: "%.1f", slowest)) giây")
             return out.joined(separator: "\n")
