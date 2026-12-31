@@ -25,7 +25,7 @@ Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ gh
 6. Whisper turbo qua Groq (hay bịa chữ khi không có người nói; bên Android Sơn cũng chưa chọn).
 7. Nghe và dịch giống app PikPak trên iPhone hơn: gói PikPak iOS 2.0.1 quá cũ, cần gói từ 2.3.0 mới biết họ làm sao.
 
-8. **Lỗi đã rà ở mục 69:** 1–15 đã sửa trên `dev` (mục 70), chờ Sơn nói "build". 16–56 chưa sửa, chờ Sơn chọn số.
+8. **Lỗi đã rà ở mục 69:** 1–25 đã sửa trên `dev` (mục 70, 71), chờ Sơn nói "build". 26–56 chưa sửa, chờ Sơn chọn số.
 
 Mục 2–7 chưa viết, chờ Sơn chọn.
 
@@ -1012,7 +1012,7 @@ Có, từ Bản 24. Danh sách nay có gói `vi` bản 2 "BKAI" (Android 15cs); 
 **Nhờ Sơn thử theo thứ tự:** (1) Cài đặt → Phụ đề → Mô hình nghe: có báo BKAI, bấm Cập nhật, xong dòng thành "Zipformer tiếng Việt BKAI"; (2) vào trang một mô hình rồi quay ra; (3) thẻ Phụ đề màn ngang: mép dưới mờ, tên mục mới; (4) phim Nhật nghe bằng Haas-ja: dòng có còn đứt giữa từ, chữ có khớp lúc nói. Phim đã nghe trước giữ dòng cũ, phải chọn lại tiếng ở Thêm → Phim đang nói hoặc thử phim khác.
 
 ## 69. Rà toàn bộ mã (Sơn 31/12/2026: "Rà toàn bộ code, liệt kê lỗi theo số, chưa sửa")
-**Lỗi 1–15 đã sửa trên `dev`, xem mục 70.** Lỗi 16–56 chưa sửa.
+**Lỗi 1–25 đã sửa trên `dev`, xem mục 70 và 71.** Lỗi 26–56 chưa sửa.
 Rà trên mã Bản 25 (`dev`). **Chỉ đọc mã, chưa chạy lại lỗi nào.** Không đọc: `Readability.js` (của Mozilla), `SelfTest.swift`, `UITests/`. Số dòng tính ở mã Bản 25.
 **Nặng**
 1. `SubtitleModel.ready:452`, `startTranslating:582`, `PlayerModel.checkReady:541`: bộ dịch lỗi hoặc mất mạng thì phim đứng mãi ở "Đang chuẩn bị phụ đề"; chỉ PikPak dịch có hạn chờ 6 giây. Bấm "Xem luôn" được, nhưng tua là kẹt lại. (Android 1)
@@ -1111,3 +1111,24 @@ Chưa chạy lại toàn bộ bài thử; làm trước khi dựng.
 6. Mở phim tên chỉ có số tập: không tự bật phụ đề của phim khác.
 7. Lưu phụ đề AI của hai phim cùng tên: ra hai file.
 8. Cài đặt, cập nhật bộ lọc quảng cáo; lấy thông tin phim cả thư mục.
+
+## 71. Sửa lỗi 16–25 của mục 69 (Sơn 31/12/2026: "Sửa lỗi 16 đến 25")
+Đã viết trên `dev`, **chưa dựng**, chờ Sơn nói "build". Số dưới đây là số ở mục 69.
+
+16. `.ass`: bỏ phần giữa `{\p1}` và `{\p0}` (hình vẽ), như bản Android.
+17. SRT thiếu dòng trống: dòng số ngay trên giờ của câu sau không còn dính vào lời câu trước. Chỉ bỏ khi file có đánh số.
+18. Đổi mọi ký hiệu HTML dạng số, `&quot;`, `&apos;`; `&amp;` đổi sau cùng.
+19. Đọc UTF-16 không dấu đầu; UTF-8 hỏng vài byte vẫn đọc là UTF-8; nhận Shift-JIS, EUC-JP theo chữ hiragana, Windows-1258 theo chữ đ và ư. Còn lại vẫn để iOS đoán.
+20. Tên file quá dài thì cắt ở giữa, giữ 60 byte cuối, nên `.goc`, `.vi` còn nguyên.
+21. Câu bộ dịch từ chối tính là xong: file không còn mang tên `dang-do`, câu đó ghi lời gốc như đang hiện trên hình.
+22. Cookie lấy riêng theo từng máy chủ (danh sách và từng mẩu), bỏ cookie đi kèm phim; `Authorization` không gửi sang máy khác.
+23. Mẩu `BYTERANGE`: mỗi file tải một lần rồi tự cắt. Một file quá 8 MB thì vẫn từ chối như trước.
+24. Bảng tên riêng: chặn ở 200 cả khi gõ xong bấm Xong hay Enter, báo rõ, giữ chữ đang gõ. Sửa tên có sẵn vẫn được khi bảng đầy.
+25. Không cất được phụ đề AI (đĩa đầy): báo một lần bằng thẻ, ghi ở dòng trạng thái trong bảng Phụ đề, cứ 20 giây cất lại khi còn nghe.
+
+**Kết quả thử:** đang chạy trên giả lập, chưa có kết quả.
+
+**Sơn cần thử thêm sau khi dựng, tiếp danh sách ở mục 70:**
+9. Mở vài file phụ đề cũ từng bị lỗi chữ hoặc hiện dãy số trên hình.
+10. Dịch xong cả phim rồi lưu: tên file không có `dang-do`, mở lại phim thì phụ đề tự bật.
+11. Phụ đề của trang web vẫn tải được như trước.
