@@ -88,6 +88,8 @@ final class BrowserTab: NSObject, Identifiable {
     @ObservationIgnored private var noticed: [URL: Date] = [:]
     /// Trang vừa đổi địa chỉ mà không tải lại: video thấy trước lúc này là của phim cũ.
     @ObservationIgnored private var turnedAt: Date?
+    /// Lần cuối có thêm một video mới.
+    @ObservationIgnored private var caughtAt = Date.distantPast
     /// Link từng chất lượng của một danh sách đã có, khỏi hiện trùng.
     @ObservationIgnored private var inner = Set<URL>()
     /// Chữ của các danh sách HLS trang đã nhận.
@@ -288,7 +290,11 @@ final class BrowserTab: NSObject, Identifiable {
         if let name = web.title, !name.isEmpty, name != title { title = name }
         if let address = web.url?.absoluteString, address != url, address != "about:blank" {
             // Chỉ khác phần sau dấu # thì vẫn là trang đó.
-            if address.prefix(while: { $0 != "#" }) != url.prefix(while: { $0 != "#" }) || address.contains("#/") || address.contains("#!") { turnedAt = Date() }
+            if address.prefix(while: { $0 != "#" }) != url.prefix(while: { $0 != "#" }) || address.contains("#/") || address.contains("#!") {
+                turnedAt = Date()
+                // Tin báo video mới có khi tới trước tin đổi địa chỉ.
+                if Date().timeIntervalSince(caughtAt) < 3 { dropOldFilm() }
+            }
             url = address
             // Trang tự đổi địa chỉ bằng script (không tải lại) cũng tính là đã xem.
             if !web.isLoading { browser?.visited(self) }
@@ -597,6 +603,7 @@ final class BrowserTab: NSObject, Identifiable {
         // YouTube tải phim từng mẩu nhỏ, không phải một file.
         guard address.host?.hasSuffix("googlevideo.com") != true else { return }
         dropOldFilm()
+        caughtAt = Date()
         if videos.count >= Self.mostVideos { videos.remove(at: Self.leastUseful(videos)) }
         seen.insert(address)
         if address.scheme == "https", let host = address.host?.lowercased(), WebAddress.site(address.absoluteString) != site { Task { await rescue(host) } }
@@ -826,6 +833,7 @@ final class BrowserTab: NSObject, Identifiable {
         seen = []
         noticed = [:]
         turnedAt = nil
+        caughtAt = .distantPast
         inner = []
         known = [:]
         blockedPopups = 0

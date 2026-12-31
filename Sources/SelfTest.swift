@@ -378,7 +378,7 @@ private final class SelfTest {
         await test("vá lỗi: địa chỉ trong nhà, mã trang tra cứu, lỗi nhất thời") { try self.smallRules() }
         await test("vá lỗi: mất mạng không mất lượt Gemini", seconds: 30) { try await self.offlineGemini() }
         await test("vá lỗi: máy chủ bận thì tải tiếp", seconds: 150) { try await self.busyServer() }
-        await test("vá lỗi: trang đổi phim mà không tải lại", seconds: 60) { try await self.pageTurns() }
+        await test("vá lỗi: trang đổi phim mà không tải lại", seconds: 120) { try await self.pageTurns() }
         await test("vá lỗi: mở lại phim giữ rãnh đã chọn", seconds: 90) { try await self.keepsTracks() }
         await test("lưu phụ đề đang nghe dở") {
             let name = "ZZZQ-777.dang-do.thu.goc"
@@ -2129,8 +2129,13 @@ private final class SelfTest {
         guard names() == ["a.m3u8"] else { throw Wrong(text: "đổi địa chỉ mà vẫn phim đó lại mất video: \(names())") }
         try await turn("/hai", "/b.m3u8")
         try await wait(for: ["b.m3u8"])
-        try await turn("/mot", "/a.m3u8")
-        try await wait(for: ["a.m3u8"])
+        // Lặp vài lượt: tin báo video và tin đổi địa chỉ tới trước sau không chừng.
+        for _ in 0..<4 {
+            try await turn("/mot", "/a.m3u8")
+            try await wait(for: ["a.m3u8"])
+            try await turn("/hai", "/b.m3u8")
+            try await wait(for: ["b.m3u8"])
+        }
         return "sang phim khác chỉ còn video của phim đó, quay lại phim cũ vẫn bắt được"
     }
 
