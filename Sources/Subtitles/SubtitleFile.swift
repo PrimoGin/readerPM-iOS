@@ -26,18 +26,63 @@ enum SubtitleFile {
         return String(found.rawValue.prefix(2)) // "zh-Hans" và "zh-Hant" đều là "zh"
     }
 
-    /// UTF-8, UTF-16 có dấu đầu file; còn lại để hệ thống đoán bảng mã cũ, bí quá thì GB18030.
+    /// UTF-8, UTF-16 có hay không có dấu đầu file, bảng mã cũ của Nhật và Việt; còn lại để hệ thống đoán, bí quá thì GB18030.
     static func decode(_ d: Data) -> String {
         if d.starts(with: [0xEF, 0xBB, 0xBF]) { return String(decoding: d.dropFirst(3), as: UTF8.self) }
+        let even = Data(d.prefix(d.count / 2 * 2)) // tải thiếu một byte cuối thì vẫn đọc được
         if d.starts(with: [0xFF, 0xFE]) || d.starts(with: [0xFE, 0xFF]),
-           let s = String(data: d, encoding: .utf16) { return s }
+           let s = String(data: even, encoding: .utf16) { return s }
+        // Số và giờ là chữ thường, nên trong UTF-16 cứ hai byte lại có một byte 0.
+        var zeros = (first: 0, second: 0)
+        for (i, byte) in d.enumerated() where byte == 0 { if i % 2 == 0 { zeros.first += 1 } else { zeros.second += 1 } }
+        if zeros.second > d.count / 10, zeros.second > zeros.first * 4, let s = String(data: even, encoding: .utf16LittleEndian) { return s }
+        if zeros.first > d.count / 10, zeros.first > zeros.second * 4, let s = String(data: even, encoding: .utf16BigEndian) { return s }
+
         if let s = String(data: d, encoding: .utf8) { return s }
+        let loose = String(decoding: d, as: UTF8.self)
+        let bad = count(loose, 0xFFFD...0xFFFD)
+        if bad * 50 < count(loose, 0x80...0x10FFFF) { return loose } // hỏng vài chữ thì vẫn là UTF-8
+        for code in [String.Encoding.shiftJIS, .japaneseEUC] {
+            if let s = String(data: d, encoding: code), hasKana(s) { return s }
+        }
+        // Chữ đ và ư của Windows tiếng Việt nằm ở các byte này; tiếng Tây không có đủ cả hai.
+        if isOneByte(d), d.contains(where: { $0 == 0xF0 || $0 == 0xD0 }), d.contains(where: { $0 == 0xFD || $0 == 0xDD }) {
+            let old = CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.windowsVietnamese.rawValue))
+            if let s = String(data: d, encoding: String.Encoding(rawValue: old)) { return s.precomposedStringWithCanonicalMapping }
+        }
         var guess: NSString?
         let used = NSString.stringEncoding(for: d, encodingOptions: [.allowLossyKey: false],
                                            convertedString: &guess, usedLossyConversion: nil)
         if used != 0, let guess { return guess as String }
         let gb = CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.GB_18030_2000.rawValue))
         return String(data: d, encoding: String.Encoding(rawValue: gb)) ?? String(decoding: d, as: UTF8.self)
+    }
+
+    private static func count(_ s: String, _ range: ClosedRange<UInt32>) -> Int { s.unicodeScalars.reduce(0) { $0 + (range.contains($1.value) ? 1 : 0) } }
+
+    /// Đọc đúng bảng mã Nhật thì có nhiều hiragana.
+    private static func hasKana(_ s: String) -> Bool {
+        let all = count(s, 0x80...0x10FFFF)
+        return all > 0 && count(s, 0x3041...0x3096) * 5 >= all
+    }
+
+    /// Mỗi chữ một byte (dấu rải rác giữa chữ thường), không phải hai byte như tiếng Trung.
+    private static func isOneByte(_ d: Data) -> Bool {
+        var high = 0, plain = 0, runs = 0, odd = 0, run = 0
+        for byte in d + [0] {
+            if byte >= 0x80 {
+                high += 1
+                run += 1
+                continue
+            }
+            if run > 0 {
+                runs += 1
+                if run % 2 == 1 { odd += 1 }
+                run = 0
+            }
+            if (0x41...0x5A).contains(byte) || (0x61...0x7A).contains(byte) { plain += 1 }
+        }
+        return runs > 0 && odd * 10 >= runs * 3 && high * 100 < (high + plain) * 45
     }
 
     static func parse(_ text: String) -> [Cue] {
@@ -62,11 +107,18 @@ enum SubtitleFile {
                 i += 1
                 continue
             }
+            func isNumber(_ line: String) -> Bool { !line.isEmpty && line.allSatisfy { $0.isASCII && $0.isNumber } }
+            let isNumbered = i > 0 && isNumber(lines[i - 1].trimmingCharacters(in: .whitespaces))
             var body: [String] = []
             i += 1
             while i < lines.count {
                 let line = lines[i].trimmingCharacters(in: .whitespaces)
-                if line.isEmpty || times(line) != nil { break }
+                if line.isEmpty { break }
+                if times(line) != nil {
+                    // Thiếu dòng trống: dòng số ngay trên giờ là số thứ tự của câu sau, không phải lời.
+                    if isNumbered, let last = body.last, isNumber(last) { body.removeLast() }
+                    break
+                }
                 body.append(line)
                 i += 1
             }
@@ -96,7 +148,7 @@ enum SubtitleFile {
                     .split(separator: ",", maxSplits: max(0, count - 1), omittingEmptySubsequences: false)
                 guard parts.count > max(textAt, startAt, endAt),
                       let start = time(parts[startAt]), let end = time(parts[endAt]) else { continue }
-                let text = parts[textAt].replacing(#/\{[^}]*\}/#, with: "")
+                let text = words(parts[textAt])
                     .replacingOccurrences(of: "\\N", with: "\n")
                     .replacingOccurrences(of: "\\n", with: "\n")
                     .replacingOccurrences(of: "\\h", with: " ")
@@ -108,14 +160,32 @@ enum SubtitleFile {
         return out.filter { seen.insert($0).inserted }
     }
 
+    /// Lời của một dòng ASS: bỏ các lệnh `{…}`, bỏ cả phần giữa `{\p1}` và `{\p0}` vì đó là hình vẽ.
+    private static func words(_ line: Substring) -> String {
+        var out = "", draws = false, rest = line
+        while let open = rest.firstIndex(of: "{"), let close = rest[open...].firstIndex(of: "}") {
+            if !draws { out += rest[..<open] }
+            for m in rest[open..<close].matches(of: #/\\p(\d+)/#) { draws = m.1.contains { $0 != "0" } }
+            rest = rest[rest.index(after: close)...]
+        }
+        return draws ? out : out + rest
+    }
+
+    /// Ký hiệu HTML thành chữ: `&quot;`, `&#39;`, `&#x2019;`…; `&amp;` đổi sau cùng.
+    private static func entities(_ text: String) -> String {
+        guard text.contains("&") else { return text }
+        var out = text.replacing(#/&#(?:(\d{1,7})|[xX]([0-9a-fA-F]{1,6}));/#) { m -> String in
+            let code = m.1.flatMap { UInt32($0) } ?? m.2.flatMap { UInt32($0, radix: 16) }
+            return code.flatMap { Unicode.Scalar($0) }.map { String(Character($0)) } ?? ""
+        }
+        for (mark, letter) in [("&nbsp;", " "), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&apos;", "'"), ("&amp;", "&")] {
+            out = out.replacingOccurrences(of: mark, with: letter)
+        }
+        return out
+    }
+
     private static func add(_ start: Int64, _ end: Int64, _ text: String, to out: inout [Cue]) {
-        let clean = text
-            .replacing(#/<[^>]{0,200}>/#, with: "")
-            .replacing(#/\{\\[^}]*\}/#, with: "")
-            .replacingOccurrences(of: "&nbsp;", with: " ")
-            .replacingOccurrences(of: "&lt;", with: "<")
-            .replacingOccurrences(of: "&gt;", with: ">")
-            .replacingOccurrences(of: "&amp;", with: "&")
+        let clean = entities(text.replacing(#/<[^>]{0,200}>/#, with: "").replacing(#/\{\\[^}]*\}/#, with: ""))
             .split(separator: "\n")
             .map { $0.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
             .filter { !$0.isEmpty }

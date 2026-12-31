@@ -36,6 +36,15 @@ enum NameList {
         try JSONEncoder().encode(names).write(to: file(key), options: .atomic)
     }
 
+    /// Thêm một tên, hoặc thay tên đang sửa (`editing`), tên đã có thì thay tại chỗ. `nil` là bảng đã đầy.
+    static func put(_ new: FixedName, in names: [FixedName], editing: String? = nil) -> [FixedName]? {
+        let place = names.firstIndex { $0.id == editing ?? new.id }
+        var out = names.filter { $0.id != new.id && $0.id != editing }
+        guard out.count < most else { return nil }
+        out.insert(new, at: min(place ?? 0, out.count))
+        return out
+    }
+
     /// Bảng dài thì chỉ gửi những tên có mặt trong đoạn đang dịch, cho nhẹ lượt.
     static func needed(_ names: [FixedName], in texts: [String]) -> [FixedName] {
         guard names.count > 40 else { return names }
@@ -78,8 +87,8 @@ struct NameListSheet: View {
                     TextField("Tên tiếng Việt anh muốn", text: $vietnamese)
                         .focused($focus, equals: .vietnamese)
                         .submitLabel(.done)
-                        .onSubmit(add)
-                    Button(editing == nil ? "Thêm tên" : "Lưu tên này", action: add)
+                        .onSubmit { add() }
+                    Button(editing == nil ? "Thêm tên" : "Lưu tên này") { add() }
                         .disabled(clean(original).isEmpty || clean(vietnamese).isEmpty || (editing == nil && names.count >= NameList.most))
                 } footer: {
                     Text("Ví dụ 李逍遥 là Lý Tiêu Dao. Bảng này dùng cho mọi phim cùng thư mục.")
@@ -127,16 +136,22 @@ struct NameListSheet: View {
         String(text.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespaces).prefix(80))
     }
 
-    private func add() {
+    /// `false` khi bảng đã đầy, tên đang gõ vẫn còn trong ô.
+    @discardableResult
+    private func add() -> Bool {
         let new = FixedName(original: clean(original), vietnamese: clean(vietnamese))
-        guard !new.original.isEmpty, !new.vietnamese.isEmpty else { return }
-        let place = names.firstIndex { $0.id == editing ?? new.id }
-        names.removeAll { $0.id == new.id || $0.id == editing }
-        names.insert(new, at: min(place ?? 0, names.count))
+        guard !new.original.isEmpty, !new.vietnamese.isEmpty else { return true }
+        guard let all = NameList.put(new, in: names, editing: editing) else {
+            error = "Bảng đã đủ \(NameList.most) tên. Anh xoá bớt, hoặc xoá tên đang gõ."
+            return false
+        }
+        names = all
+        error = nil
         original = ""
         vietnamese = ""
         editing = nil
         focus = .original
+        return true
     }
 
     private func edit(_ name: FixedName) {
@@ -148,7 +163,7 @@ struct NameListSheet: View {
 
     private func save() {
         // Gõ dở mà bấm Xong thì tính luôn tên đó.
-        add()
+        guard add() else { return }
         do {
             try subtitles.setNames(names)
             dismiss()

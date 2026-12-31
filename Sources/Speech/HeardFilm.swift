@@ -146,6 +146,8 @@ final class HeardFilm {
     @ObservationIgnored private var duration: Int64 = 0
     @ObservationIgnored private var lastSave = Date()
     @ObservationIgnored private var dirty = false
+    /// Vì sao phần vừa nghe chưa cất được vào máy; cất được rồi thì là `nil`.
+    private(set) var unsaved: String?
 
     /// Phim trên mạng: nghe trước tối đa 20 phút, còn dưới 12 phút mới đọc tiếp. Dừng hẳn giữa hai lượt vì máy chủ
     /// hay cắt kết nối để không.
@@ -209,6 +211,7 @@ final class HeardFilm {
         if kind != .vietnamese, !language.isEmpty { text += " · " + Self.name(of: language) + " · " + kind.ear }
         if !isReading && isFinished { text += " · xong cả phim" }
         if !quota.isEmpty { text += " · " + quota }
+        if let unsaved { text += " · " + unsaved }
         return text
     }
 
@@ -610,11 +613,39 @@ final class HeardFilm {
         guard dirty, !lines.isEmpty else { return }
         dirty = false
         lastSave = Date()
-        try? FileManager.default.createDirectory(at: Self.folder, withIntermediateDirectories: true)
         let saved = Saved(lines: lines, done: done.map { [$0.lowerBound, $0.upperBound] }, language: language,
                           fixed: isFixed ? true : nil)
-        try? JSONEncoder().encode(saved).write(to: file, options: .atomic)
+        do {
+            try FileManager.default.createDirectory(at: Self.folder, withIntermediateDirectories: true)
+            try JSONEncoder().encode(saved).write(to: file, options: .atomic)
+            if unsaved != nil { unsaved = nil }
+        } catch {
+            dirty = true // lát nữa cất lại
+            let why = Self.whyUnsaved(error)
+            if unsaved == nil { Toasts.shared.show(why.prefix(1).uppercased() + why.dropFirst() + ". Mở lại phim sẽ phải nghe lại.") }
+            unsaved = why
+        }
     }
+
+    static func whyUnsaved(_ error: Error) -> String {
+        (error as? CocoaError)?.code == .fileWriteOutOfSpace ? "máy hết chỗ, chưa cất được phụ đề AI" : "chưa cất được phụ đề AI vào máy"
+    }
+
+    #if DEBUG
+    /// Bài thử: chỗ cất bị chiếm thì có báo không, thông rồi có cất lại không.
+    func savesAfterTrouble() throws -> (told: Bool, healed: Bool) {
+        lines = [Line(id: 0, start: 0, end: 1000, text: "Thử")]
+        dirty = true
+        try FileManager.default.createDirectory(at: file.appending(path: "x"), withIntermediateDirectories: true)
+        save()
+        let told = unsaved != nil && dirty
+        try FileManager.default.removeItem(at: file)
+        save()
+        let healed = unsaved == nil && !dirty && FileManager.default.fileExists(atPath: file.path)
+        try? FileManager.default.removeItem(at: file)
+        return (told, healed)
+    }
+    #endif
 }
 
 /// Chỗ gửi xin trước, chỉ dùng một lần; hỏi nữa thì xin mới.

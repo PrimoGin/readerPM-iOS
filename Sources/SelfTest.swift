@@ -380,6 +380,9 @@ private final class SelfTest {
         await test("vá lỗi: máy chủ bận thì tải tiếp", seconds: 150) { try await self.busyServer() }
         await test("vá lỗi: trang đổi phim mà không tải lại", seconds: 120) { try await self.pageTurns() }
         await test("vá lỗi: mở lại phim giữ rãnh đã chọn", seconds: 90) { try await self.keepsTracks() }
+        await test("vá lỗi: đọc file phụ đề khó") { try self.oddSubtitleFiles() }
+        await test("vá lỗi: phụ đề HLS cắt khúc, cookie, tên dài, bảng tên đầy, không cất được", seconds: 40) { try await self.subtitleOdds() }
+        await test("vá lỗi: lưu phụ đề có câu bộ dịch không chịu") { try await self.refusedLines() }
         await test("lưu phụ đề đang nghe dở") {
             let name = "ZZZQ-777.dang-do.thu.goc"
             let film = PlayItem(source: .local, fileId: "ZZZQ-777.mp4", folderId: "", name: "ZZZQ-777.mp4")
@@ -2154,6 +2157,107 @@ private final class SelfTest {
             guard model.insideTrack == want else { throw Wrong(text: "mở lại ra rãnh \(model.insideTrack), đã chọn \(want)") }
         }
         return "bật rãnh \(track.id) và tắt hẳn, mở lại đều giữ nguyên"
+    }
+
+    // MARK: Vá lỗi 16 đến 25 của mục 69
+
+    private func oddSubtitleFiles() throws -> String {
+        func line(_ text: String) -> String { "Dialogue: 0,0:00:01.00,0:00:02.00,D,,0,0,0,," + text }
+        let ass = "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+            + [#"{\an7\p1}m 0 0 l 100 0 100 50{\p0}"#, #"{\i1}Chào{\i0}, anh"#, #"{\p1}m 0 0{\p0}Sau hình"#, #"{\pos(1,2)}Giữ {ngoặc"#].map(line).joined(separator: "\n")
+        let drawn = SubtitleFile.parse(ass).map(\.text)
+        guard drawn == ["Chào, anh", "Sau hình", "Giữ {ngoặc"] else { throw Wrong(text: "ASS: \(drawn)") }
+        let tight = SubtitleFile.parse("1\n00:00:01,000 --> 00:00:02,000\nMột\n2\n00:00:03,000 --> 00:00:04,000\nMấy giờ?\n5\n3\n00:00:05,000 --> 00:00:06,000\n10\n\n4\n00:00:07,000 --> 00:00:08,000\n9").map(\.text)
+        guard tight == ["Một", "Mấy giờ?\n5", "10", "9"] else { throw Wrong(text: "SRT thiếu dòng trống: \(tight)") }
+        let marks = SubtitleFile.parse("1\n00:00:01,000 --> 00:00:02,000\n&quot;It&#39;s&quot; R&amp;B &#x2019; &lt;3 &amp;quot;\n").first?.text
+        guard marks == "\"It's\" R&B \u{2019} <3 &quot;" else { throw Wrong(text: "ký hiệu HTML: \(marks ?? "trống")") }
+
+        let viet = "1\r\n00:00:01,000 --> 00:00:02,000\r\nĐêm nay trời đẹp, đường về nhà người thương ở đâu?\r\n\r\n"
+        let japanese = "1\r\n00:00:01,000 --> 00:00:02,000\r\n今日はとてもいい天気ですね。映画を見に行きましょう。\r\n\r\n"
+        for (name, text) in [("Việt", viet), ("Nhật", japanese)] {
+            for (kind, code) in [("LE", String.Encoding.utf16LittleEndian), ("BE", .utf16BigEndian)] {
+                guard let data = text.data(using: code), SubtitleFile.decode(data) == text else { throw Wrong(text: "UTF-16 \(kind) không dấu đầu, tiếng \(name)") }
+            }
+        }
+        for (name, code) in [("Shift-JIS", String.Encoding.shiftJIS), ("EUC-JP", .japaneseEUC)] {
+            guard let data = japanese.data(using: code), SubtitleFile.decode(data) == japanese else { throw Wrong(text: "không đọc được " + name) }
+        }
+        var broken = Data(String(repeating: viet, count: 20).utf8)
+        broken.insert(0xFF, at: 60)
+        let read = SubtitleFile.decode(broken)
+        guard SubtitleFile.parse(read).count == 20, read.contains("đường về nhà người thương") else { throw Wrong(text: "UTF-8 hỏng một byte bị đoán sang bảng mã khác") }
+        // Windows-1258: Đ, ê, ư, ơ có sẵn; dấu thanh là chữ rời đứng sau.
+        let old = Data("Anh ".utf8) + Data([0xF0, 0xE3]) + Data(" th".utf8) + Data([0xFD, 0xF5]) + Data("ng em, ".utf8) + Data([0xF0]) + Data("i ch".utf8) + Data([0xFD]) + Data("a?".utf8)
+        guard SubtitleFile.decode(old) == "Anh đă thương em, đi chưa?" else { throw Wrong(text: "Windows-1258: " + SubtitleFile.decode(old)) }
+        return "hình vẽ ASS, số thứ tự dính, ký hiệu HTML, UTF-16 không dấu đầu, Shift-JIS, EUC-JP, UTF-8 hỏng, Windows-1258"
+    }
+
+    private actor Count {
+        private(set) var n = 0
+        func add() { n += 1 }
+    }
+
+    private func subtitleOdds() async throws -> String {
+        let parts = ["WEBVTT\n\n00:01.000 --> 00:02.000\nMột\n\n", "WEBVTT\n\n00:07.000 --> 00:08.000\nHai\n\n", "WEBVTT\n\n00:13.000 --> 00:14.000\nBa\n\n"].map { Data($0.utf8) }
+        let file = parts.reduce(Data(), +), asked = Count()
+        var list = "#EXTM3U\n", at = 0
+        for part in parts {
+            list += "#EXTINF:6,\n#EXT-X-BYTERANGE:\(part.count)@\(at)\ntat-ca.vtt\n"
+            at += part.count
+        }
+        let text = list + "#EXT-X-ENDLIST\n"
+        let server = LocalServer { path in
+            if path == "/tat-ca.vtt" {
+                await asked.add()
+                return LocalServer.Answer(type: "text/vtt", body: file)
+            }
+            return LocalServer.Answer(type: "application/vnd.apple.mpegurl", body: Data(text.utf8))
+        }
+        defer { withExtendedLifetime(server) {} }
+        let port = try await server.start()
+        let got = SubtitleFile.parse(SubtitleFile.decode(try await WebSubtitles.load(WebSubtitle(url: "http://127.0.0.1:\(port)/vi-\(UUID()).m3u8"), headers: [:])))
+        guard got.map(\.text) == ["Một", "Hai", "Ba"], got.map(\.start) == [1000, 7000, 13_000], await asked.n == 1 else { throw Wrong(text: "BYTERANGE: \(got.map(\.text)), hỏi \(await asked.n) lần") }
+
+        guard let home = URL(string: "https://a.example/list.m3u8"), let near = URL(string: "https://a.example/1.vtt"), let far = URL(string: "https://b.example/1.vtt") else { return "" }
+        let given = ["Cookie": "a=1", "Authorization": "x", "Referer": "https://a.example/"]
+        guard WebSubtitles.headers(given, for: near, home: home, cookie: "a=2") == ["Cookie": "a=2", "Authorization": "x", "Referer": "https://a.example/"], WebSubtitles.headers(given, for: far, home: home, cookie: nil) == ["Referer": "https://a.example/"],
+              WebSubtitles.headers(given, for: far, home: home, cookie: "b=2")["Cookie"] == "b=2" else { throw Wrong(text: "cookie gửi nhầm máy chủ") }
+
+        let film = String(repeating: "Tên phim rất dài ", count: 20), item = PlayItem(source: .local, fileId: "dai.mp4", folderId: "", name: film + ".mp4")
+        let raw = try SavedSubtitles.keep(Data("gốc".utf8), name: film + ".thu.goc", for: item), viet = try SavedSubtitles.keep(Data("dịch".utf8), name: film + ".thu.vi", for: item)
+        defer { for url in Set([raw, viet]) { try? SavedSubtitles.remove(url) } }
+        guard raw != viet, raw.lastPathComponent.hasSuffix(".goc.srt"), viet.lastPathComponent.hasSuffix(".vi.srt"), raw.lastPathComponent.utf8.count < 230 else { throw Wrong(text: "tên dài: \(viet.lastPathComponent)") }
+
+        let full = (0..<NameList.most).map { FixedName(original: "ten\($0)", vietnamese: "Tên \($0)") }
+        guard NameList.put(FixedName(original: "moi", vietnamese: "Mới"), in: full) == nil, NameList.put(FixedName(original: "TEN5", vietnamese: "Năm"), in: full)?[5].vietnamese == "Năm",
+              NameList.put(FixedName(original: "moi", vietnamese: "Mới"), in: full, editing: "ten7")?[7].original == "moi", NameList.put(FixedName(original: "a", vietnamese: "b"), in: [])?.count == 1 else { throw Wrong(text: "bảng tên riêng vượt mức hoặc không sửa được") }
+
+        let heard = HeardFilm(.foreign, film: "thu-khong-cat-duoc", track: nil) { throw Wrong(text: "không mở tiếng") }
+        let saved = try heard.savesAfterTrouble()
+        guard saved.told, saved.healed, HeardFilm.whyUnsaved(CocoaError(.fileWriteOutOfSpace)).contains("hết chỗ") else { throw Wrong(text: "không báo khi không cất được: \(saved)") }
+        return "một file tải một lần, cookie đúng máy chủ, tên dài giữ đuôi, bảng 200 tên không vượt, không cất được thì báo và cất lại"
+    }
+
+    private func refusedLines() async throws -> String {
+        let item = PlayItem(source: .local, fileId: "thu/ZZZQ-903.mp4", folderId: "", name: "ZZZQ-903.mp4")
+        let model = SubtitleModel(catalog: Catalog(pikpak: PikPakModel(), nas: NasModel()), translators: Translators())
+        defer {
+            model.close()
+            SavedSubtitles.all().filter { $0.lastPathComponent.hasPrefix("ZZZQ-903") }.forEach { try? SavedSubtitles.remove($0) }
+        }
+        try model.add(Data("1\n00:00:01,000 --> 00:00:02,000\nThe ship arrives tomorrow afternoon.\n\n2\n00:00:03,000 --> 00:00:04,000\nPlease open the door for me.\n".utf8), name: "ZZZQ-903 tieng anh", for: item)
+        while model.isLoading { try await Task.sleep(for: .milliseconds(50)) }
+        model.translates = true
+        func names() -> [String] { SavedSubtitles.all().map(\.lastPathComponent).filter { $0.hasPrefix("ZZZQ-903") && $0.hasSuffix(".vi.srt") } }
+        model.pretendTranslated(["Tàu tới chiều mai."])
+        _ = model.saveNow(for: item)
+        guard names().count == 1, names()[0].contains(".dang-do.") else { throw Wrong(text: "chưa dịch xong mà ghi là đủ: \(names())") }
+        model.pretendTranslated(["Tàu tới chiều mai.", ""])
+        let told = model.saveNow(for: item)
+        guard names().count == 1, !names()[0].contains(".dang-do."), told.contains("1 câu dịch") else { throw Wrong(text: "câu không chịu dịch làm file dở mãi: \(names()), \(told)") }
+        let text = try String(contentsOf: SavedSubtitles.folder.appending(path: names()[0]), encoding: .utf8)
+        guard text.contains("Tàu tới"), text.contains("Please open") else { throw Wrong(text: "file thiếu câu: \(text)") }
+        return "đủ câu trả lời thì là bản đủ, câu không chịu dịch giữ lời gốc, bản dở được dọn"
     }
 
     private func subtitleFolder() throws -> String {

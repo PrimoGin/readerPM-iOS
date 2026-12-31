@@ -647,14 +647,17 @@ final class SubtitleModel {
     func saveNow(for item: PlayItem) -> String {
         guard !cues.isEmpty else { return "Chưa có câu nào để lưu" }
         let source = heard == nil ? [] : cues, isVi = heard?.isVietnamese == true
-        let done = cues.indices.compactMap { i -> Cue? in
-            guard !isVi, let text = self.done[ids[i]], !text.isEmpty else { return nil }
-            return Cue(start: cues[i].start, end: cues[i].end, text: text)
+        // Câu bộ dịch không chịu dịch thì trên hình vẫn hiện lời gốc: ghi lời gốc, và tính là đã xong.
+        let answered = isVi ? [] : cues.indices.filter { self.done[ids[$0]] != nil }
+        let translated = answered.filter { self.done[ids[$0]]?.isEmpty == false }.count
+        let done = translated == 0 ? [] : answered.map { i -> Cue in
+            let text = self.done[ids[i]] ?? ""
+            return Cue(start: cues[i].start, end: cues[i].end, text: text.isEmpty ? cues[i].text : text)
         }
         // PikPak có khi chỉ trả bản dịch, không có lời gốc.
         let raw = zip(source, cues.indices).contains { $0.text != self.done[ids[$1]] } ? source : []
         guard !raw.isEmpty || !done.isEmpty else { return "Chưa dịch được câu nào để lưu" }
-        let isPart = heard?.isFinished == false || (!isVi && done.count < cues.count)
+        let isPart = heard?.isFinished == false || (!isVi && answered.count < cues.count)
         let film = MovieCode.find(item.name) ?? (item.name as NSString).deletingPathExtension
         let ear = (heard?.kind.ear ?? "phu-de").lowercased().folding(options: .diacriticInsensitive, locale: nil).split(whereSeparator: { !$0.isLetter && !$0.isNumber }).joined(separator: "-")
         let start = film + (isPart ? ".dang-do." : ".") + ear
@@ -667,7 +670,7 @@ final class SubtitleModel {
             if !raw.isEmpty { try keep(raw, isVi ? ".vi" : ".goc") }
             if !done.isEmpty { try keep(done, ".vi") }
         } catch { return "Không ghi được file: " + (errorText(error) ?? "bị ngắt") }
-        return "Đã lưu " + [raw.isEmpty ? "" : "\(raw.count) câu gốc", done.isEmpty ? "" : "\(done.count) câu dịch"].filter { !$0.isEmpty }.joined(separator: ", ") + " vào thư mục Phu de"
+        return "Đã lưu " + [raw.isEmpty ? "" : "\(raw.count) câu gốc", done.isEmpty ? "" : "\(translated) câu dịch"].filter { !$0.isEmpty }.joined(separator: ", ") + " vào thư mục Phu de"
     }
 
     // MARK: - Nhớ bản dịch, mở lại phim khỏi tốn lượt
@@ -690,4 +693,13 @@ final class SubtitleModel {
         guard let cacheFile, let data = try? JSONEncoder().encode(done.filter { !$0.value.isEmpty }) else { return }
         try? data.write(to: cacheFile, options: .atomic)
     }
+
+    #if DEBUG
+    /// Bài thử: như thể bộ dịch vừa trả các câu này, câu trống là không chịu dịch.
+    func pretendTranslated(_ lines: [String]) {
+        working?.cancel()
+        done = [:]
+        for (i, text) in zip(ids, lines) { done[i] = text }
+    }
+    #endif
 }

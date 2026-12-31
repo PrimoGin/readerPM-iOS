@@ -98,7 +98,13 @@ enum SavedSubtitles {
     private static func safe(_ name: String) -> String {
         var clean = String(name.map { "/:\\\n\r".contains($0) ? "-" : $0 }).trimmingCharacters(in: .whitespaces)
         while clean.hasPrefix(".") { clean.removeFirst() }
-        while clean.utf8.count > 200 { clean.removeLast() }
+        if clean.utf8.count > 200 {
+            // Cắt ở giữa: phần cuối có ".goc", ".vi", số bản, tiếng gì, mất đi thì hai file thành trùng tên.
+            var tail = clean
+            while tail.utf8.count > 60 { tail.removeFirst() }
+            while clean.utf8.count > 200 - 3 - tail.utf8.count { clean.removeLast() }
+            clean += "…" + tail
+        }
         return clean.trimmingCharacters(in: .whitespaces)
     }
 

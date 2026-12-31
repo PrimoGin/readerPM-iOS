@@ -51,19 +51,27 @@ enum WebSubtitles {
     static func load(_ one: WebSubtitle, headers: [String: String]) async throws -> Data {
         if let text = texts[one.url] { return Data(text.utf8) }
         guard let url = URL(string: one.url), url.scheme?.hasPrefix("http") == true else { throw NasError("phụ đề này chỉ có lúc trang còn mở, anh mở lại trang nhé") }
-        var full = headers
-        if let cookie = await WebCookies.header(for: url) { full["Cookie"] = cookie }
-        let data = try await fetch(url, full)
+        let data = try await fetch(url, headers, home: url)
         guard data.starts(with: Data("#EXTM3U".utf8)) else {
             guard isSpeech(SubtitleFile.decode(data)) else { throw NasError("file này không có lời thoại") }
             return data
         }
-        let whole = try await join(String(decoding: data, as: UTF8.self), url, full)
+        let whole = try await join(String(decoding: data, as: UTF8.self), url, headers)
         remember(whole, for: one.url)
         return Data(whole.utf8)
     }
 
-    private nonisolated static func fetch(_ url: URL, _ headers: [String: String]) async throws -> Data {
+    /// Cookie lấy theo từng máy chủ, bỏ cái đi kèm phim vì phụ đề và các mẩu hay nằm ở máy chủ khác. Mật khẩu cũng không gửi sang máy khác.
+    nonisolated static func headers(_ all: [String: String], for url: URL, home: URL, cookie: String?) -> [String: String] {
+        var out = all
+        let isHome = url.host?.lowercased() == home.host?.lowercased() && url.scheme == home.scheme && url.port == home.port
+        for name in all.keys where name.lowercased() == "cookie" || (!isHome && name.lowercased() == "authorization") { out[name] = nil }
+        if let cookie { out["Cookie"] = cookie }
+        return out
+    }
+
+    private nonisolated static func fetch(_ url: URL, _ given: [String: String], home: URL) async throws -> Data {
+        let headers = Self.headers(given, for: url, home: home, cookie: await WebCookies.header(for: url))
         var request = URLRequest(url: url, timeoutInterval: 20)
         for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
         let (data, response) = try await DownloadNet.session(for: url, headers).data(for: request)
@@ -76,30 +84,38 @@ enum WebSubtitles {
     /// Phụ đề trong HLS cắt thành nhiều mẩu nhỏ: tải hết rồi ghép, bỏ câu lặp ở chỗ nối.
     private nonisolated static func join(_ list: String, _ base: URL, _ headers: [String: String]) async throws -> String {
         guard !list.contains("METHOD=AES") && !list.contains("METHOD=SAMPLE") else { throw NasError("phụ đề của phim này bị khoá") }
-        let pieces = list.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty && !$0.hasPrefix("#") }.compactMap { URL(string: $0, relativeTo: base)?.absoluteURL }
+        let pieces = HLSSegments(list, base: base).pieces
         guard !pieces.isEmpty, pieces.count <= 4000 else { throw NasError("danh sách phụ đề trống") }
-        var texts = [String?](repeating: nil, count: pieces.count), next = 0
-        try await withThrowingTaskGroup(of: (Int, String?).self) { group in
+        // Nhiều mẩu có khi chỉ là từng khúc của một file (`BYTERANGE`): mỗi file tải một lần rồi tự cắt.
+        var had = Set<URL>(), got: [URL: Data] = [:], next = 0
+        let files = pieces.map(\.url).filter { had.insert($0).inserted }
+        try await withThrowingTaskGroup(of: (URL, Data?).self) { group in
             func add() {
-                guard next < pieces.count else { return }
-                let i = next
+                guard next < files.count else { return }
+                let file = files[next]
                 next += 1
                 group.addTask {
                     // Thiếu một mẩu thì mất vài câu, đừng bỏ cả phim.
-                    if let data = try? await fetch(pieces[i], headers) { return (i, SubtitleFile.decode(data)) }
+                    if let data = try? await fetch(file, headers, home: base) { return (file, data) }
                     try Task.checkCancellation()
-                    return (i, try? SubtitleFile.decode(await fetch(pieces[i], headers)))
+                    return (file, try? await fetch(file, headers, home: base))
                 }
             }
             for _ in 0..<8 { add() }
-            for try await (i, text) in group {
-                texts[i] = text
+            for try await (file, data) in group {
+                got[file] = data
                 add()
             }
         }
+        let texts = pieces.map { piece in got[piece.url].flatMap { cut($0, piece.range) }.map { SubtitleFile.decode($0) } }
         guard texts.contains(where: { $0 != nil }) else { throw NasError("máy chủ không đưa phụ đề") }
         return srt(merge(texts.map { $0 ?? "" }, starts: starts(list)))
+    }
+
+    nonisolated static func cut(_ data: Data, _ range: ClosedRange<Int64>?) -> Data? {
+        guard let range else { return data }
+        guard range.lowerBound < data.count else { return nil }
+        return Data(data.dropFirst(Int(range.lowerBound)).prefix(range.count))
     }
 
     /// Mỗi mẩu bắt đầu ở mili giây thứ mấy, cộng từ `#EXTINF` của các mẩu trước.
