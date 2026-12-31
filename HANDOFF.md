@@ -1097,4 +1097,17 @@ Rà trên mã Bản 25 (`dev`). **Chỉ đọc mã, chưa chạy lại lỗi nà
 14. Gõ địa chỉ IPv4, `localhost`, `.local`, `.lan`, có cổng hay đường dẫn đều mở bằng http.
 15. Chỉ 404 và 410 là không có phim. 403, 429 báo lỗi, không ghi "không tìm thấy". Lấy cả thư mục: lỗi thì nghỉ dài dần, sáu phim liền thì dừng và nói rõ.
 
-**Kết quả thử:** đang chạy trên giả lập (lượt 52991561224, 52991558101), chưa có kết quả.
+**Đã thử trên giả lập** (lượt 52991561224, 52994193427, 52995651198), bài nào hỏng đã sửa và chạy lại đạt; mã dịch được cho iPhone thật. Tám bài mới tên bắt đầu bằng "vá lỗi:", thêm phần dừng lúc chờ chữ trong bài "phụ đề AI trong trình phát" (bài này cần chạy kèm "tải mô hình nghe"). Thử lộ thêm hai chỗ đã sửa: câu Nhật vẫn cắt giữa số ở `LineCut.score`; tin báo video có khi tới trước tin đổi địa chỉ trang (`caughtAt`).
+Chưa chạy lại toàn bộ bài thử; làm trước khi dựng.
+
+**Chỉ thử được phần tính toán hoặc chưa thử, cần máy thật:** 1 và 5 (bộ dịch hỏng rồi có lại, với khoá thật), 4 (mất mạng lúc đang nghe), 11 (cửa sổ nhỏ thật, rãnh tiếng; giả lập chỉ thử mở lại và rãnh phụ đề), 13 (danh sách lọc hỏng khi cập nhật), 15 (bị chặn lúc lấy cả thư mục), 3 với NAS.
+
+**Sơn cần thử sau khi dựng, theo thứ tự:**
+1. Mở phim có phụ đề AI kèm dịch, đang chờ chữ thì khoá máy hoặc ra khỏi app: phim không tự chạy tiếng. Quay lại bấm phát được.
+2. Tắt mạng giữa lúc xem có dịch: phim không đứng quá khoảng nửa phút. Bật mạng lại: chữ và bản dịch tự có tiếp.
+3. Đang tải phim thì tắt Wi-Fi một phút rồi bật: việc tải tự chạy tiếp.
+4. Phim nhiều rãnh tiếng: chọn rãnh khác, thu nhỏ rồi phóng to, rãnh và phụ đề giữ nguyên.
+5. Trong trình duyệt: gõ địa chỉ số của router hay NAS; trang đổi phim không tải lại thì danh sách chỉ còn phim mới.
+6. Mở phim tên chỉ có số tập: không tự bật phụ đề của phim khác.
+7. Lưu phụ đề AI của hai phim cùng tên: ra hai file.
+8. Cài đặt, cập nhật bộ lọc quảng cáo; lấy thông tin phim cả thư mục.
