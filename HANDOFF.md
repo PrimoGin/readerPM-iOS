@@ -25,7 +25,9 @@ Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ gh
 6. Whisper turbo qua Groq (hay bịa chữ khi không có người nói; bên Android Sơn cũng chưa chọn).
 7. Nghe và dịch giống app PikPak trên iPhone hơn: gói PikPak iOS 2.0.1 quá cũ, cần gói từ 2.3.0 mới biết họ làm sao.
 
-Mục 2–7 chưa viết, chờ Sơn chọn.
+8. **So 22 lỗi phụ đề Android vừa rà** (`cd1e81a`, 31/12 20:59, mục 15cv của họ; 9 lỗi đã sửa bên đó, chưa dựng) với mã iPhone. Đã thấy chắc một lỗi giống: lỗi 7, `LineCut.words` cắt ở mọi dấu phẩy, dấu chấm kể cả trong số "1,500,000" (iPhone chép từ `LineCut.java` bản cũ, có trong Bản 25). Các lỗi còn lại **chưa so**: chờ mãi ở "Chuẩn bị phụ đề", PikPak ngắt kết nối thì nối lại, bản dịch đè nhau, mất câu khi thoát giữa chừng, bảng mã Shift-JIS, `.ass` có hình vẽ.
+
+Mục 2–8 chưa viết, chờ Sơn chọn.
 
 ### ▶ Chuyển sang Claude Code (31/12/2026)
 - `CLAUDE.md` ở gốc repo có cách làm việc và quy tắc. Công cụ kiểm thử trước đây nằm tạm trong máy của phiên cũ, nay ở `tools/` (có `tools/README.md`).
