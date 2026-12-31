@@ -311,8 +311,9 @@ actor GeminiClient {
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         usage.calls[model.id, default: 0] += 1
         let reply: JSONMap
-        do { reply = try await send(request, within: model.isGemma ? gemmaPatience : patience) } catch let error as TranslateError where error.isServer {
-            usage.calls[model.id, default: 1] -= 1
+        do { reply = try await send(request, within: model.isGemma ? gemmaPatience : patience) } catch {
+            // Mất mạng thì chưa gửi được gì; máy chủ hỏng hay không có mô hình này cũng không mất lượt.
+            if error is URLError || error is ModelGone || (error as? TranslateError)?.isServer == true { usage.calls[model.id, default: 1] -= 1 }
             throw error
         }
         let first = reply.list("candidates").first

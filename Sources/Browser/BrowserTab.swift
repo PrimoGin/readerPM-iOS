@@ -84,6 +84,10 @@ final class BrowserTab: NSObject, Identifiable {
     /// Đang trong lượt mở trang do người dùng gây ra; các bước chuyển tiếp của máy chủ được đi qua.
     @ObservationIgnored private var expected = false
     @ObservationIgnored private var seen = Set<URL>()
+    /// Lần cuối trang nhắc tới từng video.
+    @ObservationIgnored private var noticed: [URL: Date] = [:]
+    /// Trang vừa đổi địa chỉ mà không tải lại: video thấy trước lúc này là của phim cũ.
+    @ObservationIgnored private var turnedAt: Date?
     /// Link từng chất lượng của một danh sách đã có, khỏi hiện trùng.
     @ObservationIgnored private var inner = Set<URL>()
     /// Chữ của các danh sách HLS trang đã nhận.
@@ -283,6 +287,8 @@ final class BrowserTab: NSObject, Identifiable {
         if canGoForward != web.canGoForward { canGoForward = web.canGoForward }
         if let name = web.title, !name.isEmpty, name != title { title = name }
         if let address = web.url?.absoluteString, address != url, address != "about:blank" {
+            // Chỉ khác phần sau dấu # thì vẫn là trang đó.
+            if address.prefix(while: { $0 != "#" }) != url.prefix(while: { $0 != "#" }) || address.contains("#/") || address.contains("#!") { turnedAt = Date() }
             url = address
             // Trang tự đổi địa chỉ bằng script (không tải lại) cũng tính là đã xem.
             if !web.isLoading { browser?.visited(self) }
@@ -571,12 +577,12 @@ final class BrowserTab: NSObject, Identifiable {
             notSubtitles.insert(info.text("url"))
             return subtitles.removeAll { notSubtitles.contains($0.url) }
         }
-        guard videos.count < 20 else { return }
         let list = info.text("text")
         let link = info.text("url")
         guard let address = link.isEmpty ? SavedPlaylist.save(list) : URL(string: link) else { return }
         if !link.isEmpty && !list.isEmpty { known[address] = list }
         guard !inner.contains(address) else { return }
+        noticed[address] = Date()
         // Lần đầu tưởng là file thường, sau mới thấy nội dung là HLS: sửa lại dòng cũ.
         if seen.contains(address) {
             if info.text("type").lowercased().contains("mpegurl"),
@@ -590,6 +596,8 @@ final class BrowserTab: NSObject, Identifiable {
         }
         // YouTube tải phim từng mẩu nhỏ, không phải một file.
         guard address.host?.hasSuffix("googlevideo.com") != true else { return }
+        dropOldFilm()
+        if videos.count >= Self.mostVideos { videos.remove(at: Self.leastUseful(videos)) }
         seen.insert(address)
         if address.scheme == "https", let host = address.host?.lowercased(), WebAddress.site(address.absoluteString) != site { Task { await rescue(host) } }
         let path = address.path.lowercased()
@@ -609,6 +617,28 @@ final class BrowserTab: NSObject, Identifiable {
                                agent: info.text("ua"), title: name, detail: address.isFileURL ? "Lấy từ trang" : address.host ?? "")
         videos.insert(video, at: 0)
         Task { await probe(video) }
+    }
+
+    private static let mostVideos = 20
+
+    /// Trang đổi phim mà không tải lại: có video mới thì bỏ các video và phụ đề của phim trước. Chưa có gì mới thì cứ giữ,
+    /// vì nhiều trang đổi địa chỉ mà vẫn là phim đó. Video bắt được ngay trước lúc đổi địa chỉ vài giây là của phim mới.
+    private func dropOldFilm() {
+        guard let turnedAt else { return }
+        self.turnedAt = nil
+        let old = videos.filter { noticed[$0.url, default: .distantPast] < turnedAt.addingTimeInterval(-3) }
+        guard !old.isEmpty else { return }
+        let gone = Set(old.map(\.url))
+        videos.removeAll { gone.contains($0.url) }
+        seen.subtract(gone)
+        let theirs = Set(old.flatMap { $0.playlist?.subtitles ?? [] }.map(\.url))
+        subtitles.removeAll { theirs.contains($0.url) }
+    }
+
+    /// Đủ chỗ rồi thì bỏ dòng ít có khả năng là phim nhất: bị từ chối, rồi file lẻ cũ nhất, rồi dòng cũ nhất.
+    static func leastUseful(_ all: [FoundVideo]) -> Int {
+        all.lastIndex { $0.refused != nil || $0.detail.contains("không phải phim") }
+            ?? all.lastIndex { $0.kind == .file && $0.given == nil } ?? all.count - 1
     }
 
     private func tookSubtitle(_ info: JSONMap) {
@@ -777,6 +807,7 @@ final class BrowserTab: NSObject, Identifiable {
             videos.removeAll { links.contains($0.url) }
             videos.insert(contentsOf: found, at: 0)
             seen.formUnion(links)
+            for link in links { noticed[link] = Date() }
             for video in found where video.kind == .hls { await probe(video) }
         } catch {
             readingNote = errorText(error) ?? "Bị ngắt."
@@ -793,6 +824,8 @@ final class BrowserTab: NSObject, Identifiable {
         film = nil
         filmFrame = nil
         seen = []
+        noticed = [:]
+        turnedAt = nil
         inner = []
         known = [:]
         blockedPopups = 0

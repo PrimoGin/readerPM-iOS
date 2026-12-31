@@ -168,6 +168,9 @@ enum MovieSources {
         return Options.translatesMovieInfo ? (try? await translate(found)) ?? found : found
     }
 
+    /// Chỉ các mã này mới là trang không có phim.
+    static func isAbsent(_ status: Int) -> Bool { status == 404 || status == 410 }
+
     static func get(_ address: String) async throws -> Data {
         guard let url = URL(string: address), url.scheme?.hasPrefix("http") == true else { throw URLError(.badURL) }
         var request = URLRequest(url: url, timeoutInterval: 20)
@@ -178,7 +181,9 @@ enum MovieSources {
         if let scheme = url.scheme, let host = url.host { request.setValue("\(scheme)://\(host)/", forHTTPHeaderField: "Referer") }
         let (data, response) = try await WebTunnel.shared.session().data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        if (400..<500).contains(status) { throw NotFound() }
+        if isAbsent(status) { throw NotFound() }
+        // 403, 429 là trang đang chặn, không phải không có phim: báo lỗi để lần sau tra lại, đừng nhớ là "không có".
+        if status == 403 || status == 429 { throw NasError("Trang tra cứu đang chặn vì hỏi nhiều quá (\(status)), anh thử lại sau.") }
         guard status == 200 else { throw NasError("Trang tra cứu trả lỗi \(status).") }
         return data
     }

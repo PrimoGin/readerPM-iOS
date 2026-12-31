@@ -60,17 +60,17 @@ struct PlayerView: View {
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
         .sheet(isPresented: $searchesSubtitles) {
-            if resumesAfterSearch && !model.isPlaying { model.togglePlay() }
+            if resumesAfterSearch { model.endRest() }
         } content: {
             SubtitleSearchSheet(model: model)
         }
         .sheet(isPresented: $opensFolder) {
-            if resumesAfterSearch && !model.isPlaying { model.togglePlay() }
+            if resumesAfterSearch { model.endRest() }
         } content: {
             SubtitleFolderSheet(model: model)
         }
         .sheet(isPresented: $editsNames) {
-            if resumesAfterSearch && !model.isPlaying { model.togglePlay() }
+            if resumesAfterSearch { model.endRest() }
         } content: {
             NameListSheet(subtitles: model.subtitles)
         }
@@ -539,8 +539,7 @@ struct PlayerView: View {
     /// Mở màn khác từ trong thẻ: dừng phim, đóng màn đó thì phát tiếp.
     private func leave(_ open: () -> Void) {
         panel = nil
-        resumesAfterSearch = model.isPlaying
-        model.pause()
+        resumesAfterSearch = model.rest()
         open()
     }
 

@@ -119,6 +119,11 @@ final class SubtitleModel {
     @ObservationIgnored private var lastFollow = Date.distantPast
     /// Bộ dịch đã dừng hẳn (hết lượt, thiếu khoá): đừng bắt phim chờ bản dịch nữa.
     @ObservationIgnored private var gaveUp = false
+    /// Gửi dịch từ lúc nào mà tới giờ chưa có câu nào về; `nil` là đang dịch êm.
+    @ObservationIgnored private var askedAt: Date?
+
+    /// Bộ dịch im hoặc báo lỗi quá lâu: phim cứ chạy, bản dịch về sau vẫn hiện.
+    nonisolated static func isStuck(since asked: Date?, now: Date = Date()) -> Bool { asked.map { now.timeIntervalSince($0) > 30 } ?? false }
 
     @ObservationIgnored private let catalog: Catalog
     @ObservationIgnored let translators: Translators
@@ -161,7 +166,7 @@ final class SubtitleModel {
         track = nil
         let onlyFilm = folder.filter(\.isVideo).count == 1
         let found = folder.filter(\.isSubtitle).map {
-            Choice($0, belongs: onlyFilm || SubtitleMatch.belongs($0.name, to: item.name))
+            Choice($0, belongs: onlyFilm || SubtitleMatch.belongs($0.name, to: item.name, near: true))
         }
         choices = SavedSubtitles.list(item).map { Choice(saved: $0) }
             + (item.subs ?? []).map { Choice(web: $0, headers: item.headers ?? [:]) }
@@ -452,7 +457,7 @@ final class SubtitleModel {
     func ready(from place: Int64) -> Int64 {
         guard let heard else { return .max }
         var until = heard.ready(from: place)
-        if translates && canTranslate && !gaveUp && !isTranslatedByPikPak,
+        if translates && canTranslate && !gaveUp && !Self.isStuck(since: askedAt) && !isTranslatedByPikPak,
            let i = cues.indices.first(where: { cues[$0].end > place && cues[$0].start < until && done[ids[$0]] == nil }) {
             until = max(place, cues[i].start)
         }
@@ -516,6 +521,7 @@ final class SubtitleModel {
         }
         note = nil
         gaveUp = false
+        askedAt = nil
         guard !isTranslatedByPikPak else { return engine = nil }
         working = Task { await translateLoop() }
     }
@@ -538,6 +544,8 @@ final class SubtitleModel {
             for i in batch { lines.append(line(i)) }
             // Trong lúc chờ dịch, câu AI mới có thể chen vào giữa: nhớ mã câu, đừng nhớ thứ tự.
             let keys = batch.map { ids[$0] }
+            let edition = translators.edition
+            if askedAt == nil { askedAt = Date() }
             do {
                 let result: (lines: [String?], engine: Translators.Engine)
                 if let heard, heard.kind == .appleVi {
@@ -559,6 +567,8 @@ final class SubtitleModel {
                 }
                 engine = result.engine
                 note = nil
+                gaveUp = false
+                askedAt = nil
                 failures = 0
                 most = min(50, most * 2)
                 saveCache()
@@ -566,6 +576,7 @@ final class SubtitleModel {
             } catch let error as TranslateError {
                 guard !Task.isCancelled else { return }
                 if error.refused {
+                    askedAt = nil // bộ dịch vẫn trả lời, chỉ không chịu đoạn này
                     // Không đứng mãi ở một đoạn: nhóm nhỏ mà vẫn không chịu thì để tiếng gốc, dịch tiếp phần sau.
                     if keys.count > 10 { most = 10 } else { for i in keys { done[i] = "" } }
                     refreshText()
@@ -576,8 +587,13 @@ final class SubtitleModel {
                 if error.exhausted || error.badKey {
                     engine = nil
                     gaveUp = true
-                    return
+                    // Đổi khoá hay bộ dịch thì dịch tiếp ngay; không thì mười phút hỏi lại một lần, qua ngày mới là có lượt.
+                    let again = Date().addingTimeInterval(600)
+                    while !Task.isCancelled, translators.edition == edition, Date() < again { try? await Task.sleep(for: .seconds(2)) }
+                    continue
                 }
+                // Phải chờ lâu, hay anh không cho tải gói dịch của iPhone: khỏi bắt phim đứng chờ theo.
+                if error.retry >= 20 || (heard?.kind == .appleVi && AppleTranslate.shared.wants == nil) { askedAt = .distantPast }
                 try? await Task.sleep(for: .seconds(max(5, error.retry)))
             } catch {
                 guard !Task.isCancelled else { return }
@@ -642,9 +658,14 @@ final class SubtitleModel {
         let film = MovieCode.find(item.name) ?? (item.name as NSString).deletingPathExtension
         let ear = (heard?.kind.ear ?? "phu-de").lowercased().folding(options: .diacriticInsensitive, locale: nil).split(whereSeparator: { !$0.isLetter && !$0.isNumber }).joined(separator: "-")
         let start = film + (isPart ? ".dang-do." : ".") + ear
+        /// Bản đủ thay cho bản dở đã lưu trước đó của chính phim này.
+        func keep(_ cues: [Cue], _ tail: String) throws {
+            try SavedSubtitles.keep(Data(WebSubtitles.srt(cues).utf8), name: start + tail, for: item, source: heard == nil ? selected ?? "" : "",
+                                    draft: isPart ? nil : film + ".dang-do." + ear + tail)
+        }
         do {
-            if !raw.isEmpty { try SavedSubtitles.keep(Data(WebSubtitles.srt(raw).utf8), name: start + (isVi ? ".vi" : ".goc")) }
-            if !done.isEmpty { try SavedSubtitles.keep(Data(WebSubtitles.srt(done).utf8), name: start + ".vi") }
+            if !raw.isEmpty { try keep(raw, isVi ? ".vi" : ".goc") }
+            if !done.isEmpty { try keep(done, ".vi") }
         } catch { return "Không ghi được file: " + (errorText(error) ?? "bị ngắt") }
         return "Đã lưu " + [raw.isEmpty ? "" : "\(raw.count) câu gốc", done.isEmpty ? "" : "\(done.count) câu dịch"].filter { !$0.isEmpty }.joined(separator: ", ") + " vào thư mục Phu de"
     }

@@ -66,17 +66,20 @@ enum SavedSubtitles {
     /// Phụ đề của một phim: đã tải hay đã chọn cho phim này đứng trước, rồi tới file cùng mã phim hoặc cùng tên, tiếng Việt trước.
     static func list(_ item: PlayItem) -> [URL] {
         let film = mark(item)
-        let mine = all().filter { fits($0.lastPathComponent, notes[$0.lastPathComponent] ?? [], film, item.name) }
+        let mine = all().filter { fits($0.lastPathComponent, notes[$0.lastPathComponent] ?? [], film, item.name, isLocal: item.source == .local) }
         let chosen = mine.filter { notes[$0.lastPathComponent]?.contains(film) == true }
         let rest = mine.filter { !chosen.contains($0) }
         return chosen + rest.filter { isVietnamese($0.lastPathComponent) } + rest.filter { !isVietnamese($0.lastPathComponent) }
     }
 
-    static func fits(_ file: String, _ films: [String], _ film: String, _ title: String) -> Bool {
+    /// `films`: mã băm các phim đã nhận file này. Dấu "ai:" là phụ đề AI lưu từ phim nào, "web:" là phụ đề tải kèm phim web nào.
+    static func fits(_ file: String, _ films: [String], _ film: String, _ title: String, isLocal: Bool = false) -> Bool {
         if films.contains(film) { return true }
         if file.contains(".dang-do.") { return false }
+        if films.contains(where: { $0.hasPrefix("ai:" + film + "|") }) { return true }
+        if isLocal && films.contains("web:" + (title as NSString).deletingPathExtension.lowercased()) { return true }
         if let code = MovieCode.known(title), let other = MovieCode.known(file) { return code == other }
-        return films.isEmpty && SubtitleMatch.belongs(file, to: title)
+        return films.allSatisfy { $0.contains(":") } && SubtitleMatch.belongs(file, to: title)
     }
 
     static func isVietnamese(_ name: String) -> Bool { name.localizedCaseInsensitiveContains("tiếng việt") || SubtitleMatch.rank(name) == 0 }
@@ -105,14 +108,33 @@ enum SavedSubtitles {
         try makeFolder()
         let file = free(safe(film + "." + tail) + "." + ext)
         try data.write(to: file, options: .atomic)
+        notes[file.lastPathComponent] = ["web:" + film.lowercased()]
+        keepNotes()
         return file
     }
 
-    /// Phụ đề AI anh lưu lúc đang xem: bấm lại thì ghi đè.
-    static func keep(_ data: Data, name: String) throws {
+    /// File phụ đề AI đã lưu với tên này, của đúng phim và đúng nguồn chữ này.
+    private static func kept(_ name: String, _ owner: String) -> URL? {
+        let base = safe(name)
+        return notes.filter { $0.value.contains(owner) && ($0.key == base + ".srt" || $0.key.hasPrefix(base + " (")) }.keys.sorted()
+            .map { folder.appending(path: $0) }.first { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) }
+    }
+
+    /// Phụ đề AI anh lưu lúc đang xem: bấm lại thì ghi đè bản của chính phim này, không đụng file của phim khác hay file anh tự chép vào.
+    /// `source`: bản dịch của file phụ đề nào. `draft`: tên bản dở, có bản đủ rồi thì bỏ.
+    @discardableResult
+    static func keep(_ data: Data, name: String, for item: PlayItem, source: String = "", draft: String? = nil) throws -> URL {
         bringOld()
         try makeFolder()
-        try data.write(to: folder.appending(path: safe(name) + ".srt"), options: .atomic)
+        let owner = "ai:" + mark(item) + "|" + source
+        let file = kept(name, owner) ?? free(safe(name) + ".srt")
+        try data.write(to: file, options: .atomic)
+        if notes[file.lastPathComponent]?.contains(owner) != true {
+            notes[file.lastPathComponent] = [owner]
+            keepNotes()
+        }
+        if let draft, let old = kept(draft, owner) { try? remove(old) }
+        return file
     }
 
     static func save(_ data: Data, name: String, ext: String = "srt", for item: PlayItem) throws -> URL {

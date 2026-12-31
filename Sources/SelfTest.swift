@@ -372,10 +372,18 @@ private final class SelfTest {
             guard lines == ["そうですね、今日は映画を見に", "行きますか？", "はい"], TalkCut.isBetter(parts, than: "そうですね。"), !TalkCut.isBetter([parts[0]], than: "そうですねえ。") else { throw Wrong(text: "ghép: \(lines)") }
             return "cắt \(at.count - 1) mẩu"
         }
+        await test("vá lỗi: phụ đề nhận đúng phim") { try self.rightFilm() }
+        await test("vá lỗi: lưu phụ đề AI không đè file khác") { try self.keepsOthers() }
+        await test("vá lỗi: phụ đề HLS thiếu mẩu đầu, cắt dòng có số") { try self.missingFirstPiece() }
+        await test("vá lỗi: địa chỉ trong nhà, mã trang tra cứu, lỗi nhất thời") { try self.smallRules() }
+        await test("vá lỗi: mất mạng không mất lượt Gemini", seconds: 30) { try await self.offlineGemini() }
+        await test("vá lỗi: máy chủ bận thì tải tiếp", seconds: 150) { try await self.busyServer() }
+        await test("vá lỗi: trang đổi phim mà không tải lại", seconds: 60) { try await self.pageTurns() }
+        await test("vá lỗi: mở lại phim giữ rãnh đã chọn", seconds: 90) { try await self.keepsTracks() }
         await test("lưu phụ đề đang nghe dở") {
             let name = "ZZZQ-777.dang-do.thu.goc"
-            try SavedSubtitles.keep(Data(WebSubtitles.srt([Cue(start: 1000, end: 2000, text: "あ")]).utf8), name: name)
             let film = PlayItem(source: .local, fileId: "ZZZQ-777.mp4", folderId: "", name: "ZZZQ-777.mp4")
+            try SavedSubtitles.keep(Data(WebSubtitles.srt([Cue(start: 1000, end: 2000, text: "あ")]).utf8), name: name, for: film)
             let file = SavedSubtitles.folder.appending(path: name + ".srt")
             defer { try? FileManager.default.removeItem(at: file) }
             guard try String(contentsOf: file, encoding: .utf8).contains("00:00:01,000 --> 00:00:02,000"), !SavedSubtitles.list(film).contains(where: { $0.lastPathComponent == file.lastPathComponent }),
@@ -1951,6 +1959,198 @@ private final class SelfTest {
     private static let srtA = "1\n00:00:01,000 --> 00:00:30,000\nBản thứ nhất: hôm nay trời đẹp quá, mình đi dạo nhé!\n\n2\n00:00:31,000 --> 00:01:30,000\nCâu sau của bản thứ nhất\n"
     private static let srtB = "1\n00:00:01,000 --> 00:00:30,000\nBản thứ hai: trời hôm nay đẹp, ta ra ngoài đi bộ đi.\n\n2\n00:00:31,000 --> 00:01:30,000\nCâu sau của bản thứ hai\n"
 
+    // MARK: Vá lỗi 1 đến 15 của mục 69
+
+    private func rightFilm() throws -> String {
+        let cases: [(String, String, Bool, Bool)] = [ // phụ đề, phim, nhận khi khác thư mục, nhận khi cùng thư mục
+            ("Phim Một S01E02.vi.srt", "Phim Hai S01E02 1080p.mkv", false, true), ("Phim.Mot.2024.S01E02.srt", "Phim Một S01E02 1080p.mkv", true, true),
+            ("[Nhom] Phim Mot s01e02.srt", "phim.mot.S01E02.mkv", true, true), ("Phim Mot S01E03.srt", "Phim Mot S01E02.mkv", false, false),
+            ("1923 S01E01.srt", "1883 S01E01.mkv", false, true), ("Tập 1.srt", "Tập 1.mkv", false, true), ("01.vi.srt", "01.mp4", false, true), ("Tập 10.srt", "Tập 1.mkv", false, false),
+            ("Phim thử web.vi.srt", "Phim thử web.mp4", true, true), ("1917.vi.srt", "1917.mkv", true, true),
+        ]
+        for (sub, film, far, near) in cases {
+            guard SubtitleMatch.belongs(sub, to: film) == far, SubtitleMatch.belongs(sub, to: film, near: true) == near else { throw Wrong(text: "\(sub) với \(film)") }
+        }
+        // Phim web tải về chỉ tên "Tập 1": phụ đề tải kèm vẫn nhận cho file trong máy, không nhận cho phim khác nguồn.
+        let file = try SavedSubtitles.saveBeside(Data(Self.srtA.utf8), film: "Tập 1", tail: "vi", ext: "srt")
+        defer { try? SavedSubtitles.remove(file) }
+        let here = PlayItem(source: .local, fileId: "Tập 1.mp4", folderId: "", name: "Tập 1.mp4"), away = PlayItem(source: .nas, fileId: "x/Tập 1.mkv", folderId: "", name: "Tập 1.mkv")
+        guard SavedSubtitles.list(here).contains(file), !SavedSubtitles.list(away).contains(file) else { throw Wrong(text: "phụ đề tải kèm phim web nhận sai") }
+        return "\(cases.count) cặp tên, phụ đề tải kèm phim web"
+    }
+
+    private func keepsOthers() throws -> String {
+        func film(_ id: String) -> PlayItem { PlayItem(source: .local, fileId: id, folderId: "", name: "Tập 7.mp4") }
+        let one = film("a/Tập 7.mp4"), two = film("b/Tập 7.mp4"), name = "Tập 7.thu.vi"
+        var made: Set<URL> = []
+        defer { made.forEach { try? SavedSubtitles.remove($0) } }
+        // File anh tự chép vào, trùng tên.
+        let own = SavedSubtitles.folder.appending(path: name + ".srt")
+        try FileManager.default.createDirectory(at: SavedSubtitles.folder, withIntermediateDirectories: true)
+        try Data("của anh".utf8).write(to: own)
+        made.insert(own)
+        let a = try SavedSubtitles.keep(Data("A".utf8), name: name, for: one), b = try SavedSubtitles.keep(Data("B".utf8), name: name, for: two)
+        let c = try SavedSubtitles.keep(Data("C".utf8), name: name, for: one, source: "file khác")
+        let again = try SavedSubtitles.keep(Data("A2".utf8), name: name, for: one)
+        made.formUnion([a, b, c, again])
+        func text(_ url: URL) -> String { (try? String(contentsOf: url, encoding: .utf8)) ?? "mất" }
+        guard Set([own, a, b, c]).count == 4, again == a, [own, a, b, c].map(text) == ["của anh", "A2", "B", "C"] else { throw Wrong(text: "đè nhầm: \([own, a, b, c].map(text))") }
+        guard SavedSubtitles.list(one).contains(a), !SavedSubtitles.list(one).contains(b) else { throw Wrong(text: "phim không nhận đúng file AI của mình") }
+        let draft = "Tập 7.dang-do.thu.goc"
+        let half = try SavedSubtitles.keep(Data("dở".utf8), name: draft, for: one), other = try SavedSubtitles.keep(Data("dở 2".utf8), name: draft, for: two)
+        made.formUnion([half, other])
+        guard !SavedSubtitles.list(one).contains(half) else { throw Wrong(text: "bản dở bị tự mở") }
+        made.insert(try SavedSubtitles.keep(Data("đủ".utf8), name: "Tập 7.thu.goc", for: one, draft: draft))
+        guard text(half) == "mất", text(other) == "dở 2" else { throw Wrong(text: "dọn bản dở sai: \(text(half)), \(text(other))") }
+        return "không đè file của anh, của phim khác, của nguồn khác; bấm lại ghi đè đúng bản; có bản đủ thì bỏ bản dở của phim đó"
+    }
+
+    private func missingFirstPiece() throws -> String {
+        func piece(_ ticks: Int, _ at: String, _ text: String) -> String { "WEBVTT\nX-TIMESTAMP-MAP=MPEGTS:\(ticks),LOCAL:00:00:00.000\n\n00:0\(at).000 --> 00:0\(at).900\n\(text)\n" }
+        let starts = WebSubtitles.starts("#EXTM3U\n#EXTINF:6,\na.vtt\n#EXTINF:6.0,x\nb.vtt\n#EXTINF:6,\nc.vtt\n")
+        guard starts == [0, 6000, 12_000] else { throw Wrong(text: "giờ các mẩu: \(starts)") }
+        // Giờ tính từ đầu mẩu của mình.
+        let own = [piece(900_000, "1", "Một"), piece(1_440_000, "1", "Hai"), piece(1_980_000, "1", "Ba")]
+        // Giờ tính từ đầu phim, mốc nào cũng như nhau.
+        let whole = [piece(900_000, "1", "Một"), piece(900_000, "7", "Hai"), piece(900_000, "8", "Ba")]
+        func times(_ all: [String]) -> [Int64] { WebSubtitles.merge(all, starts: starts).map(\.start) }
+        guard times(own) == [1000, 7000, 13_000], times([""] + own.dropFirst()) == [7000, 13_000], times([own[0], "", own[2]]) == [1000, 13_000],
+              times(whole) == [1000, 7000, 8000], times([""] + whole.dropFirst()) == [7000, 8000] else {
+            throw Wrong(text: "lệch giờ: \(times([""] + own.dropFirst())), \(times([""] + whole.dropFirst()))")
+        }
+        let long = "The company paid them more than 1,000,000 dollars in version 3.5 of the contract, and nobody noticed it at all."
+        let lines = LineCut.split(long, ms: 0)
+        guard lines.joined(separator: " ") == long, lines.contains(where: { $0.contains("1,000,000") }), lines.contains(where: { $0.contains("3.5") }), lines.count >= 2 else { throw Wrong(text: "cắt giữa số: \(lines)") }
+        let japanese = "この会社の売り上げは去年より多くてだいたい1,000,000円ぐらいになりましたと言っていました。"
+        guard LineCut.split(japanese, ms: 0).joined() == japanese, !LineCut.split(japanese, ms: 0).contains(where: { $0.hasSuffix(",") }) else { throw Wrong(text: "cắt giữa số tiếng Nhật") }
+        return "thiếu mẩu đầu vẫn đúng giờ cả hai kiểu; " + lines.joined(separator: " / ")
+    }
+
+    private func smallRules() throws -> String {
+        for (typed, want) in [("192.168.1.10:5000/web", "http://192.168.1.10:5000/web"), ("10.0.0.1", "http://10.0.0.1"), ("localhost:8080", "http://localhost:8080"), ("nas.local", "http://nas.local"),
+                              ("example.com/a", "https://example.com/a"), ("http://192.168.1.10", "http://192.168.1.10")] {
+            guard WebAddress.url(from: typed)?.absoluteString == want else { throw Wrong(text: "\(typed) ra \(WebAddress.url(from: typed)?.absoluteString ?? "trống")") }
+        }
+        for typed in ["1.2.3", "300.1.1.1", "phim 10.0.0.1"] where WebAddress.url(from: typed)?.path != "/search" && WebAddress.url(from: typed)?.host != "duckduckgo.com" { throw Wrong(text: "\(typed) không đi tìm") }
+        guard MovieSources.isAbsent(404), !MovieSources.isAbsent(403), !MovieSources.isAbsent(429) else { throw Wrong(text: "bị chặn mà coi là không có phim") }
+        guard DownloadManager.isPassing(URLError(.notConnectedToInternet)), DownloadManager.isPassing(DownloadNet.refusal(503)), DownloadManager.isPassing(DownloadNet.refusal(429)), DownloadManager.isPassing(POSIXError(.ECONNRESET)),
+              !DownloadManager.isPassing(DownloadNet.refusal(404)), !DownloadManager.isPassing(URLError(.cancelled)), !DownloadManager.isPassing(CancellationError()) else { throw Wrong(text: "phân loại lỗi tải sai") }
+        guard !SubtitleModel.isStuck(since: nil), !SubtitleModel.isStuck(since: Date()), SubtitleModel.isStuck(since: Date().addingTimeInterval(-31)) else { throw Wrong(text: "bộ dịch im lâu mà phim vẫn chờ") }
+        guard HeardFilm.pause(after: 4) == 20, HeardFilm.pause(after: 14) == 120 else { throw Wrong(text: "nhịp thử nghe lại sai") }
+        AdBlocker.keepText("||a.b^", "thu-cat")
+        guard AdBlocker.keptText("thu-cat") == "||a.b^", AdBlocker.keptText("thu-khong-co") == nil else { throw Wrong(text: "không cất được chữ bộ lọc") }
+        let translators = Translators(), before = translators.edition, preferred = translators.preferred
+        translators.preferred = preferred
+        guard translators.edition > before else { throw Wrong(text: "đổi bộ dịch mà phim không biết") }
+        func video(_ name: String, _ kind: FoundVideo.Kind, refused: Int? = nil) -> FoundVideo {
+            FoundVideo(url: URL.temporaryDirectory.appending(path: name), kind: kind, page: "", agent: "", title: name, refused: refused)
+        }
+        guard BrowserTab.leastUseful([video("a", .file, refused: 403), video("b", .file), video("c", .hls)]) == 0, BrowserTab.leastUseful([video("a", .file), video("b", .file), video("c", .hls)]) == 1,
+              BrowserTab.leastUseful([video("a", .hls), video("b", .hls)]) == 1 else { throw Wrong(text: "bỏ nhầm video") }
+        return "địa chỉ trong nhà, mã 403/429, lỗi tải, nhịp thử lại, bản cất bộ lọc, chọn video bỏ đi"
+    }
+
+    private func offlineGemini() async throws -> String {
+        let name = "thu-gemini-\(UUID())"
+        guard let store = UserDefaults(suiteName: name) else { return "" }
+        defer { store.removePersistentDomain(forName: name) }
+        store.set(try JSONEncoder().encode([GeminiClient.Model(id: "gemini-3.8-flash", label: "Gemini 3.8 Flash", perMinute: 5, perDay: 20)]), forKey: "gemini.chain")
+        // Cổng 9 không ai nghe: như lúc mất mạng.
+        let gemini = GeminiClient(api: "http://127.0.0.1:9/v1beta/", store: store, patience: 5, gemmaPatience: 5, key: { "khoa-gia" })
+        do {
+            _ = try await gemini.translate(context: [], lines: ["x"], source: "en", heard: true)
+            throw Wrong(text: "không có mạng mà vẫn dịch được")
+        } catch is URLError {}
+        let used = store.data(forKey: "gemini.usage").flatMap { try? JSONDecoder().decode(GeminiClient.Usage.self, from: $0) }
+        guard used?.calls["gemini-3.8-flash", default: 0] ?? 0 == 0 else { throw Wrong(text: "mất lượt oan: \(used?.calls ?? [:])") }
+        return "không trừ lượt nào"
+    }
+
+    /// Máy chủ trả vài khúc rồi báo 503 một lúc, sau đó chạy lại.
+    private actor Busy {
+        private var asked = 0
+        private(set) var refused = 0
+        func isDown() -> Bool {
+            asked += 1
+            guard asked > 2, asked <= 28 else { return false }
+            refused += 1
+            return true
+        }
+    }
+
+    private func busyServer() async throws -> String {
+        let data = Data((0..<18_500_000).map { UInt8(truncatingIfNeeded: $0 &* 31 &+ $0 >> 8) }), busy = Busy()
+        let server = LocalServer { _ in await busy.isDown() ? LocalServer.Answer(status: 503) : LocalServer.Answer(type: "video/mp4", body: data) }
+        defer { withExtendedLifetime(server) {} }
+        guard let url = URL(string: "http://127.0.0.1:\(try await server.start())/phim.mp4") else { return "" }
+        let usual = DownloadManager.breakPause
+        DownloadManager.breakPause = 1
+        defer { DownloadManager.breakPause = usual }
+        let manager = DownloadManager(catalog: Catalog(pikpak: PikPakModel(), nas: NasModel()))
+        let job = DownloadJob(name: "thu-may-chu-ban.mp4", kind: .file, url: url)
+        manager.add(job)
+        defer { manager.remove(job.id) }
+        var told = false
+        while true {
+            try await Task.sleep(for: .milliseconds(200))
+            if manager.notes[job.id]?.contains("đang bận") == true { told = true }
+            guard let now = manager.jobs.first(where: { $0.id == job.id }) else { throw Wrong(text: "mất việc tải") }
+            if now.state == .failed { throw Wrong(text: "báo hỏng: \(now.message ?? "")") }
+            guard now.state == .done, let saved = now.saved else { continue }
+            let file = LocalFiles.url(saved)
+            defer { try? FileManager.default.removeItem(at: file) }
+            guard try Data(contentsOf: file) == data, told else { throw Wrong(text: told ? "file sai nội dung" : "không báo máy chủ bận") }
+            return "bị từ chối \(await busy.refused) lần, tự tải tiếp đủ \(data.count) byte"
+        }
+    }
+
+    private func pageTurns() async throws -> String {
+        let server = LocalServer { path in
+            if path.hasSuffix(".m3u8") { return LocalServer.Answer(type: "application/vnd.apple.mpegurl", body: Data("#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6,\na.ts\n#EXT-X-ENDLIST\n".utf8)) }
+            return path == "/mot" ? LocalServer.Answer(type: "text/html", body: Data("<title>Thử</title><script>fetch('/a.m3u8')</script>".utf8)) : LocalServer.Answer(status: 404)
+        }
+        defer { withExtendedLifetime(server) {} }
+        guard let page = URL(string: "http://127.0.0.1:\(try await server.start())/mot") else { return "" }
+        let tab = BrowserTab(browser: BrowserModel())
+        tab.open(page)
+        defer { tab.sleep() }
+        func names() -> [String] { tab.videos.map(\.url.lastPathComponent) }
+        func wait(for want: [String]) async throws {
+            let until = Date().addingTimeInterval(12)
+            while names() != want { if Date() > until { throw Wrong(text: "chờ \(want), đang có \(names())") } else { try await Task.sleep(for: .milliseconds(100)) } }
+        }
+        func turn(_ path: String, _ film: String?) async throws {
+            try await Task.sleep(for: .seconds(4))
+            _ = try? await tab.web?.evaluateJavaScript("history.pushState({},'','\(path)');\(film.map { "fetch('\($0)');" } ?? "")0")
+        }
+        try await wait(for: ["a.m3u8"])
+        try await turn("/mot?t=5", nil)
+        try await Task.sleep(for: .seconds(1))
+        guard names() == ["a.m3u8"] else { throw Wrong(text: "đổi địa chỉ mà vẫn phim đó lại mất video: \(names())") }
+        try await turn("/hai", "/b.m3u8")
+        try await wait(for: ["b.m3u8"])
+        try await turn("/mot", "/a.m3u8")
+        try await wait(for: ["a.m3u8"])
+        return "sang phim khác chỉ còn video của phim đó, quay lại phim cũ vẫn bắt được"
+    }
+
+    private func keepsTracks() async throws -> String {
+        let (catalog, list) = try await twoFilms()
+        let model = try await watch("Phim 02.mkv", catalog, list)
+        defer { model.close(); model.surface.removeFromSuperview() }
+        while model.subtitleTracks.filter({ $0.id != -1 }).isEmpty { try await Task.sleep(for: .milliseconds(100)) }
+        guard let track = model.subtitleTracks.first(where: { $0.id != -1 }) else { throw Wrong(text: "không có rãnh") }
+        for want in [track.id, -1] {
+            model.selectSubtitle(want)
+            try await Task.sleep(for: .seconds(1))
+            model.reopenAsIfFloated()
+            try await playing(model)
+            try await Task.sleep(for: .seconds(3))
+            guard model.insideTrack == want else { throw Wrong(text: "mở lại ra rãnh \(model.insideTrack), đã chọn \(want)") }
+        }
+        return "bật rãnh \(track.id) và tắt hẳn, mở lại đều giữ nguyên"
+    }
+
     private func subtitleFolder() throws -> String {
         let one = PlayItem(source: .local, fileId: "thu/ZZZQ-901.mp4", folderId: "", name: "ZZZQ-901.mp4")
         let same = PlayItem(source: .local, fileId: "thu/zzzq-901 4K.mkv", folderId: "", name: "zzzq-901 4K.mkv")
@@ -2500,6 +2700,26 @@ private final class SelfTest {
             model.begin()
             return model
         }
+        // Dừng lúc phim đang đứng chờ chữ: phải đứng yên, không tự chạy khi có chữ; đóng màn khác thì chạy lại.
+        try? FileManager.default.removeItem(at: LocalFiles.url("noi-2.mp4"))
+        try FileManager.default.copyItem(at: LocalFiles.url("noi.mp4"), to: LocalFiles.url("noi-2.mp4"))
+        let still = PlayerModel(item: PlayItem(source: .local, fileId: "noi-2.mp4", folderId: "", name: "noi-2.mp4"), folder: [], history: WatchHistory(), catalog: catalog,
+                                subtitles: SubtitleModel(catalog: catalog, translators: Translators()))
+        still.begin()
+        still.hearFilm(.foreign)
+        while still.waiting == nil {
+            if let error = still.error ?? still.subtitles.heard?.problem { throw Wrong(text: error) }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let goesOn = still.rest()
+        for _ in 0..<30 {
+            guard goesOn, still.waiting == nil, !still.isPlaying else { throw Wrong(text: "bấm dừng lúc chờ chữ mà phim vẫn chờ hoặc tự chạy") }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        still.endRest()
+        guard still.isPlaying else { throw Wrong(text: "đóng màn khác mà phim không chạy lại") }
+        still.close()
+
         let first = open()
         first.hearFilm(.foreign)
         var waited = false

@@ -99,22 +99,41 @@ enum WebSubtitles {
             }
         }
         guard texts.contains(where: { $0 != nil }) else { throw NasError("máy chủ không đưa phụ đề") }
-        return srt(merge(texts.map { $0 ?? "" }))
+        return srt(merge(texts.map { $0 ?? "" }, starts: starts(list)))
     }
 
-    /// Mỗi mẩu có thể tính giờ riêng, ghi ở `X-TIMESTAMP-MAP`: lấy mẩu đầu làm gốc.
-    nonisolated static func merge(_ pieces: [String]) -> [Cue] {
-        var first: Int64?, seen = Set<Cue>(), out: [Cue] = []
-        for piece in pieces {
-            let cues = SubtitleFile.parse(piece)
-            var shift: Int64 = 0
-            if let line = piece.split(whereSeparator: \.isNewline).first(where: { $0.hasPrefix("X-TIMESTAMP-MAP") }),
-               let ticks = line.firstMatch(of: #/MPEGTS:(\d+)/#).flatMap({ Int64($0.1) }), let local = line.firstMatch(of: #/LOCAL:([\d:.]+)/#).flatMap({ SubtitleFile.time($0.1) }) {
-                let zero = ticks / 90 - local
-                if first == nil { first = zero }
-                shift = zero - (first ?? zero)
-            }
-            for cue in cues {
+    /// Mỗi mẩu bắt đầu ở mili giây thứ mấy, cộng từ `#EXTINF` của các mẩu trước.
+    nonisolated static func starts(_ list: String) -> [Int64] {
+        var out: [Int64] = [], at = 0.0, length = 0.0
+        for raw in list.split(whereSeparator: \.isNewline) {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            if line.hasPrefix("#EXTINF:") { length = Double(line.dropFirst(8).prefix { $0 != "," }.trimmingCharacters(in: .whitespaces)) ?? 0 }
+            guard !line.isEmpty, !line.hasPrefix("#") else { continue }
+            out.append(Int64(at * 1000))
+            at += length
+            length = 0
+        }
+        return out
+    }
+
+    /// Mỗi mẩu có thể tính giờ riêng, ghi ở `X-TIMESTAMP-MAP`: lấy mẩu đầu làm gốc. Mẩu đầu tải hỏng mà các mẩu sau đều tính giờ
+    /// từ đầu mẩu của mình thì suy ra gốc từ `starts`, không thì cả phim bị lệch.
+    nonisolated static func merge(_ pieces: [String], starts: [Int64] = []) -> [Cue] {
+        let zeros = pieces.map { piece -> Int64? in
+            guard let line = piece.split(whereSeparator: \.isNewline).first(where: { $0.hasPrefix("X-TIMESTAMP-MAP") }),
+                  let ticks = line.firstMatch(of: #/MPEGTS:(\d+)/#).flatMap({ Int64($0.1) }),
+                  let local = line.firstMatch(of: #/LOCAL:([\d:.]+)/#).flatMap({ SubtitleFile.time($0.1) }) else { return nil }
+            return ticks / 90 - local
+        }
+        var first = zeros.lazy.compactMap { $0 }.first
+        if starts.count == pieces.count, !pieces.isEmpty, zeros[0] == nil {
+            let roots = zeros.indices.compactMap { i in zeros[i].map { $0 - starts[i] } }
+            if roots.count > 1, let low = roots.min(), let high = roots.max(), high - low < 2000 { first = roots[0] }
+        }
+        var seen = Set<Cue>(), out: [Cue] = []
+        for (piece, zero) in zip(pieces, zeros) {
+            let shift = zero.map { $0 - (first ?? $0) } ?? 0
+            for cue in SubtitleFile.parse(piece) {
                 let placed = Cue(start: cue.start + shift, end: cue.end + shift, text: cue.text)
                 if seen.insert(placed).inserted { out.append(placed) }
             }

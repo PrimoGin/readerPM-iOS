@@ -136,14 +136,16 @@ enum SubtitleFile {
 
 /// Đoán file phụ đề nào thuộc về phim nào, và là tiếng gì, chỉ nhìn tên.
 enum SubtitleMatch {
-    static func belongs(_ subtitle: String, to video: String) -> Bool {
+    /// `near`: hai file nằm cùng thư mục, nên tên chỉ có số tập ("Tập 1", "01") hay tên phim viết khác nhau vẫn nhận.
+    static func belongs(_ subtitle: String, to video: String, near: Bool = false) -> Bool {
         let sub = base(subtitle), film = base(video)
+        guard near || !isVague(film) else { return false }
         if sub.hasPrefix(film) {
             // "Tập 1" không được nhận "Tập 10.srt"
             guard let next = sub.dropFirst(film.count).first else { return true }
             return !next.isLetter && !next.isNumber
         }
-        if let a = episode(sub), let b = episode(film) { return a == b }
+        if let a = episode(sub), let b = episode(film) { return a == b && (near || isSameShow(sub, film)) }
         return false
     }
 
@@ -160,6 +162,33 @@ enum SubtitleMatch {
 
     private static func base(_ name: String) -> String {
         (name as NSString).deletingPathExtension.lowercased()
+    }
+
+    private static func words(_ text: some StringProtocol) -> [String] {
+        text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil).split { !$0.isLetter && !$0.isNumber }.map(String.init)
+    }
+
+    private static func isYear(_ word: String) -> Bool { word.wholeMatch(of: #/(?:19|20)\d\d/#) != nil }
+
+    /// Tên chỉ có số tập, phim nào cũng có thể mang: "Tập 1", "01", "S01E02 1080p".
+    static func isVague(_ name: String) -> Bool {
+        let all = words(name)
+        let rest = all.filter {
+            $0.wholeMatch(of: #/(?:tap|ep|e|episode|phan|part|pt|season|mua|s|video|movie|film|phim|disc|cd|dvd|vol|clip)?\d{0,3}|s\d{1,2}e\d{1,3}|第?\d{1,3}[話话集回화]|\d{3,4}p/#) == nil
+        }
+        return rest.allSatisfy(isYear) && !(all.count == 1 && rest.count == 1)
+    }
+
+    /// Phần đứng trước SxxExx có cùng một tên phim không; bỏ tên nhóm trong ngoặc vuông, bỏ năm.
+    private static func isSameShow(_ a: String, _ b: String) -> Bool {
+        func show(_ name: String) -> [String] {
+            let clean = name.replacing(#/\[[^\]]*\]/#, with: " ")
+            guard let mark = clean.firstMatch(of: #/s\d{1,2}[ ._]?e\d{1,3}/#) else { return [] }
+            let all = words(clean[..<mark.range.lowerBound]), rest = all.filter { !isYear($0) && $0 != "the" }
+            return rest.isEmpty ? all : rest
+        }
+        let one = show(a)
+        return !one.isEmpty && one == show(b)
     }
 
     private static func episode(_ name: String) -> [Int]? {

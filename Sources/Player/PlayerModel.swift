@@ -112,7 +112,9 @@ final class PlayerModel: NSObject, Identifiable {
     @ObservationIgnored private var styleInUse: [String] = []
     @ObservationIgnored private var filmSize = CGSize(width: 16, height: 9)
     /// Rãnh phải chọn lại sau khi mở lại phim để đổi cỡ chữ.
-    @ObservationIgnored private var wanted: (audio: Int32?, subtitle: Int32)?
+    @ObservationIgnored private var wanted: (audio: Int32?, subtitle: Int32?)?
+    /// Phim đang đứng chờ phụ đề thì anh mở màn khác: quay lại thì chờ tiếp.
+    @ObservationIgnored private var waitsAgain = false
     @ObservationIgnored private var linkIndex = 0
     @ObservationIgnored private var opening: Task<Void, Never>?
     @ObservationIgnored private var counting: Task<Void, Never>?
@@ -373,6 +375,7 @@ final class PlayerModel: NSObject, Identifiable {
         isPlaying = true
         isLoading = true
         shapeDecided = false
+        keepTracks()
         startPlayer()
         if !returns { pausesOnStart = true }
     }
@@ -459,6 +462,8 @@ final class PlayerModel: NSObject, Identifiable {
     private func tryNextLink() {
         if linkIndex + 1 < links.count {
             linkIndex += 1
+            // Chưa phát được lần nào thì rãnh đang ghi là của phim trước.
+            if started { keepTracks() }
             startPlayer()
         } else {
             fail("VLC không phát được phim này.")
@@ -586,6 +591,7 @@ final class PlayerModel: NSObject, Identifiable {
 
     func hearFilm(_ kind: HeardFilm.Kind, language: String = "") {
         if kind != .vietnamese && language != "vi" { subtitles.translates = true }
+        wanted?.subtitle = nil
         player?.currentVideoSubTitleIndex = -1
         subtitles.hear(kind, language: language)
         checksReady = true
@@ -610,11 +616,31 @@ final class PlayerModel: NSObject, Identifiable {
     }
 
     func pause() {
+        // Phim đang đứng chờ phụ đề: thôi chờ, không thì có chữ là phim tự chạy.
+        if waiting != nil {
+            stopWaiting(plays: false)
+            return save()
+        }
         guard let player, isPlaying else { return }
         isPlaying = false
         isLoading = false
         player.pause()
         save()
+    }
+
+    /// Dừng để mở màn khác trong lúc xem. Trả về true khi đóng màn đó thì phải phát tiếp.
+    func rest() -> Bool {
+        waitsAgain = waiting != nil
+        let goesOn = isPlaying || waitsAgain
+        pause()
+        return goesOn
+    }
+
+    func endRest() {
+        guard !isPlaying, waiting == nil else { return }
+        resume()
+        checksReady = waitsAgain
+        waitsAgain = false
     }
 
     private func resume() {
@@ -812,27 +838,36 @@ final class PlayerModel: NSObject, Identifiable {
     func restyleInside() {
         guard started, !isFloating, showsInsideSubtitle, SubtitleStyle.shared.options(picture: shownHeight) != styleInUse else { return }
         let wasPlaying = isPlaying
-        wanted = (pickedAudio, subtitleTrack)
+        keepTracks()
         isPlaying = true
         isLoading = true
         startPlayer()
         if !wasPlaying { pausesOnStart = true }
     }
 
+    /// Nhớ rãnh đang chọn trước khi mở lại phim. Lần mở trước chưa kịp chọn lại thì giữ điều đã nhớ.
+    private func keepTracks() { wanted = (wanted?.audio ?? pickedAudio, wanted?.subtitle ?? subtitleTrack) }
+
     /// Chọn lại rãnh sau khi mở lại phim; VLC cần một lúc mới đọc ra các rãnh.
     private func pickWanted(_ p: VLCMediaPlayer) {
         guard let want = wanted else { return }
-        let inside = Self.tracks(p.videoSubTitlesNames, p.videoSubTitlesIndexes)
-        guard inside.contains(where: { $0.id == want.subtitle }) else { return }
-        wanted = nil
-        p.currentVideoSubTitleIndex = want.subtitle
-        if let audio = want.audio { p.currentAudioTrackIndex = audio }
+        // Phim không có phụ đề bên trong thì vẫn phải chọn lại rãnh tiếng.
+        if let audio = want.audio, Self.tracks(p.audioTrackNames, p.audioTrackIndexes).contains(where: { $0.id == audio }) {
+            p.currentAudioTrackIndex = audio
+            wanted?.audio = nil
+        }
+        if let subtitle = want.subtitle, Self.tracks(p.videoSubTitlesNames, p.videoSubTitlesIndexes).contains(where: { $0.id == subtitle }) {
+            p.currentVideoSubTitleIndex = subtitle
+            wanted?.subtitle = nil
+        }
+        if wanted?.audio == nil && wanted?.subtitle == nil { wanted = nil }
     }
 
     /// Đang có phụ đề, của app hay của phim.
     var showsSubtitle: Bool { subtitles.selected != nil || subtitles.heard != nil || subtitleTrack != -1 }
 
     func selectAudio(_ id: Int32) {
+        wanted?.audio = nil
         player?.currentAudioTrackIndex = id
         audioTrack = id
         pickedAudio = id
@@ -842,7 +877,7 @@ final class PlayerModel: NSObject, Identifiable {
 
     /// Phụ đề trong phim; -1 là tắt hết, kể cả file rời.
     func selectSubtitle(_ id: Int32) {
-        wanted = nil
+        wanted?.subtitle = nil
         subtitles.select(nil)
         player?.currentVideoSubTitleIndex = id
         subtitleTrack = id
@@ -931,6 +966,11 @@ extension PlayerModel: VLCMediaPlayerDelegate {
 extension PlayerModel {
     var insideDelay: Int { player?.currentVideoSubTitleDelay ?? 0 }
     var insideTrack: Int32 { player?.currentVideoSubTitleIndex ?? -1 }
+    /// Mở lại phim đúng như lúc phóng to từ cửa sổ nhỏ.
+    func reopenAsIfFloated() {
+        isFloating = true
+        floatEnded(at: position, returns: true)
+    }
     var isStarted: Bool { started }
 
     func snapshot(_ file: URL) { player?.saveVideoSnapshot(at: file.path, withWidth: 640, andHeight: 360) }

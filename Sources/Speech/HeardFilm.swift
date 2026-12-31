@@ -110,6 +110,8 @@ final class HeardFilm {
     /// Tiếng do anh tự chọn, không phải máy đoán.
     private(set) var isFixed = false
     private(set) var problem: String?
+    /// Đã thôi hẳn, chờ anh bấm "Thử nghe lại". Có `problem` mà chưa dừng hẳn là app còn tự thử.
+    @ObservationIgnored private(set) var isStopped = false
     private(set) var isReading = false
     /// Các đoạn đã nghe, xếp theo giờ, không chồng nhau.
     private(set) var done: [ClosedRange<Int64>] = []
@@ -232,7 +234,7 @@ final class HeardFilm {
         hearer?.follow(place)
         sound?.check(duration: duration)
         if dirty && Date().timeIntervalSince(lastSave) > 20 { save() }
-        guard problem == nil, opening == nil, Date() >= retryAt else { return }
+        guard !isStopped, opening == nil, Date() >= retryAt else { return }
 
         // Phim đứng lâu: ngắt với máy chủ PikPak cho khỏi tốn hạn mức, phim chạy lại thì nối tiếp.
         if kind == .pikpakVi, Date().timeIntervalSince(movedAt) > Self.rest {
@@ -282,6 +284,8 @@ final class HeardFilm {
 
     func retry() {
         problem = nil
+        isStopped = false
+        retryAt = .distantPast
         failures = 0
     }
 
@@ -386,7 +390,10 @@ final class HeardFilm {
                 readTo = max(readTo, to)
                 stallAt = Date().addingTimeInterval(patience)
             }
-            if to - from > 5000 { failures = 0 }
+            if to - from > 5000 {
+                failures = 0
+                problem = nil // mạng có lại, nghe tiếp được rồi
+            }
             for cue in cues { insert(cue) }
             if !cues.isEmpty { draft.removeAll { $0.start < to } }
             mark(from, to)
@@ -430,10 +437,14 @@ final class HeardFilm {
             hearer?.close()
             hearer = nil
             if kind.isHeavy { PickedEar.heavy(false) }
+            isStopped = true
             problem = "Chưa nghe được: " + text
             onChange?()
         }
     }
+
+    private static let mostFailures = 15
+    static func pause(after failures: Int) -> Double { min(120, 20 * Double(failures - 3)) }
 
     private func stumbled(_ why: String) {
         halt()
@@ -449,7 +460,10 @@ final class HeardFilm {
         }
         retryAt = Date().addingTimeInterval(Double(failures) * 3)
         if failures >= 4 {
-            problem = "Không đọc trước được tiếng phim (\(why))."
+            // Thường là mất mạng: vẫn thử lại, thưa dần tới hai phút một lần; chừng 20 phút không được mới thôi.
+            retryAt = Date().addingTimeInterval(Self.pause(after: failures))
+            isStopped = failures >= Self.mostFailures
+            problem = "Không đọc trước được tiếng phim (\(why))." + (isStopped ? "" : " App vẫn tự thử lại.")
             onChange?()
         }
     }

@@ -22,8 +22,13 @@ final class Translators {
     private(set) var hints: [Engine: String] = [:]
 
     var preferred = UserDefaults.standard.string(forKey: "translate.engine").flatMap { Engine(rawValue: $0) } ?? .gemini {
-        didSet { UserDefaults.standard.set(preferred.rawValue, forKey: "translate.engine") }
+        didSet {
+            UserDefaults.standard.set(preferred.rawValue, forKey: "translate.engine")
+            edition += 1
+        }
     }
+    /// Tăng mỗi lần đổi khoá, đổi bộ dịch hay mô hình: phim đang ngừng dịch thấy vậy thì thử lại ngay.
+    @ObservationIgnored private(set) var edition = 0
 
     @ObservationIgnored private let groq = GroqClient()
     @ObservationIgnored private let gemini = GeminiClient()
@@ -44,7 +49,10 @@ final class Translators {
     }
 
     /// Đổi mô hình Groq thì hạn mức tính riêng, cho gọi lại.
-    func groqModelChanged() async { await groq.keyChanged() }
+    func groqModelChanged() async {
+        await groq.keyChanged()
+        edition += 1
+    }
 
     /// Chuỗi trống là xoá khoá.
     func setKey(_ text: String, for engine: Engine) async throws {
@@ -52,6 +60,7 @@ final class Translators {
         try Keychain.set(key.isEmpty ? nil : key, for: engine.keyName)
         if engine == .groq { await groq.keyChanged() } else { await gemini.keyChanged() }
         readHint(engine)
+        edition += 1
     }
 
     /// Dịch thử một câu; trả về câu để hiện.

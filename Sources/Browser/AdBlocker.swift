@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Observation
 import WebKit
@@ -234,51 +235,67 @@ final class AdBlocker {
         error = nil
         defer { busy = nil }
         var texts: [String] = []
+        /// Số danh sách vừa tải được, và các danh sách tải hỏng mà cũng chưa cất bản nào.
+        var fresh = 0, lost: [String] = []
+        func take(_ text: String?, _ id: String, _ name: String) {
+            if let text {
+                texts.append(text)
+                fresh += 1
+                Self.keepText(text, id)
+            } else if let old = Self.keptText(id) {
+                texts.append(old)
+                error = "Chưa tải được \(name), đang dùng bản cũ."
+            } else {
+                lost.append(id)
+                error = "Chưa tải được \(name)."
+            }
+        }
         for source in Self.sources where picked.contains(source.id) {
             busy = "Đang tải \(source.name)…"
-            if let text = await Self.download(source.addresses) {
-                texts.append(text)
-            } else {
-                error = "Chưa tải được \(source.name)."
-            }
+            take(await Self.download(source.addresses), source.id, source.name)
         }
         for link in links {
             let name = URL(string: link)?.host ?? link
             busy = "Đang tải \(name)…"
-            if let text = await Self.download([link], atLeast: 10) { texts.append(text) } else { error = "Chưa tải được \(name)." }
+            take(await Self.download([link], atLeast: 10), link, name)
         }
-        // Thiếu mạng thì giữ quy tắc cũ, đừng thay bằng bản thiếu.
-        guard !texts.isEmpty, error == nil || lists.isEmpty else { return }
+        // Mất mạng hẳn thì giữ quy tắc cũ. Thiếu một danh sách chưa có bản cất thì cũng giữ, nhưng chỉ một lần: link chết hẳn
+        // không được chặn các danh sách khác cập nhật mãi.
+        guard fresh > 0 else { return }
+        let missedBefore = Set(UserDefaults.standard.stringArray(forKey: "adblock.missed") ?? [])
+        UserDefaults.standard.set(lost, forKey: "adblock.missed")
+        guard lists.isEmpty || missedBefore.isSuperset(of: lost) else { return }
+        Self.forgetTexts(except: Self.sources.map(\.id).filter(picked.contains) + links)
 
         busy = "Đang chuẩn bị bộ lọc…"
         let made = await FilterConverter.convert(texts)
         let time = Int(Date().timeIntervalSince1970)
-        var fresh: [WKContentRuleList] = []
-        var lost = 0
+        var ready: [WKContentRuleList] = []
+        var bad = 0
         let all = made.block + made.hide
         let size = 25_000
         for start in stride(from: 0, to: all.count, by: size) {
             busy = "Đang nạp bộ lọc \(start / size + 1)/\((all.count + size - 1) / size)…"
             let part = Array(all[start..<min(start + size, all.count)])
             let done = await Self.compile(part, allow: made.allow, name: "ads-\(time)-\(start)", store: store)
-            fresh += done.lists
-            lost += done.lost
+            ready += done.lists
+            bad += done.lost
         }
-        guard !fresh.isEmpty else {
+        guard !ready.isEmpty else {
             error = "WebKit không nhận bộ lọc."
             return
         }
-        let ids = fresh.compactMap(\.identifier)
+        let ids = ready.compactMap(\.identifier)
         for old in UserDefaults.standard.stringArray(forKey: "adblock.ids") ?? [] where !ids.contains(old) {
             store.removeContentRuleList(forIdentifier: old) { _ in }
         }
-        lists = fresh
+        lists = ready
         page = await PageRules.read(texts)
         try? FileManager.default.createDirectory(at: .applicationSupportDirectory, withIntermediateDirectories: true)
         try? page.text.write(to: Self.pageFile, atomically: true, encoding: .utf8)
         stamp += 1
         count = all.count + page.steps + page.calls
-        refused = lost
+        refused = bad
         UserDefaults.standard.set(refused, forKey: "adblock.refused")
         updated = Date()
         UserDefaults.standard.set(ids, forKey: "adblock.ids")
@@ -308,6 +325,27 @@ final class AdBlocker {
         let left = await compile(Array(part[..<half]), allow: allow, name: name + "a", store: store)
         let right = await compile(Array(part[half...]), allow: allow, name: name + "b", store: store)
         return (left.lists + right.lists, left.lost + right.lost)
+    }
+
+    /// Chữ của từng danh sách ở lần tải được gần nhất, để danh sách nào hỏng thì dùng tạm bản cũ của nó.
+    private nonisolated static let textFolder = URL.applicationSupportDirectory.appending(path: "adblock-lists")
+
+    private nonisolated static func textName(_ id: String) -> String {
+        SHA256.hash(data: Data(id.utf8)).prefix(12).map { String(format: "%02x", $0) }.joined() + ".txt"
+    }
+
+    nonisolated static func keepText(_ text: String, _ id: String) {
+        try? FileManager.default.createDirectory(at: textFolder, withIntermediateDirectories: true)
+        try? text.write(to: textFolder.appending(path: textName(id)), atomically: true, encoding: .utf8)
+    }
+
+    nonisolated static func keptText(_ id: String) -> String? { try? String(contentsOf: textFolder.appending(path: textName(id)), encoding: .utf8) }
+
+    nonisolated static func forgetTexts(except ids: [String]) {
+        let kept = Set(ids.map(textName))
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: textFolder.path(percentEncoded: false))) ?? [] where !kept.contains(name) {
+            try? FileManager.default.removeItem(at: textFolder.appending(path: name))
+        }
     }
 
     private static func download(_ addresses: [String], atLeast size: Int = 1000) async -> String? {

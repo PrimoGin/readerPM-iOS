@@ -1,4 +1,5 @@
 import Foundation
+import Network
 import Observation
 import UIKit
 
@@ -207,8 +208,21 @@ final class DownloadManager {
         var workers = Options.fileConnections
         /// Số lượt liền nhau không tải thêm được gì.
         var idle = 0
+        /// Số lần liền nhau đứt vì mạng hay máy chủ bận mà không tải thêm được gì.
+        var breaks = 0
         while true {
-            do { return try await run(job, meter, workers: workers) } catch let error as DownloadRefused {
+            do { return try await run(job, meter, workers: workers) } catch where Self.isPassing(error) {
+                try Task.checkCancellation()
+                let now = meter.now.bytes
+                breaks = now > had ? 1 : breaks + 1
+                had = max(had, now)
+                // Chưa tải được chút nào thì có khi link hỏng hẳn: báo sớm.
+                guard breaks <= (max(had, job.bytes) > 0 ? Self.mostBreaks : 4) else { throw error }
+                read(job.id)
+                meter.change { $0.note = error is DownloadRefused ? "Máy chủ đang bận, app tự thử lại" : "Mất mạng hoặc máy chủ không trả lời, app tự tải tiếp khi nối lại được" }
+                try await Task.sleep(for: .seconds(min(60, Self.breakPause * Double(breaks))))
+                meter.change { $0 = DownloadMeter.Reading() }
+            } catch let error as DownloadRefused {
                 let now = meter.now.bytes
                 idle = now > had ? 0 : idle + 1
                 had = max(had, now)
@@ -234,6 +248,22 @@ final class DownloadManager {
                 meter.change { $0 = DownloadMeter.Reading() } // lượt mới tự đếm lại phần đã có
             }
         }
+    }
+
+    /// Nghỉ giữa hai lần thử, tăng dần tới một phút: 30 lần là chừng 25 phút. Bài thử đổi số này cho nhanh.
+    static var breakPause = 5.0
+    private static let mostBreaks = 30
+
+    /// Lỗi nhất thời (mất mạng, máy chủ bận): phần đã tải vẫn còn, chờ rồi tải tiếp được.
+    nonisolated static func isPassing(_ error: Error) -> Bool {
+        if let status = (error as? DownloadRefused)?.status { return status == 408 || status == 429 || (500..<600).contains(status) }
+        if error is NWError { return true } // NAS qua FTP
+        if let code = (error as? POSIXError)?.code { // NAS qua SMB
+            return [.ENETDOWN, .ENETUNREACH, .ENETRESET, .ECONNRESET, .ECONNABORTED, .ECONNREFUSED, .ENOTCONN, .ETIMEDOUT, .EHOSTDOWN, .EHOSTUNREACH, .EPIPE].contains(code)
+        }
+        guard let code = (error as? URLError)?.code else { return false }
+        return [.notConnectedToInternet, .networkConnectionLost, .timedOut, .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed,
+                .dataNotAllowed, .internationalRoamingOff, .callIsActive, .secureConnectionFailed].contains(code)
     }
 
     private func run(_ job: DownloadJob, _ meter: DownloadMeter, workers: Int) async throws {

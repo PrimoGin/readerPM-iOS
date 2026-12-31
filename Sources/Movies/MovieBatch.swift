@@ -37,9 +37,21 @@ final class MovieBatch {
                 } catch {}
                 total = films.count
             }
+            /// Số phim liền nhau tra bị lỗi: nghỉ dài dần, sáu phim liền thì thôi, khỏi hỏi dồn trang đang chặn.
+            var troubles = 0
             for film in films {
                 guard !Task.isCancelled else { break }
-                if (try? await MovieLibrary.shared.load(film.code, film: film.name)) ?? nil != nil { found += 1 }
+                do {
+                    if try await MovieLibrary.shared.load(film.code, film: film.name) != nil { found += 1 }
+                    troubles = 0
+                } catch {
+                    guard !Task.isCancelled else { break }
+                    troubles += 1
+                    if troubles >= 6 {
+                        return note = "Dừng ở phim \(done)/\(total), có thông tin \(found) phim. " + (errorText(error) ?? "Trang tra cứu không trả lời.") + " Bấm lại sau thì app tra tiếp phim còn thiếu."
+                    }
+                    try? await Task.sleep(for: .seconds(3 * troubles))
+                }
                 done += 1
             }
             note = Task.isCancelled ? "Đã dừng, có thông tin \(found)/\(done) phim." : total == 0 ? "Không thấy mã phim nào trong thư mục này." : "Xong, có thông tin \(found)/\(total) phim."

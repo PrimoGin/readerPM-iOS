@@ -93,8 +93,18 @@ enum WebAddress {
         let t = typed.trimmingCharacters(in: .whitespacesAndNewlines)
         if t.isEmpty { return nil }
         if t.wholeMatch(of: #/[a-zA-Z][a-zA-Z0-9+.-]*:(?!\d).*/#) != nil { return URL(string: t) }
+        if isHome(t) { return URL(string: "http://" + t) }
         if t.wholeMatch(of: #/[^\s/]+\.[a-zA-Z]{2,}(:\d+)?([/?#]\S*)?/#) != nil { return URL(string: "https://" + t) }
         return search(t)
+    }
+
+    /// Máy trong nhà: địa chỉ số, "localhost" hay tên ".local", có thể kèm cổng và đường dẫn. Các máy này thường không có https.
+    private static func isHome(_ t: String) -> Bool {
+        guard let m = t.wholeMatch(of: #/([A-Za-z0-9.-]+)(:\d{1,5})?([/?#]\S*)?/#) else { return false }
+        let host = m.1.lowercased()
+        if host == "localhost" || [".local", ".lan", ".home.arpa"].contains(where: { host.hasSuffix($0) && host.count > $0.count }) { return true }
+        let parts = host.split(separator: ".", omittingEmptySubsequences: false)
+        return parts.count == 4 && parts.allSatisfy { $0.count <= 3 && UInt8($0) != nil }
     }
 
     static func search(_ text: String) -> URL? {

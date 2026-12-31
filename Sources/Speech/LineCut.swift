@@ -37,7 +37,7 @@ enum LineCut {
         var out: [String] = [], now = ""
         for c in text {
             now.append(c)
-            if (marks.contains(c) && now.count >= least) || (c == " " && now.count >= most) {
+            if c == " ", now.count >= most || (now.count > least && endsWithMark(now)) {
                 out.append(now.trimmingCharacters(in: .whitespaces))
                 now = ""
             }
@@ -47,6 +47,16 @@ enum LineCut {
         return out
     }
 
+    /// Các chữ tới dấu cách này kết thúc bằng dấu câu, có thể kèm dấu đóng ngoặc: "1,000" hay "nữa..." thì giữ nguyên.
+    private static func endsWithMark(_ text: String) -> Bool {
+        text.dropLast().last { !"\"'”’»)]".contains($0) }.map { marks.contains($0) } ?? false
+    }
+
+    /// Dấu chấm, phẩy nằm trong con số: "1,000", "3.5".
+    private static func isInNumber(_ t: [Character], _ i: Int) -> Bool {
+        i > 0 && i + 1 < t.count && ".,，".contains(t[i]) && t[i - 1].isNumber && t[i + 1].isNumber
+    }
+
     private static func asian(_ t: [Character], _ ms: Int64) -> [[Character]] {
         let most = ms > slow ? max(least, min(self.most, Int(Int64(t.count) * slow / ms))) : self.most
         guard t.count > most else { return [t] }
@@ -54,7 +64,7 @@ enum LineCut {
         for i in t.indices {
             let isLast = i == t.count - 1
             // Mấy dấu liền nhau thì đi cùng nhau.
-            guard isLast || (marks.contains(t[i]) && i + 1 - from >= min(least, most) && !marks.contains(t[i + 1])) else { continue }
+            guard isLast || (marks.contains(t[i]) && i + 1 - from >= min(least, most) && !marks.contains(t[i + 1]) && !isInNumber(t, i)) else { continue }
             let run = trim(t[from...i])
             from = i + 1
             if run.isEmpty { continue }

@@ -26,8 +26,8 @@ actor GroqClient {
         return d.string(forKey: "groq.day") == TranslateFormat.day("UTC") ? d.integer(forKey: "groq.calls") : 0
     }
 
-    private func count() {
-        let n = usedToday + 1, d = UserDefaults.standard
+    private func count(_ more: Int = 1) {
+        let n = max(0, usedToday + more), d = UserDefaults.standard
         d.set(TranslateFormat.day("UTC"), forKey: "groq.day")
         d.set(n, forKey: "groq.calls")
     }
@@ -78,7 +78,11 @@ actor GroqClient {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         count()
-        let (data, response) = try await TranslateFormat.data(for: request, within: 60)
+        let data: Data, response: URLResponse
+        do { (data, response) = try await TranslateFormat.data(for: request, within: 60) } catch {
+            if error is URLError { count(-1) } // mất mạng, chưa gửi được gì
+            throw error
+        }
         let http = response as? HTTPURLResponse
         let status = http?.statusCode ?? 0
         guard (200..<300).contains(status) else {
