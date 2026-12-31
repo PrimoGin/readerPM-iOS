@@ -34,7 +34,6 @@ final class MyFilms {
     }
 
     /// Phim trong máy không còn thì bỏ khỏi danh sách. Trả về cách đưa lại, cho nút Hoàn tác.
-    @discardableResult
     func dropMissing() -> () -> Void {
         let old = book.list
         book.list.removeAll { $0.item.source == .local && !FileManager.default.fileExists(atPath: LocalFiles.url($0.item.fileId).path(percentEncoded: false)) }
@@ -147,7 +146,7 @@ struct MyListScreen: View {
                     .padding(40)
             }
         }
-        .onAppear { films.dropMissing() }
+        .onAppear { _ = films.dropMissing() }
         .navigationTitle("Danh sách của tôi")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(Palette.background, for: .navigationBar)

@@ -2341,7 +2341,7 @@ private final class SelfTest {
             if films.isListed(film) { films.toggleList(film) }
             try? FileManager.default.removeItem(at: LocalFiles.url(name))
         }
-        films.dropMissing()
+        _ = films.dropMissing()
         guard films.isListed(film) else { throw Wrong(text: "file còn mà bị bỏ") }
         let gone = try LocalFiles.setAside(name)
         let relist = films.dropMissing()
