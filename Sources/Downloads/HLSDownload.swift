@@ -228,9 +228,15 @@ enum HLSDownload {
 
         func piece(_ i: Int) -> (piece: HLSSegments.Piece, edition: Int) { (list.pieces[i], edition) }
 
-        func arrived() {
+        private var bytes: Int64 = 0
+
+        /// Trả về số byte còn phải tải, ước theo các mẩu đã về; `nil` là lần này khỏi xem chỗ trống. `total`: số mẩu lượt này phải tải.
+        func arrived(_ size: Int, of total: Int) -> Int64? {
             got += 1
+            bytes += Int64(size)
             missesInRow = 0
+            guard got == 20 || got % 100 == 0 else { return nil }
+            return bytes / Int64(got) * Int64(max(0, total - got))
         }
 
         /// Có danh sách mới hơn bản `seen` không; chưa có thì đi hỏi, nhiều luồng cùng chờ một lần hỏi.
@@ -340,6 +346,9 @@ enum HLSDownload {
         }
         meter.change { $0.pieces += have; $0.bytes += bytes }
 
+        let wanted = list.pieces.count - have
+        try FileDownload.checkSpace(0)
+
         let queue = Queue(count: list.pieces.count)
         // Phần đầu fMP4 lấy trước tiên: để tới lúc nối thì link có khi đã hết hạn.
         func opening(_ i: Int) -> URL { home.appending(path: String(format: "s%06d", i)) }
@@ -374,7 +383,7 @@ enum HLSDownload {
                         }
                         guard let data else { continue }
                         try data.write(to: target, options: .atomic)
-                        await book.arrived()
+                        if let need = await book.arrived(data.count, of: wanted) { try FileDownload.checkSpace(need) }
                         let count = Int64(data.count)
                         meter.change { $0.pieces += 1; $0.bytes += count }
                     }

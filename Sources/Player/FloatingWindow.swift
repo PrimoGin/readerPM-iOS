@@ -8,7 +8,11 @@ final class FloatingWindow: NSObject {
     /// Đóng cửa sổ nhỏ: chỗ đang xem (mili giây), và anh có bấm quay lại app không.
     var onEnd: ((Int64, Bool) -> Void)?
 
+    /// Phim trong cửa sổ nhỏ chạy hết.
+    var onFinish: (() -> Void)?
+
     private let player = AVPlayer()
+    private var endWatch: NSObjectProtocol?
     private let box = UIView()
     private let layer: AVPlayerLayer
     private var control: AVPictureInPictureController?
@@ -34,15 +38,7 @@ final class FloatingWindow: NSObject {
     /// Mở phim ở chỗ đang xem rồi thu nhỏ. `cover` là khung hình của trình phát, đang hiện trên màn hình.
     func start(_ links: [PlayLink], at position: Int64, rate: Float, over cover: UIView) async throws {
         guard Self.isSupported else { throw NasError("iPhone này không cho mở cửa sổ nhỏ.") }
-        var ready = false
-        for link in links {
-            guard let asset = Self.asset(for: link) else { continue }
-            guard (try? await asset.load(.isPlayable)) == true else { continue }
-            player.replaceCurrentItem(with: AVPlayerItem(asset: asset))
-            ready = true
-            break
-        }
-        guard ready else {
+        guard await load(links) else {
             throw NasError("Phim này chưa mở được cửa sổ nhỏ. iPhone chỉ cho với phim MP4, MOV hoặc HLS, không qua SMB hay FTP.")
         }
         box.frame = cover.bounds
@@ -73,6 +69,29 @@ final class FloatingWindow: NSObject {
         made.startPictureInPicture()
     }
 
+    /// Mở link đầu tiên mà trình phát của Apple đọc được.
+    private func load(_ links: [PlayLink]) async -> Bool {
+        for link in links {
+            guard let asset = Self.asset(for: link), (try? await asset.load(.isPlayable)) == true else { continue }
+            let item = AVPlayerItem(asset: asset)
+            if let endWatch { NotificationCenter.default.removeObserver(endWatch) }
+            endWatch = NotificationCenter.default.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: item, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.onFinish?() }
+            }
+            player.replaceCurrentItem(with: item)
+            return true
+        }
+        return false
+    }
+
+    /// Sang phim khác ngay trong cửa sổ đang mở.
+    func change(to links: [PlayLink], at position: Int64, rate: Float) async throws {
+        guard await load(links) else { throw NasError("Phim này chưa mở được cửa sổ nhỏ.") }
+        if position > 0 { await player.seek(to: CMTime(value: position, timescale: 1000)) }
+        player.defaultRate = rate
+        player.play()
+    }
+
     func stop() {
         control?.delegate = nil
         control?.stopPictureInPicture()
@@ -95,7 +114,15 @@ final class FloatingWindow: NSObject {
         return seconds.isFinite ? Int64(seconds * 1000) : 0
     }
 
+    /// Dài bao nhiêu mili giây; 0 khi chưa biết.
+    var duration: Int64 {
+        guard let seconds = player.currentItem?.duration.seconds, seconds.isFinite else { return 0 }
+        return Int64(seconds * 1000)
+    }
+
     private func clean() {
+        if let endWatch { NotificationCenter.default.removeObserver(endWatch) }
+        endWatch = nil
         player.pause()
         player.replaceCurrentItem(with: nil)
         layer.removeFromSuperlayer()

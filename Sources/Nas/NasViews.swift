@@ -251,12 +251,13 @@ struct NasForm: View {
     /// Thông tin đã dọn sạch, hoặc `nil` nếu còn thiếu.
     private func checked() -> NasServer? {
         var s = draft
-        s.lan = Self.hostOnly(s.lan)
-        s.tailscale = Self.hostOnly(s.tailscale)
+        let home = Self.hostAndPort(s.lan), away = Self.hostAndPort(s.tailscale)
+        s.lan = home.host
+        s.tailscale = away.host
         s.name = s.name.trimmingCharacters(in: .whitespacesAndNewlines)
         s.path = NasPath.trim(s.path.trimmingCharacters(in: .whitespacesAndNewlines))
         s.user = s.user.trimmingCharacters(in: .whitespacesAndNewlines)
-        s.port = Int(portText) ?? 0
+        s.port = Int(portText) ?? home.port ?? away.port ?? 0
         s.qbPort = Int(qbPort)
         s.qbUser = s.qbUser?.trimmingCharacters(in: .whitespacesAndNewlines)
         if s.lan.isEmpty && s.tailscale.isEmpty {
@@ -271,11 +272,16 @@ struct NasForm: View {
         return s
     }
 
-    /// Bỏ "smb://" ở đầu và mọi thứ sau tên máy nếu lỡ dán cả địa chỉ.
-    private static func hostOnly(_ text: String) -> String {
+    /// Bỏ "smb://", tên đăng nhập và mọi thứ sau tên máy nếu lỡ dán cả địa chỉ; cổng thì tách riêng.
+    static func hostAndPort(_ text: String) -> (host: String, port: Int?) {
         var t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if let scheme = t.range(of: "://") { t = String(t[scheme.upperBound...]) }
-        return t.split(separator: "/").first.map(String.init) ?? ""
+        t = t.split(separator: "/").first.map(String.init) ?? ""
+        if let at = t.lastIndex(of: "@") { t = String(t[t.index(after: at)...]) }
+        // Nhiều dấu hai chấm là địa chỉ IPv6, không phải cổng.
+        let parts = t.split(separator: ":", omittingEmptySubsequences: false)
+        guard parts.count == 2 else { return (t, nil) }
+        return (String(parts[0]), Int(parts[1]).flatMap { (1...65_535).contains($0) ? $0 : nil })
     }
 
     private func testAndSave() {

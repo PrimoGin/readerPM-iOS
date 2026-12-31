@@ -51,7 +51,9 @@ actor SMBReader {
         for attempt in 0..<4 {
             try Task.checkCancellation()
             if attempt > 0 { try await Task.sleep(for: .seconds(Double(attempt) * 1.5)) }
+            let isFirst = manager == nil
             do { return try await work(try await connected()) } catch {
+                if isFirst && NasError.isLogin(error) { throw error }
                 last = error
                 close()
             }
@@ -172,7 +174,7 @@ enum NasDownload {
                 have = 0
             } catch {
                 try Task.checkCancellation()
-                if size == nil { throw error }
+                if size == nil || NasError.isLogin(error) { throw error }
                 failures = have > before ? 1 : failures + 1
                 if failures > 4 { throw error }
                 try await Task.sleep(for: .seconds(Double(failures) * 1.5))

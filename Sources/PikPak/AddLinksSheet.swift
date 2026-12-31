@@ -37,10 +37,13 @@ struct AddLinksSheet: View {
         .captchaSheet(pikpak, active: true)
         .task {
             while !Task.isCancelled {
-                do { tasks = try await pikpak.offlineTasks() } catch is PikPakError {
-                    return // PikPak từ chối (chưa xác minh...): đừng hỏi dồn
+                var rest = 6.0
+                do { tasks = try await pikpak.offlineTasks() } catch PikPakError.sessionExpired, PikPakError.needCaptcha {
+                    return // hỏi nữa thì tấm xác minh lại bật lên
+                } catch is PikPakError {
+                    rest = 30 // PikPak đang bận: hỏi thưa ra
                 } catch {}
-                try? await Task.sleep(for: .seconds(6))
+                try? await Task.sleep(for: .seconds(rest))
             }
         }
         .onAppear {
@@ -90,7 +93,7 @@ struct AddLinksSheet: View {
                             let client = try nas.qbittorrent(server)
                             for magnet in magnets {
                                 try await client.add(magnet)
-                                text = text.replacingOccurrences(of: magnet, with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+                                text = PastedLinks.without(magnet, in: text)
                             }
                             message = "Đã gửi \(magnets.count) magnet về \(server.name). Xem tiến độ ở tab Tải về."
                         }
@@ -126,7 +129,7 @@ struct AddLinksSheet: View {
                 sent += 1
                 added = true
                 message = "Đã gửi \(sent) link cho PikPak tải."
-                text = text.replacingOccurrences(of: link, with: "")
+                text = PastedLinks.without(link, in: text)
             }
             text = ""
             if links.shares.count == 1, links.downloads.isEmpty {

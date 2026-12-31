@@ -52,7 +52,10 @@ enum LocalFiles {
         try files.createDirectory(at: box, withIntermediateDirectories: true)
         let from = url(path), sound = soundFile(for: from)
         let film = box.appending(path: "phim"), voice = box.appending(path: "tieng")
-        try files.moveItem(at: from, to: film)
+        do { try files.moveItem(at: from, to: film) } catch {
+            try? files.removeItem(at: box)
+            throw error
+        }
         try? files.moveItem(at: sound, to: voice)
         return ({
             try files.moveItem(at: film, to: from)
@@ -95,6 +98,9 @@ enum LocalFiles {
         let path = String(file.resolvingSymlinksInPath().path.dropFirst(root.resolvingSymlinksInPath().path.count + 1))
         return PlayItem(source: .local, fileId: path, folderId: NasPath.parent(path), name: file.lastPathComponent)
     }
+
+    /// Tên file dài bao nhiêu byte trên đĩa. iPhone tách rời dấu của chữ Việt, chữ Nhật; mỗi tên chỉ được 255 byte.
+    static func nameSize(_ text: String) -> Int { text.decomposedStringWithCanonicalMapping.utf8.count }
 
     /// Tên chưa ai dùng: "phim.mp4", "phim 2.mp4"...
     static func freeSpot(_ name: String) -> URL {

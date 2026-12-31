@@ -14,6 +14,7 @@ struct StorageScreen: View {
     @Environment(PikPakModel.self) private var pikpak
     @Environment(NasModel.self) private var nas
     @Environment(DownloadManager.self) private var downloads
+    @Environment(Playback.self) private var playback
     @State private var free: Int64 = 0
     @State private var films: Int64?
     @State private var cloud: (total: Int64, used: Int64)?
@@ -141,13 +142,17 @@ struct StorageScreen: View {
                 MovieLibrary.shared.clear()
             case "temp":
                 // Đang xem hoặc đang tải thì file tạm còn cần.
-                let keeps = Set(downloads.active.filter { $0.url.isFileURL }.map { $0.url.lastPathComponent })
+                let film = playback.current?.item
+                var keeps = Set(downloads.active.filter { $0.url.isFileURL }.map { $0.url.lastPathComponent })
+                if let film, film.source == .web { keeps.formUnion([URL(string: film.fileId)?.lastPathComponent ?? "", "hls-proxy"]) }
+                if WebDownloads.shared.isBusy { keeps.insert("tai-trang") }
                 for folder in part.folders {
                     for file in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
                     where !keeps.contains(file.lastPathComponent) { try? FileManager.default.removeItem(at: file) }
                 }
                 if TSConverter.shared.working == nil {
-                    for file in (try? FileManager.default.contentsOfDirectory(at: .temporaryDirectory, includingPropertiesForKeys: nil)) ?? [] {
+                    for file in (try? FileManager.default.contentsOfDirectory(at: .temporaryDirectory, includingPropertiesForKeys: nil)) ?? []
+                    where !keeps.contains(file.lastPathComponent) {
                         try? FileManager.default.removeItem(at: file)
                     }
                 }

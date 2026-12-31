@@ -383,6 +383,11 @@ private final class SelfTest {
         await test("vá lỗi: đọc file phụ đề khó") { try self.oddSubtitleFiles() }
         await test("vá lỗi: phụ đề HLS cắt khúc, cookie, tên dài, bảng tên đầy, không cất được", seconds: 40) { try await self.subtitleOdds() }
         await test("vá lỗi: lưu phụ đề có câu bộ dịch không chịu") { try await self.refusedLines() }
+        await test("vá lỗi: tập kế, link dán, địa chỉ NAS, FTP, lỗi PikPak") { try self.laterRules() }
+        await test("vá lỗi: file trên máy chủ đã thay") { try await self.changedFile() }
+        await test("vá lỗi: danh sách bỏ phim đã xoá, hoàn tác thì trả lại") { try self.goneFilm() }
+        await test("vá lỗi: Gemini cấm riêng một mô hình, qBittorrent 409") { try await self.refusals() }
+        await test("vá lỗi: ngoại lệ của luật ẩn, quy tắc tự viết sai") { try await self.hideExceptions() }
         await test("lưu phụ đề đang nghe dở") {
             let name = "ZZZQ-777.dang-do.thu.goc"
             let film = PlayItem(source: .local, fileId: "ZZZQ-777.mp4", folderId: "", name: "ZZZQ-777.mp4")
@@ -1845,7 +1850,7 @@ private final class SelfTest {
             }
         }
         let made = await FilterConverter.convert(texts)
-        let selectors = made.hide.compactMap { rule in
+        let selectors = (made.hide + made.generic).compactMap { rule in
             ((try? JSONSerialization.jsonObject(with: Data(rule.utf8))) as? JSONMap)?.object("action")?.text("selector")
         }
         let web = WKWebView(frame: .zero)
@@ -2272,6 +2277,157 @@ private final class SelfTest {
         let text = try String(contentsOf: SavedSubtitles.folder.appending(path: names()[0]), encoding: .utf8)
         guard text.contains("Tàu tới"), text.contains("Please open") else { throw Wrong(text: "file thiếu câu: \(text)") }
         return "đủ câu trả lời thì là bản đủ, câu không chịu dịch giữ lời gốc, bản dở được dọn"
+    }
+
+    private func laterRules() throws -> String {
+        let copies = [("ABC-123.mp4", "ABC-123-C.mp4", true), ("ABC-123 4K.mp4", "ABC-123.mkv", true), ("ABC-123-cd1.mp4", "ABC-123-cd2.mp4", false),
+                      ("ABC-123-A.mp4", "ABC-123-B.mp4", false), ("ABC-123.mp4", "ABC-124.mp4", false), ("BBC 100 S01E01.mkv", "BBC 100 S01E02.mkv", false),
+                      ("Phim hay tập 1.mp4", "Phim hay tập 2.mp4", false)]
+        for (now, next, want) in copies where PlayerModel.isCopy(next, of: now) != want { throw Wrong(text: "\(now) rồi \(next) đoán sai") }
+        let typed = "https://a.vn/phim\nhttps://a.vn/phim2 https://a.vn/phim"
+        let left = PastedLinks.without("https://a.vn/phim", in: typed)
+        guard left == "https://a.vn/phim2" else { throw Wrong(text: "bỏ link còn: \(left)") }
+        let hosts: [(String, String, Int?)] = [("smb://192.168.1.5:4450/Phim", "192.168.1.5", 4450), ("ftp://son@nas.local", "nas.local", nil), ("fe80::1", "fe80::1", nil), (" nas ", "nas", nil)]
+        for (text, host, port) in hosts {
+            let got = NasForm.hostAndPort(text)
+            guard got.host == host, got.port == port else { throw Wrong(text: "\(text) ra \(got)") }
+        }
+        let rows: [(String, String, Int64)] = [("drwxr-xr-x 2 a b 4096 Jan 1 12:00 Phim bộ", "Phim bộ", 0), ("-rw-r--r-- 1 Son Hoang Domain Users 734003200 Dec 31 2025 Phim 1 2024.mkv", "Phim 1 2024.mkv", 734_003_200),
+                                               ("-rw-r--r-- 1 1000 1000 99 Feb 03 09:05 a.srt", "a.srt", 99)]
+        for (line, name, size) in rows {
+            guard let file = FTPClient.humanLine(line, in: ""), file.name == name, file.isFolder || file.size == size else { throw Wrong(text: "FTP đọc sai: \(line)") }
+        }
+        guard PikPakAPI.isPassing(503, "HTTP 503"), PikPakAPI.isPassing(8, "resource_exhausted"), !PikPakAPI.isPassing(4022, "invalid_account_or_password") else { throw Wrong(text: "phân loại lỗi PikPak sai") }
+        guard NasError.isLogin(POSIXError(.EACCES)), !NasError.isLogin(POSIXError(.ETIMEDOUT)), !NasError.isLogin(NasError("x")) else { throw Wrong(text: "phân loại lỗi NAS sai") }
+        let long = DownloadManager.safe(String(repeating: "Đường về nhà ", count: 40))
+        guard LocalFiles.nameSize(long) <= 210 else { throw Wrong(text: "tên dài \(LocalFiles.nameSize(long)) byte") }
+        var live = HLSPlaylist()
+        live.body = "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXT-X-MEDIA-SEQUENCE:812\n#EXTINF:4,\na.ts\n"
+        guard live.isSliding else { throw Wrong(text: "kênh trực tiếp không nhận ra") }
+        return "\(copies.count) cặp tên, \(hosts.count) địa chỉ, \(rows.count) dòng FTP"
+    }
+
+    /// Cùng dung lượng mà dấu ETag khác: nội dung khác thì tải lại hết, nội dung y nguyên thì giữ khúc đã có.
+    private func changedFile() async throws -> String {
+        let size = 9_500_000, step = 4 * 1024 * 1024
+        let new = Data((0..<size).map { UInt8(truncatingIfNeeded: $0 &* 31 &+ $0 >> 8) })
+        let server = LocalServer { _ in LocalServer.Answer(type: "video/mp4", body: new, etag: "\"moi\"") }
+        defer { withExtendedLifetime(server) {} }
+        guard let url = URL(string: "http://127.0.0.1:\(try await server.start())/phim.mp4") else { return "" }
+        func run(_ first: Data) async throws -> Data {
+            let folder = try folder("changed")
+            var part = Data(count: size)
+            part.replaceSubrange(0..<step, with: first)
+            try part.write(to: folder.appending(path: "file.part"))
+            let plan: JSONMap = ["size": size, "tag": "\"cu\"", "done": [0]]
+            try JSONSerialization.data(withJSONObject: plan).write(to: folder.appending(path: "plan.json"))
+            return try Data(contentsOf: try await FileDownload.run(url, headers: [:], folder: folder, meter: DownloadMeter()).file)
+        }
+        guard try await run(Data(repeating: 7, count: step)) == new else { throw Wrong(text: "trộn phần cũ với file mới") }
+        // Một byte lạ ngoài đoạn đem so: còn nằm đó tức là khúc cũ được giữ, không tải lại.
+        var had = Data(new.prefix(step))
+        had[1_000_000] ^= 0xFF
+        let kept = try await run(had)
+        guard kept[1_000_000] == had[1_000_000], kept.suffix(1000) == new.suffix(1000) else { throw Wrong(text: "link mới mà tải lại từ đầu") }
+        return "file khác thì bỏ, link mới thì tải tiếp"
+    }
+
+    private func goneFilm() throws -> String {
+        let name = "ZZZQ-778.thu.mp4", films = MyFilms.shared
+        try Data([1]).write(to: LocalFiles.url(name))
+        let film = PlayItem(source: .local, fileId: name, folderId: "", name: name)
+        if !films.isListed(film) { films.toggleList(film) }
+        defer {
+            if films.isListed(film) { films.toggleList(film) }
+            try? FileManager.default.removeItem(at: LocalFiles.url(name))
+        }
+        films.dropMissing()
+        guard films.isListed(film) else { throw Wrong(text: "file còn mà bị bỏ") }
+        let gone = try LocalFiles.setAside(name)
+        let relist = films.dropMissing()
+        guard !films.isListed(film) else { throw Wrong(text: "xoá rồi vẫn còn trong danh sách") }
+        try gone.restore()
+        relist()
+        guard films.isListed(film) else { throw Wrong(text: "hoàn tác không trả lại") }
+        return "bỏ đúng, trả lại đúng"
+    }
+
+    private func refusals() async throws -> String {
+        let google = LocalServer { path in
+            func json(_ value: Any, _ status: Int = 200) -> LocalServer.Answer {
+                LocalServer.Answer(status: status, type: "application/json", body: (try? JSONSerialization.data(withJSONObject: value)) ?? Data())
+            }
+            guard path.contains(":generateContent") else {
+                let names = ["gemini-3.8-flash", "gemini-3.1-flash-lite"]
+                return json(["models": names.map { ["name": "models/" + $0, "displayName": $0, "supportedGenerationMethods": ["generateContent"]] as [String: Any] }])
+            }
+            if path.contains("gemini-3.1-flash-lite") || path.contains("khoa") { return json(["candidates": [["content": ["parts": [["text": "[{\"i\":0,\"t\":\"chào\"}]"]]]]]]) }
+            return json(["error": ["code": 403, "message": "The caller does not have permission", "status": "PERMISSION_DENIED"]], 403)
+        }
+        defer { withExtendedLifetime(google) {} }
+        let port = try await google.start(), name = "thu-gemini-\(UUID())"
+        guard let store = UserDefaults(suiteName: name) else { return "" }
+        defer { store.removePersistentDomain(forName: name) }
+        let gemini = GeminiClient(api: "http://127.0.0.1:\(port)/v1beta/", store: store, patience: 5, gemmaPatience: 5, key: { "khoa-gia" })
+        let out = try await gemini.translate(context: [], lines: ["hi"], source: "en", heard: true)
+        guard out.first == "chào" else { throw Wrong(text: "cấm một mô hình mà không sang mô hình khác: \(out)") }
+
+        let box = LocalServer { path in path.contains("torrents/add") ? LocalServer.Answer(status: 409) : LocalServer.Answer(body: Data("Ok.".utf8)) }
+        defer { withExtendedLifetime(box) {} }
+        let qbit = QBittorrent(user: "", password: "", port: Int(try await box.start())) { "127.0.0.1" }
+        do {
+            try await qbit.add("magnet:?xt=urn:btih:0")
+            throw Wrong(text: "409 mà coi là đã thêm")
+        } catch let error as NasError { guard error.text.contains("đã có sẵn") else { throw Wrong(text: error.text) } }
+        return "sang mô hình khác, báo magnet đã có sẵn"
+    }
+
+    private func hideExceptions() async throws -> String {
+        let lists = """
+        ##.quang-cao
+        ##.go-moi-noi
+        a.vn,b.vn##.rieng
+        c.vn##.con
+        """
+        let own = "#@#.go-moi-noi\nb.vn#@#.rieng\n@@||localhost^$generichide\n||x.vn^"
+        let exceptions = AdBlocker.exceptions(in: own)
+        guard !exceptions.contains("x.vn") else { throw Wrong(text: "lấy nhầm quy tắc chặn") }
+        let made = await FilterConverter.convert([lists, exceptions])
+        let hide = made.hide.joined(separator: " "), generic = made.generic.joined(separator: " ")
+        guard !generic.contains("go-moi-noi"), generic.contains("quang-cao"), hide.contains("a.vn"), !hide.contains("b.vn"), hide.contains("c.vn"), made.allowGeneric.count == 1 else {
+            throw Wrong(text: "đổi sai: \(hide) / \(generic) / \(made.allowGeneric)")
+        }
+        // WebKit thật: trang được miễn thì hiện, trang không được miễn thì ẩn.
+        guard let store = WKContentRuleListStore.default() else { return "" }
+        let json = "[" + (made.generic + made.allowGeneric).joined(separator: ",") + "]"
+        let list: WKContentRuleList? = await withCheckedContinuation { done in
+            store.compileContentRuleList(forIdentifier: "thu-mien", encodedContentRuleList: json) { list, _ in done.resume(returning: list) }
+        }
+        guard let list else { throw Wrong(text: "WebKit không nhận") }
+        defer { store.removeContentRuleList(forIdentifier: "thu-mien") { _ in } }
+        let server = LocalServer { _ in LocalServer.Answer(type: "text/html; charset=utf-8", body: Data("<title>x</title><p class=quang-cao id=q>x</p>".utf8)) }
+        defer { withExtendedLifetime(server) {} }
+        let port = try await server.start()
+        var seen: [String] = []
+        for host in ["localhost", "127.0.0.1"] {
+            let config = WKWebViewConfiguration()
+            config.userContentController.add(list)
+            let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 300, height: 300), configuration: config)
+            guard let url = URL(string: "http://\(host):\(port)/") else { continue }
+            web.load(URLRequest(url: url))
+            while web.isLoading || web.title?.isEmpty != false { try await Task.sleep(for: .milliseconds(200)) }
+            try await Task.sleep(for: .seconds(1))
+            seen.append("\(await ask(web, "getComputedStyle(document.getElementById('q')).display") as? String ?? "?")")
+        }
+        guard seen == ["block", "none"] else { throw Wrong(text: "miễn sai: \(seen)") }
+
+        // Quy tắc sai bỏ riêng: luật tự viết còn lại vẫn chạy.
+        let blocker = AdBlocker(), before = blocker.ownText
+        await blocker.setOwn("||quangcao-thu.vn^\nlocalhost##.mot")
+        let rules = blocker.rules.contains { $0.identifier == "own" }, error = blocker.ownError
+        await blocker.setOwn(before)
+        guard rules, error == nil else { throw Wrong(text: "luật tự viết không chạy: \(error ?? "")") }
+        return "gỡ, miễn đúng trang"
     }
 
     private func subtitleFolder() throws -> String {

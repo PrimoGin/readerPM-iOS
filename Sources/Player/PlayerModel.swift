@@ -216,7 +216,8 @@ final class PlayerModel: NSObject, Identifiable {
         onClose?()
     }
 
-    private func open(_ next: PlayItem, at start: Int64) {
+    /// Quên phim cũ, ghi nhận phim mới; chưa mở hình.
+    private func settle(_ next: PlayItem, at start: Int64) {
         opening?.cancel()
         counting?.cancel()
         upNext = nil
@@ -241,6 +242,10 @@ final class PlayerModel: NSObject, Identifiable {
         subtitles.close()
         subtitles.show(at: start)
         subtitles.open(for: next, folder: folder ?? [])
+    }
+
+    private func open(_ next: PlayItem, at start: Int64) {
+        settle(next, at: start)
         opening = Task {
             do {
                 let found = try await catalog.links(for: next)
@@ -344,6 +349,7 @@ final class PlayerModel: NSObject, Identifiable {
         floating = window
         // Hai trình phát cùng kêu thì nghe đôi: VLC đứng lại trong lúc chuyển.
         player?.pause()
+        window.onFinish = { [weak self] in self?.floatFinished() }
         window.onEnd = { [weak self] place, returns in self?.floatEnded(at: place, returns: returns) }
         Task {
             do {
@@ -361,6 +367,44 @@ final class PlayerModel: NSObject, Identifiable {
                 flash(errorText(error) ?? "Chưa mở được cửa sổ nhỏ.", seconds: 4)
             }
             isPreparingFloat = false
+        }
+    }
+
+    /// Hết phim trong cửa sổ nhỏ: sang tập kế ngay trong đó. Tập kế không mở được ở cửa sổ nhỏ thì đứng lại chờ anh.
+    private func floatFinished() {
+        guard isFloating, let window = floating else { return }
+        history.remove(item.id)
+        MyFilms.shared.setSeen(item, true)
+        guard autoNext, let next = nextItem else {
+            started = false
+            return close()
+        }
+        let start = history.entries[next.id]?.position ?? 0
+        // Hết tiếng là iOS có thể cho app ngủ: xin thêm ít giây để lấy link.
+        let pass = UIApplication.shared.beginBackgroundTask()
+        Task {
+            defer { UIApplication.shared.endBackgroundTask(pass) }
+            do {
+                let found = try await catalog.links(for: next)
+                guard !closed, floating === window else { return }
+                try await window.change(to: found, at: start, rate: speed)
+                guard !closed, floating === window else { return }
+                settle(next, at: start)
+                links = found
+                linkIndex = 0
+                started = true
+                isLoading = false
+            } catch {
+                guard !closed, floating === window else { return }
+                window.onEnd = nil
+                window.stop()
+                floating = nil
+                isFloating = false
+                started = false
+                isPlaying = false
+                isLoading = false
+                upNext = (next, nil)
+            }
         }
     }
 
@@ -386,6 +430,7 @@ final class PlayerModel: NSObject, Identifiable {
         nowPlaying.update()
         if isFloating, let floating {
             position = max(floating.position, 0)
+            if floating.duration > 0 && floating.duration != duration { duration = floating.duration }
             if now.timeIntervalSince(lastSave) > 10 { save() }
             return
         }
@@ -748,12 +793,30 @@ final class PlayerModel: NSObject, Identifiable {
     var nextItem: PlayItem? {
         guard let films = folder?.filter(\.isVideo),
               let i = films.firstIndex(where: { $0.playItem.id == item.id }), i + 1 < films.count else { return nil }
-        return films[i + 1].playItem
+        return films[(i + 1)...].first { !Self.isCopy($0.name, of: item.name) }?.playItem
+    }
+
+    private var autoNext: Bool { UserDefaults.standard.object(forKey: "player.autonext") as? Bool ?? true }
+
+    /// Cùng mã phim là bản khác của phim đang xem, không phải tập sau. Phim cắt nhiều phần (cd1, cd2, -A, -B) thì phần sau vẫn là tập sau.
+    static func isCopy(_ name: String, of current: String) -> Bool {
+        guard let code = MovieCode.known(current), MovieCode.known(name) == code else { return false }
+        func part(_ name: String) -> String? {
+            let base = (name as NSString).deletingPathExtension
+            // Phim bộ: số tập đứng trên hết, "BBC 100 S01E02" không phải bản khác của S01E01.
+            if let m = base.firstMatch(of: #/(?:^|[^\p{L}\d])(?:s(\d{1,2})[\s._-]?)?(?:e|ep|tập)[\s._-]?(\d{1,4})(?!\d)/#.ignoresCase()) {
+                return "tập \(m.1.flatMap { Int($0) } ?? 0)-\(Int(m.2) ?? 0)"
+            }
+            if let m = base.firstMatch(of: #/[\s._-](?:cd|disc|part|pt)[\s._-]?(\d{1,2})(?!\d)/#.ignoresCase()) { return String(Int(m.1) ?? 0) }
+            return base.firstMatch(of: #/\d[\s._-]?([a-d])$/#.ignoresCase()).map { $0.1.lowercased() }
+        }
+        guard let mine = part(current), let other = part(name) else { return true }
+        return mine == other
     }
 
     /// Hết phim: còn tập sau thì đếm ngược rồi tự sang, không thì đóng.
     private func finished() {
-        guard UserDefaults.standard.object(forKey: "player.autonext") as? Bool ?? true, let next = nextItem else { return close() }
+        guard autoNext, let next = nextItem else { return close() }
         dropPlayer()
         waiting = nil
         drag = nil

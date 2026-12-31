@@ -210,10 +210,17 @@ actor GeminiClient {
         let system = TranslateFormat.system(source: source, heard: heard, fixed: names)
         var lookedAgain = false
         var moves = 0
+        denied = denied.filter { $0.value.until > Date() }
         /// Bản dịch thiếu nhiều câu nhưng đỡ hơn không có gì.
         var partial: [String?]?
         while true {
-            guard let model = Self.pick(chain, lines: lines.count, usage: usage, resting: resting) else {
+            let open = chain.filter { denied[$0.id] == nil }
+            // Mô hình nào cũng bị từ chối thì đúng là khoá hỏng. Bấm dịch lại thì thử lại từ đầu.
+            if open.isEmpty, let error = denied.values.first?.error {
+                denied = [:]
+                throw error
+            }
+            guard let model = Self.pick(open, lines: lines.count, usage: usage, resting: resting) else {
                 if let partial { return partial }
                 throw TranslateError(text: "Đã hết lượt gọi Gemini hôm nay", exhausted: true)
             }
@@ -225,6 +232,8 @@ actor GeminiClient {
                 if got(out) * 2 >= lines.count { return out }
                 if got(out) > got(partial ?? []) { partial = out }
                 throw TranslateError(text: "Gemini dịch thiếu câu", retry: 5, rest: 600, refused: true)
+            } catch let error as TranslateError where error.isModel {
+                denied[model.id] = (error, Date().addingTimeInterval(3600))
             } catch let error as TranslateError where error.exhausted {
                 usage.out.insert(model.id) // hết lượt mô hình này, sang mô hình sau
             } catch let error as TranslateError where !error.badKey {
@@ -246,6 +255,9 @@ actor GeminiClient {
     }
 
     private struct ModelGone: Error {}
+
+    /// Mô hình Google không cho khoá này dùng, và nghỉ hỏi tới lúc nào.
+    private var denied: [String: (error: TranslateError, until: Date)] = [:]
 
     private func takeTurn(_ model: Model, tokens: Int) async throws {
         let start = max(Date(), nextCall[model.id] ?? .distantPast)
@@ -345,7 +357,10 @@ actor GeminiClient {
             throw TranslateError(text: "Khoá Gemini không đúng", badKey: true)
         }
         if status == 401 || status == 403 {
-            throw TranslateError(text: "Google từ chối khoá Gemini (\(status))" + tail, badKey: true)
+            // 403 có khi chỉ là khoá này không được dùng riêng mô hình đó.
+            let isKey = status == 401 || !request.url!.path.contains(":generateContent")
+                || ["api key", "api_key", "suspended", "service_disabled", "has not been used", "unregistered caller", "consumer"].contains { lower.contains($0) }
+            throw TranslateError(text: "Google từ chối khoá Gemini (\(status))" + tail, badKey: true, isModel: !isKey)
         }
         guard status == 429 || code == "RESOURCE_EXHAUSTED" else {
             throw TranslateError(text: "Gemini báo lỗi \(status)" + tail, rest: status >= 500 ? 300 : 60, isServer: status >= 500)

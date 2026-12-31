@@ -167,7 +167,7 @@ final class TelegramTalk {
         }
     }
 
-    private func markRead() {
+    func markRead() {
         guard isShown, reachedEnd, UIApplication.shared.applicationState == .active else { return }
         let new = messages.prefix(30).filter { !$0.isMine && $0.delivery == .sent }.map(\.id)
         guard !new.isEmpty else { return }

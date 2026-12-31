@@ -7,6 +7,11 @@ enum FilterConverter {
         /// Mỗi phần tử là một quy tắc dạng JSON.
         var block: [String] = []
         var hide: [String] = []
+        /// Ẩn trên mọi trang, để riêng vì có trang chỉ được miễn phần này.
+        var generic: [String] = []
+        /// Trang được miễn luật ẩn: của riêng trang (`$specifichide`), của mọi trang (`$generichide`), `$elemhide` là cả hai.
+        var allowHide: [String] = []
+        var allowGeneric: [String] = []
         /// Ngoại lệ: phải đứng cuối trong từng danh sách mới có tác dụng.
         var allow: [String] = []
     }
@@ -43,14 +48,19 @@ enum FilterConverter {
 
     static func convert(_ texts: [String]) async -> Output {
         var out = Output()
-        var unhide: [String: [String]] = [:]
+        var unhide: [String: Unhide] = [:]
         var generic: [String] = []
         let lines = texts.flatMap { $0.split(whereSeparator: \.isNewline) }
 
         for line in lines where line.contains("#@#") {
             guard let mark = line.range(of: "#@#") else { continue }
             let found = domains(line[..<mark.lowerBound].split(separator: ","))
-            unhide[String(line[mark.upperBound...]), default: []] += found.include
+            // Không ghi trang nào thì gỡ luật ẩn đó khỏi mọi trang.
+            let all = line[..<mark.lowerBound].allSatisfy(\.isWhitespace)
+            var one = unhide[String(line[mark.upperBound...])] ?? Unhide()
+            one.sites += found.include
+            one.everywhere = one.everywhere || all
+            unhide[String(line[mark.upperBound...])] = one
         }
 
         for raw in lines {
@@ -69,26 +79,39 @@ enum FilterConverter {
         // Gộp các mục ẩn dùng cho mọi trang, 40 mục một quy tắc cho nhẹ.
         for start in stride(from: 0, to: generic.count, by: 40) {
             let group = generic[start..<min(start + 40, generic.count)].joined(separator: ", ")
-            append(["url-filter": ".*"], "css-display-none", selector: group, to: &out.hide)
+            append(["url-filter": ".*"], "css-display-none", selector: group, to: &out.generic)
         }
         return out
     }
 
     // MARK: - Ẩn phần tử
 
-    private static func hide(_ sites: Substring, _ selector: String, _ unhide: [String: [String]],
+    private struct Unhide {
+        var sites: [String] = []
+        var everywhere = false
+    }
+
+    /// `site` là `other`, hoặc là máy con của nó. Tên miền viết kiểu "*trang.com".
+    private static func isWithin(_ site: String, _ other: String) -> Bool { site == other || site.hasSuffix("." + other.dropFirst()) }
+
+    private static func hide(_ sites: Substring, _ selector: String, _ unhide: [String: Unhide],
                              _ generic: inout [String], _ out: inout Output) {
         guard !selector.isEmpty, !selector.hasPrefix("+js"), !selector.hasPrefix("^"), !selector.hasPrefix("script:"),
               selector.utf8.allSatisfy({ $0 < 127 }),
               isPlain(selector) else { return }
-        let found = domains(sites.split(separator: ","))
+        let found = domains(sites.split(separator: ",")), undo = unhide[selector] ?? Unhide()
+        if undo.everywhere { return }
         if !found.include.isEmpty {
-            append(["url-filter": ".*", "if-domain": found.include], "css-display-none", selector: selector, to: &out.hide)
+            // WebKit không cho ghi cùng lúc trang được áp và trang được miễn. Trang nào dính ngoại lệ thì thôi không ẩn, còn hơn ẩn nhầm.
+            let cut = found.exclude + undo.sites
+            let include = found.include.filter { site in !cut.contains { isWithin($0, site) || isWithin(site, $0) } }
+            guard !include.isEmpty else { return }
+            append(["url-filter": ".*", "if-domain": include], "css-display-none", selector: selector, to: &out.hide)
             return
         }
         // Chỉ ghi tên miền kiểu "trang.*" mà WebKit không hiểu: bỏ, đừng áp cho mọi trang.
         if !sites.isEmpty && (found.skipped || found.exclude.isEmpty) { return }
-        let except = found.exclude + (unhide[selector] ?? [])
+        let except = found.exclude + undo.sites
         if except.isEmpty {
             generic.append(selector)
         } else {
@@ -122,6 +145,7 @@ enum FilterConverter {
         var only = Set<String>()
         var except = Set<String>()
         var frames = false
+        var unhides = (own: false, generic: false)
         for option in options {
             let negated = option.hasPrefix("~")
             let pair = (negated ? option.dropFirst() : option).split(separator: "=", maxSplits: 1)
@@ -140,6 +164,9 @@ enum FilterConverter {
                 }
             case "subdocument", "frame": if !negated { frames = true }
             case "important", "match-case": break
+            case "generichide" where allows, "ghide" where allows: unhides.generic = true
+            case "specifichide" where allows, "shide" where allows: unhides.own = true
+            case "elemhide" where allows, "ehide" where allows: unhides = (true, true)
             case "redirect" where !allows: break
             case "document" where allows, "doc" where allows: only.insert("document")
             default:
@@ -150,6 +177,13 @@ enum FilterConverter {
 
         guard let (filter, isWholeHost) = pattern(line) else { return }
         trigger["url-filter"] = filter
+        if unhides.own || unhides.generic {
+            var page = trigger
+            page["resource-type"] = ["document"]
+            if unhides.own { append(page, "ignore-previous-rules", to: &out.allowHide) }
+            if unhides.generic { append(page, "ignore-previous-rules", to: &out.allowGeneric) }
+            if only.isEmpty && except.isEmpty && !frames { return }
+        }
         let action = allows ? "ignore-previous-rules" : "block"
         func add(_ trigger: JSONMap) {
             if allows { append(trigger, action, to: &out.allow) } else { append(trigger, action, to: &out.block) }

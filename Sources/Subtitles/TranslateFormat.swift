@@ -13,6 +13,8 @@ struct TranslateError: LocalizedError {
     var isServer = false
     /// Mô hình có trả lời mà không chịu dịch đoạn này.
     var refused = false
+    /// Chỉ mô hình này bị từ chối, khoá có thể vẫn dùng được với mô hình khác.
+    var isModel = false
 
     var errorDescription: String? { text }
 }

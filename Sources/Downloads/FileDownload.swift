@@ -83,16 +83,37 @@ enum FileDownload {
 
         guard let size = first.size, size > 0 else {
             try? FileManager.default.removeItem(at: planFile)
+            // Không biết dung lượng thì ít nhất cũng phải còn chỗ trống.
+            try checkSpace(first.status == 200 ? max(0, first.response.expectedContentLength) : 0)
             try await whole(url, headers, to: part, meter: meter)
             return (part, name)
         }
 
         let http = first.response as? HTTPURLResponse
         let tag = http?.value(forHTTPHeaderField: "ETag") ?? http?.value(forHTTPHeaderField: "Last-Modified") ?? ""
+        try await dropIfChanged(url, headers, size: size, tag: tag, folder: folder)
         let file = try await pieces(size: size, tag: tag, folder: folder, meter: meter, workers: Options.fileConnections) { take in
             try await take { try await DownloadNet.piece(url, headers, range: $0, again: 2) }
         }
         return (file, name)
+    }
+
+    /// Dấu của file khác lần trước: có khi chỉ vì link mới (PikPak), có khi file đã bị thay. Tải lại một mẩu đã có rồi so, khác thì bỏ phần cũ.
+    private static func dropIfChanged(_ url: URL, _ headers: [String: String], size: Int64, tag: String, folder: URL) async throws {
+        let planFile = folder.appending(path: "plan.json")
+        guard var plan = (try? Data(contentsOf: planFile)).flatMap({ try? JSONDecoder().decode(Plan.self, from: $0) }),
+              plan.size == size, !plan.tag.isEmpty, !tag.isEmpty, plan.tag != tag, let i = plan.done.max(),
+              let file = try? FileHandle(forReadingFrom: folder.appending(path: "file.part")) else { return }
+        defer { try? file.close() }
+        let start = Int64(i) * step, end = min(start + 65_536, size) - 1
+        try file.seek(toOffset: UInt64(start))
+        let had = try file.read(upToCount: Int(end - start + 1))
+        guard try await DownloadNet.piece(url, headers, range: start...end, again: 2) == had else {
+            try FileManager.default.removeItem(at: planFile)
+            return
+        }
+        plan.tag = tag
+        try JSONEncoder().encode(plan).write(to: planFile, options: .atomic)
     }
 
     /// Cách đọc một khúc của file.
@@ -173,10 +194,17 @@ enum FileDownload {
         func stop() { timer?.cancel() }
     }
 
-    static func checkSpace(_ need: Int64) throws {
+    /// Chỗ còn trống trên iPhone; `nil` khi iOS không cho biết.
+    static func freeSpace() -> Int64? {
         let info = try? URL.documentsDirectory.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
-        guard let free = info?.volumeAvailableCapacityForImportantUsage, free > 0 else { return }
+        guard let free = info?.volumeAvailableCapacityForImportantUsage, free > 0 else { return nil }
+        return free
+    }
+
+    static func checkSpace(_ need: Int64) throws {
+        guard let free = freeSpace() else { return }
         if free < need + 300_000_000 {
+            if need == 0 { throw DownloadRefused("iPhone sắp hết chỗ, chỉ còn \(PikPakFile.sizeText(free)).") }
             throw DownloadRefused("iPhone không đủ chỗ: cần \(PikPakFile.sizeText(need)), còn \(PikPakFile.sizeText(free)).")
         }
     }

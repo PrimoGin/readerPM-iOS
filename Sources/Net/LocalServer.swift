@@ -9,6 +9,7 @@ final class LocalServer: @unchecked Sendable {
         var body = Data()
         /// Có thì gửi dần từ đây, bỏ qua `body`.
         var stream: Stream?
+        var etag: String?
     }
 
     /// File lớn, đọc tới đâu gửi tới đó.
@@ -76,11 +77,11 @@ final class LocalServer: @unchecked Sendable {
                 if words[0] == "HEAD" { return self.send(link, Data(head.utf8), Data()) }
                 return Self.pour(link, Data(head.utf8), stream, Int64(from), Int64(to))
             }
-            var extra = ""
+            var extra = reply.etag.map { "ETag: \($0)\r\n" } ?? ""
             let total = reply.body.count
             if reply.status == 200, let range, let (from, to) = Self.span(range, total: total), from > 0 || to < total - 1 {
                 reply.status = 206
-                extra = "Content-Range: bytes \(from)-\(to)/\(total)\r\n"
+                extra += "Content-Range: bytes \(from)-\(to)/\(total)\r\n"
                 reply.body = reply.body.dropFirst(from).prefix(to - from + 1)
             }
             let head = "HTTP/1.1 \(reply.status) \(reply.status < 300 ? "OK" : "Error")\r\nContent-Type: \(reply.type)\r\n"

@@ -66,7 +66,9 @@ actor QBittorrent {
 
     /// Tải theo thứ tự từ đầu phim, để xem được sớm.
     func add(_ magnet: String) async throws {
-        let answer = try await call("torrents/add", ["urls": magnet, "sequentialDownload": "true", "firstLastPiecePrio": "true"])
+        let answer: String
+        // Bản mới trả mã 409 thay cho chữ "Fails.".
+        do { answer = try await call("torrents/add", ["urls": magnet, "sequentialDownload": "true", "firstLastPiecePrio": "true"]) } catch is Conflict { answer = "Fails." }
         if answer.hasPrefix("Fails") { throw NasError("qBittorrent không nhận magnet này, có thể đã có sẵn.") }
     }
 
@@ -83,6 +85,7 @@ actor QBittorrent {
     }
 
     private struct Missing: Error {}
+    private struct Conflict: Error {}
 
     private func call(_ path: String, _ form: [String: String]? = nil) async throws -> String {
         let base = "http://\(try await host()):\(port)"
@@ -94,6 +97,7 @@ actor QBittorrent {
             (status, text) = try await send(base, path, form)
         }
         if status == 404 { throw Missing() }
+        if status == 409 { throw Conflict() }
         if status == 403 { throw NasError("qBittorrent đòi đăng nhập. Anh nhập tên và mật khẩu qBittorrent ở phần sửa NAS nhé.") }
         guard (200..<300).contains(status) else { throw NasError("qBittorrent trả lỗi \(status).") }
         return text

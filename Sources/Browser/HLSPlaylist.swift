@@ -20,6 +20,8 @@ struct HLSPlaylist: Equatable, Sendable {
     var variants: [Variant] = []
     var seconds: Double = 0
     var isLive = false
+    /// Mẩu đầu danh sách không phải mẩu số 0 hay 1.
+    var isSliding: Bool { (body.firstMatch(of: #/#EXT-X-MEDIA-SEQUENCE:\s*(\d+)/#).flatMap { Int64($0.1) } ?? 0) > 1 }
     /// Khoá bản quyền (FairPlay, Widevine...): app không phát và không tải.
     var isProtected = false
 
@@ -74,7 +76,13 @@ struct HLSPlaylist: Equatable, Sendable {
     /// Danh sách không ghi dấu kết thúc: hỏi lại sau ít giây. Không thêm mẩu nào thì là phim trọn, trang chỉ quên ghi.
     static func stillGrowing(_ first: HLSPlaylist, _ url: URL, headers: [String: String], known: [URL: String]) async -> Bool {
         try? await Task.sleep(for: .seconds(min(max(first.target, 4) + 2, 12)))
-        guard let second = try? await read(url, headers: headers, known: known) else { return false }
+        var second = try? await read(url, headers: headers, known: known)
+        if second == nil {
+            try? await Task.sleep(for: .seconds(2))
+            second = try? await read(url, headers: headers, known: known)
+        }
+        // Hỏi không được nữa: danh sách không bắt đầu từ mẩu đầu tiên là kênh trực tiếp, đã bỏ các mẩu cũ.
+        guard let second else { return first.isSliding }
         return second.isLive && (second.pieces != first.pieces || second.lastPiece != first.lastPiece)
     }
 

@@ -114,6 +114,9 @@ struct SearchScreen: View {
     @State private var text = ""
     /// Ô tìm tự vẽ: ô của hệ thống còn mở mà vào thư mục thì nằm đè lên thanh tiêu đề của thư mục.
     @FocusState private var types: Bool
+    @State private var viewing: FileViewer.Subject?
+    @State private var cannotOpen = false
+    @Namespace private var space
 
     var body: some View {
         let found = index.matches(text)
@@ -164,6 +167,8 @@ struct SearchScreen: View {
             types = text.isEmpty // quay lại từ một thư mục thì để thấy đủ kết quả
         }
         .onDisappear { types = false }
+        .fullScreenCover(item: $viewing) { FileViewer(subject: $0, space: space) }
+        .alert("App chưa mở được loại file này", isPresented: $cannotOpen) {}
     }
 
     private var field: some View {
@@ -199,6 +204,13 @@ struct SearchScreen: View {
         return "\(index.items.count) mục trong \(index.folders) thư mục"
     }
 
+    /// Mở như trong thư mục; ảnh thì vuốt được sang các ảnh cùng chỗ.
+    private func look(_ item: SearchIndex.Item) {
+        let near = FileViewer.kind(of: item.entry.name) == .picture ? index.items.filter { $0.place == item.place }.map(\.entry) : []
+        viewing = FileViewer.subject(item.entry, in: near)
+        if viewing == nil { cannotOpen = true }
+    }
+
     @ViewBuilder private func row(_ item: SearchIndex.Item) -> some View {
         let entry = item.entry
         VStack(alignment: .leading, spacing: 0) {
@@ -209,7 +221,7 @@ struct SearchScreen: View {
                     FileRow(file: entry, progress: playback.history.entries[entry.playItem.id]?.progress, place: item.place)
                 }
             } else {
-                FileRow(file: entry, place: item.place)
+                Button { look(item) } label: { FileRow(file: entry, place: item.place) }.growSource(entry.id, in: space)
             }
             Divider().overlay(Palette.border)
         }

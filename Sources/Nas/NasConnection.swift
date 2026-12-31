@@ -33,13 +33,14 @@ actor NasConnection {
 
     /// Vừa rời wifi nhà hoặc NAS ngắt kết nối cũ: dò đường lại một lần.
     private func retrying<T>(_ work: () async throws -> T) async throws -> T {
-        let hadRoute = route != nil
+        let hadRoute = route != nil, hadShare = smb != nil
         do {
             return try await work()
         } catch {
             try Task.checkCancellation()
             reset()
-            guard hadRoute else { throw friendly(error) }
+            // Sai mật khẩu mà thử lại thì NAS khoá tài khoản sớm hơn. Kết nối SMB cũ thì có khi chỉ là hết phiên.
+            guard hadRoute, hadShare || !NasError.isLogin(error) else { throw friendly(error) }
             do { return try await work() } catch {
                 reset()
                 throw friendly(error)
@@ -49,6 +50,9 @@ actor NasConnection {
 
     /// Địa chỉ để VLC tự nối thẳng tới NAS.
     func link(_ path: String) async throws -> PlayLink {
+        // VLC tự nối, không dò lại được: đường đã nhớ mà vừa rời wifi nhà thì phải biết trước.
+        if let route, Date().timeIntervalSince(route.found) > 3,
+           try await !TCPLink.answers(route.host, server.actualPort, timeout: route.viaTailscale ? 4 : 1.5) { reset() }
         let host = try await currentHost(patient: false)
         let file = NasPath.escapePath(NasPath.join(server.path, path))
         let port = server.port > 0 && server.port != server.defaultPort ? ":\(server.port)" : ""

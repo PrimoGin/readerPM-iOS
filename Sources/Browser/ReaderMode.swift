@@ -8,6 +8,8 @@ struct ReaderArticle: Identifiable {
     let byline: String
     let html: String
     let page: URL
+    /// Bài của thẻ riêng tư: ảnh cũng tải bằng kho riêng tư.
+    let isPrivate: Bool
 
     static let script: String = {
         guard let file = Bundle.main.url(forResource: "Readability", withExtension: "js"),
@@ -21,12 +23,13 @@ struct ReaderArticle: Identifiable {
         """
     }()
 
-    init?(_ body: Any?, page: URL) {
+    init?(_ body: Any?, page: URL, isPrivate: Bool) {
         guard let info = body as? JSONMap, !info.text("html").isEmpty else { return nil }
         title = info.text("title")
         byline = info.text("byline")
         html = info.text("html")
         self.page = page
+        self.isPrivate = isPrivate
     }
 
     fileprivate func document(size: Int) -> String {
@@ -87,6 +90,7 @@ private struct ReaderPage: UIViewRepresentable {
         let config = WKWebViewConfiguration()
         // Bài lấy từ trang lạ: không cho mã nào chạy.
         config.defaultWebpagePreferences.allowsContentJavaScript = false
+        if article.isPrivate { config.websiteDataStore = PrivateStore.current ?? .nonPersistent() }
         let web = WKWebView(frame: .zero, configuration: config)
         web.isOpaque = false
         web.backgroundColor = UIColor(Palette.background)

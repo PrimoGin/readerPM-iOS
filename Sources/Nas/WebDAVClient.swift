@@ -57,7 +57,7 @@ struct WebDAVClient {
     private func send(_ request: URLRequest) async throws -> Data {
         let (data, response) = try await URLSession.shared.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        if status == 401 || status == 403 { throw NasError("Sai tên đăng nhập hoặc mật khẩu WebDAV") }
+        if status == 401 || status == 403 { throw NasError("Sai tên đăng nhập hoặc mật khẩu WebDAV", isLogin: true) }
         if status == 404 { throw NasError("Không thấy thư mục này trên WebDAV") }
         guard (200..<300).contains(status) else { throw NasError("WebDAV trả lỗi \(status)") }
         return data

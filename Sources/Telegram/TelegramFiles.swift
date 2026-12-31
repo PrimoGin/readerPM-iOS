@@ -42,7 +42,10 @@ actor TelegramFiles {
         owner[id] = nil
         // Đóng phim rồi thì thôi tải, nhưng tua cũng đóng rồi mở lại ngay: chờ một chút.
         try? await Task.sleep(for: .seconds(8))
-        if owner[id] == nil && !saving.contains(id) { TelegramLink.shared.tell(["@type": "cancelDownloadFile", "file_id": id, "only_if_pending": false]) }
+        guard owner[id] == nil && !saving.contains(id) else { return }
+        TelegramLink.shared.tell(["@type": "cancelDownloadFile", "file_id": id, "only_if_pending": false])
+        // Xem nhiều phim liền thì phần giữ tạm phình ra: đóng phim là dọn, giữ khoảng 2 GB như lúc mở app.
+        if saving.isEmpty && owner.isEmpty { Task { @MainActor in TelegramModel.shared.clean(keeping: 2_000_000_000) } }
     }
 
     private func read(_ id: Int32, at place: Int64, most: Int, reader: Int, quiet: Bool) async throws -> Data {
@@ -52,6 +55,14 @@ actor TelegramFiles {
         if owner[id] == nil && !quiet { owner[id] = reader }
         while true {
             try Task.checkCancellation()
+            if Date().timeIntervalSince(checkedSpace) > 5 {
+                checkedSpace = Date()
+                if let free = FileDownload.freeSpace(), free < 200_000_000 {
+                    link.tell(["@type": "cancelDownloadFile", "file_id": id, "only_if_pending": false])
+                    checkedSpace = .distantPast
+                    throw NasError("iPhone hết chỗ trống.")
+                }
+            }
             let have = try await link.ask(["@type": "getFileDownloadedPrefixSize", "file_id": id, "offset": place], seconds: 20).map.number("size")
             if have > 0, let path = link.file(id)?.path, !path.isEmpty, let data = Self.piece(path, place, Int(min(Int64(most), have))), !data.isEmpty {
                 total[reader] = 0
@@ -85,6 +96,8 @@ actor TelegramFiles {
     // MARK: - Tải trọn
 
     private var saving: Set<Int32> = []
+    var isSaving: Bool { !saving.isEmpty }
+    private var checkedSpace = Date.distantPast
 
     /// Tải trọn một file, trả về chỗ TDLib cất. Dừng thì lần sau tải tiếp.
     func whole(_ id: Int32, priority: Int = 16, meter: DownloadMeter? = nil) async throws -> URL {

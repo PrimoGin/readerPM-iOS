@@ -128,6 +128,15 @@ final class BrowserModel {
         if closed.count > 20 { closed.removeFirst() }
     }
 
+    /// Xoá mọi chỗ còn ghi tên trang đã mở. Thẻ đang mở và dấu trang giữ nguyên.
+    func clearHistory() {
+        store.clearHistory()
+        closed = []
+        popupSites = []
+        UserDefaults.standard.removeObject(forKey: "browser.popups")
+        BrowserTab.forgetZooms()
+    }
+
     private func dropPrivate() {
         if !tabs.contains(where: \.isPrivate) { PrivateStore.close() }
     }

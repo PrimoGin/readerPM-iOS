@@ -55,17 +55,21 @@ struct PickDeck: View {
             fill()
         }
         .onChange(of: index.items.count) { if cards.count < 3 { fill() } }
+        .onChange(of: index.running) { if cards.count < 3 { fill() } }
     }
 
     private func fill() {
         let shown = Set(cards.map(\.entry.id))
         while cards.count < 3 {
             // Bốc đại vài chục lần thay vì lọc cả kho mỗi lượt.
-            let pick = (0..<60).lazy.compactMap { _ in index.items.randomElement() }.first { item in
+            func fits(_ item: SearchIndex.Item) -> Bool {
                 let film = item.entry
                 return film.isVideo && !shown.contains(film.id) && !skipped.contains(film.id) && !cards.contains { $0.entry.id == film.id }
                     && !(film.size > 0 && film.size < 30_000_000) && !MyFilms.shared.hasSeen(film.playItem)
             }
+            var pick = (0..<60).lazy.compactMap { _ in index.items.randomElement() }.first(where: fits)
+            // Bốc mãi không trúng: đã xem gần hết. Đọc kho xong thì lọc cả kho để khỏi sót.
+            if pick == nil && !index.running { pick = index.items.filter(fits).randomElement() }
             guard let pick else { return }
             cards.append(pick)
         }

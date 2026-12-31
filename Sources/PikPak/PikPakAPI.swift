@@ -201,10 +201,16 @@ actor PikPakAPI {
 
         // Token cũ hết dùng được: đăng nhập lại bằng mật khẩu đã nhớ.
         if let password = PikPakSession.savedPassword, !session.username.isEmpty {
+            // PikPak đang bận thì chờ một phút, đừng đăng nhập dồn.
+            guard Date() > signInRest else { throw PikPakError.message("PikPak đang bận, chưa đăng nhập lại được. Anh thử lại sau một phút.") }
             do {
                 try await signIn(username: session.username, password: password)
                 return
-            } catch let PikPakError.api(_, _, message) where dead {
+            } catch let PikPakError.api(code, reason, message) where dead {
+                if Self.isPassing(code, reason) {
+                    signInRest = Date().addingTimeInterval(60)
+                    throw PikPakError.message("PikPak đang bận, chưa đăng nhập lại được. \(message)")
+                }
                 expire()
                 throw PikPakError.sessionExpired("Hết phiên và không tự đăng nhập lại được. \(message)")
             }
@@ -215,6 +221,15 @@ actor PikPakAPI {
                 "Phiên PikPak đã hết hạn. Anh đăng nhập lại, bật “Ghi nhớ mật khẩu” để lần sau app tự làm.")
         }
         throw last ?? PikPakError.message("Không làm mới được phiên đăng nhập")
+    }
+
+    private var signInRest = Date.distantPast
+
+    /// Lỗi tạm thời của máy chủ, không phải sai mật khẩu: đừng đăng xuất.
+    static func isPassing(_ code: Int, _ reason: String) -> Bool {
+        let reason = reason.lowercased()
+        return (500...599).contains(code) || [429, 4, 8, 10, 13, 14].contains(code)
+            || ["unavailable", "internal", "exhausted", "limit", "busy", "deadline", "aborted", "too_many", "timeout", "http 5"].contains { reason.contains($0) }
     }
 
     private func expire() {

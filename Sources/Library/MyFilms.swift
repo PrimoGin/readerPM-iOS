@@ -33,6 +33,20 @@ final class MyFilms {
         save()
     }
 
+    /// Phim trong máy không còn thì bỏ khỏi danh sách. Trả về cách đưa lại, cho nút Hoàn tác.
+    @discardableResult
+    func dropMissing() -> () -> Void {
+        let old = book.list
+        book.list.removeAll { $0.item.source == .local && !FileManager.default.fileExists(atPath: LocalFiles.url($0.item.fileId).path(percentEncoded: false)) }
+        guard book.list.count != old.count else { return {} }
+        save()
+        let left = Set(book.list.map(\.id))
+        return { [self] in
+            for (i, saved) in old.enumerated() where !left.contains(saved.id) && !isListed(saved.item) { book.list.insert(saved, at: min(i, book.list.count)) }
+            save()
+        }
+    }
+
     func setSeen(_ item: PlayItem, _ on: Bool) {
         // Link trên web đổi mỗi lần mở, đánh dấu cũng không nhận ra lại được.
         guard item.source != .web, hasSeen(item) != on else { return }
@@ -133,6 +147,7 @@ struct MyListScreen: View {
                     .padding(40)
             }
         }
+        .onAppear { films.dropMissing() }
         .navigationTitle("Danh sách của tôi")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(Palette.background, for: .navigationBar)

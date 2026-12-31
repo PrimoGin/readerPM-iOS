@@ -63,7 +63,16 @@ struct NasFile: Sendable {
 
 struct NasError: LocalizedError {
     let text: String
-    init(_ text: String) { self.text = text }
+    /// Sai tên hay mật khẩu: đừng thử lại, NAS có thể khoá tài khoản.
+    let isLogin: Bool
+    init(_ text: String, isLogin: Bool = false) { (self.text, self.isLogin) = (text, isLogin) }
+
+    /// Lỗi đăng nhập của mọi kiểu nối. SMB báo sai mật khẩu bằng ECONNREFUSED.
+    static func isLogin(_ error: Error) -> Bool {
+        if let error = error as? NasError { return error.isLogin }
+        return (error as? POSIXError).map { [.EACCES, .EPERM, .EAUTH, .ECONNREFUSED].contains($0.code) } ?? false
+    }
+
     var errorDescription: String? { text }
 }
 

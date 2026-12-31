@@ -10,6 +10,8 @@ final class WebDownloads: NSObject, WKDownloadDelegate {
     /// Nơi hiện lời nhắc.
     weak var browser: BrowserModel?
 
+    var isBusy: Bool { !works.isEmpty }
+
     func take(_ download: WKDownload, for browser: BrowserModel?) {
         self.browser = browser
         download.delegate = self

@@ -40,6 +40,13 @@ struct PastedLinks {
     }
 
     var isEmpty: Bool { shares.isEmpty && downloads.isEmpty }
+
+    /// Bỏ một link đã gửi. So cả link, vì link này có thể là phần đầu của link khác.
+    static func without(_ link: String, in text: String) -> String {
+        text.components(separatedBy: .newlines).map { line in
+            line.split(whereSeparator: \.isWhitespace).filter { $0 != link }.joined(separator: " ")
+        }.filter { !$0.isEmpty }.joined(separator: "\n")
+    }
 }
 
 extension PikPakAPI {

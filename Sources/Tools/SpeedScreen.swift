@@ -169,9 +169,16 @@ struct SpeedScreen: View {
         }
     }
 
+    /// Phim xem gần nhất có khi đã bị xoá khỏi kho.
+    private func isThere(_ item: PlayItem) async -> Bool {
+        guard item.source == .nas else { return (try? await catalog.links(for: item))?.isEmpty == false }
+        let folder = try? await catalog.list(.nas(server: item.server ?? "", path: NasPath.parent(item.fileId)))
+        return folder?.contains { $0.playItem.id == item.id } == true
+    }
+
     /// Phim xem gần nhất, không thì phim to nhất trong mười hai thư mục đầu.
     private func biggest(_ roots: [Folder], recent: PlayItem.Source) async throws -> PlayItem? {
-        if let last = playback.history.latest(recent)?.item { return last }
+        if let last = playback.history.latest(recent)?.item, await isThere(last) { return last }
         var queue = roots, seen = 0
         var best: LibraryEntry?
         while !queue.isEmpty && seen < 12 {

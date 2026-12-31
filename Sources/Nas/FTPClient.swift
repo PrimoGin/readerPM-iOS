@@ -81,7 +81,7 @@ struct FTPClient {
             answer = try await command(control, "PASS " + (user.isEmpty ? "readerpm@" : password))
         }
         guard (200..<300).contains(answer.code) else {
-            throw NasError("Sai tên đăng nhập hoặc mật khẩu FTP")
+            throw NasError("Sai tên đăng nhập hoặc mật khẩu FTP", isLogin: true)
         }
         _ = try await command(control, "OPTS UTF8 ON")
         _ = try await command(control, "TYPE I")
@@ -143,7 +143,9 @@ struct FTPClient {
 
     /// Máy chủ cũ: "drwxr-xr-x 2 a b 4096 Jan 1 12:00 Phim bộ"
     static func humanLine(_ line: String, in folder: String) -> NasFile? {
-        guard let m = line.wholeMatch(of: #/([-dl])\S+\s+\d+\s+\S+\s+\S+\s+(\d+)\s+\S+\s+\S+\s+\S+ (.+)/#) else {
+        // Tên người dùng, tên nhóm có thể có dấu cách: tìm theo dung lượng đứng ngay trước ngày. Ngày viết lạ thì đếm cột như cũ.
+        let dated = #/([-dl])\S+\s+\d+\s+\S.*?\s(\d+)\s+(?:\p{L}{3,9}\.?\s+\d{1,2}|\d{1,2}\s+\p{L}{3,9}\.?)\s+(?:\d{1,2}:\d{2}|\d{4}) (.+)/#
+        guard let m = line.wholeMatch(of: dated) ?? line.wholeMatch(of: #/([-dl])\S+\s+\d+\s+\S+\s+\S+\s+(\d+)\s+\S+\s+\S+\s+\S+ (.+)/#) else {
             return nil
         }
         let name = String(m.3)

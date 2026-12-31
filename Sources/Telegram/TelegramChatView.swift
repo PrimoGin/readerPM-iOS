@@ -186,9 +186,9 @@ private struct TelegramTalkView: View {
             .quickLookPreview($preview)
             .sheet(item: $sheet) { panel($0) }
             .modifier(Picking(files: $picks, photos: $photos, picked: $picked, gotFiles: { files in
-                work { for file in files { try await send(try TelegramOutbox.copy(file), asPhoto: false) } }
+                work { try await sendEach(files) { try await send(try TelegramOutbox.copy($0), asPhoto: false) } }
             }, gotPhotos: { items in
-                work { for item in items { try await sendPicked(item) } }
+                work { try await sendEach(items) { try await sendPicked($0) } }
             }))
             .asksFirst("Xoá tin nhắn này?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
                                 titleVisibility: .visible, presenting: deleting) { ask in
@@ -199,6 +199,8 @@ private struct TelegramTalkView: View {
             .onChange(of: TelegramGets.shared.error) { if let error = TelegramGets.shared.error { note = error } }
             .task { await talk.appeared(at: first) }
             .onDisappear { talk.disappeared() }
+            // Ra app rồi quay lại: các tin tới trong lúc đó giờ mới là đã đọc.
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in talk.markRead() }
     }
 
     private struct Picking: ViewModifier {
@@ -505,10 +507,26 @@ private struct TelegramTalkView: View {
     }
 
     private func send(_ file: URL, asPhoto: Bool) async throws {
-        let to = reply?.id ?? 0, caption = trimmed
+        let to = reply?.id ?? 0, caption = trimmed, had = reply
         reply = nil
         text = ""
-        try await talk.send(file: file, asPhoto: asPhoto, caption: caption, replyTo: to)
+        do { try await talk.send(file: file, asPhoto: asPhoto, caption: caption, replyTo: to) } catch {
+            if text.isEmpty { text = caption; reply = had } // gửi hỏng thì trả lại chữ
+            throw error
+        }
+    }
+
+    /// Mục nào hỏng thì bỏ qua, gửi tiếp các mục sau rồi báo một lần.
+    private func sendEach<T>(_ all: [T], _ one: (T) async throws -> Void) async throws {
+        var bad = 0, why = ""
+        for item in all {
+            do { try await one(item) } catch {
+                guard let text = errorText(error) else { throw error }
+                bad += 1
+                why = text
+            }
+        }
+        if bad > 0 { throw NasError(all.count == 1 ? why : "\(bad) trong \(all.count) mục chưa gửi được: \(why)") }
     }
 
     private func sendPicked(_ item: PhotosPickerItem) async throws {

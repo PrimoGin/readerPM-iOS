@@ -367,6 +367,8 @@ final class DownloadManager {
         let clean = String(name.map { "/:\\\n\r".contains($0) ? " " : $0 }).trimmingCharacters(in: .whitespaces)
         let ext = (clean as NSString).pathExtension
         var base = String((clean as NSString).deletingPathExtension.drop { $0 == "." }.prefix(90))
+        // Chừa chỗ cho đuôi, số thứ tự và tên file phụ đề đi kèm.
+        while LocalFiles.nameSize(base) > 200 { base.removeLast() }
         if base.isEmpty { base = "Video" }
         return ext.isEmpty ? base : base + "." + ext
     }

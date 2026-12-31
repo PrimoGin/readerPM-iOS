@@ -88,6 +88,8 @@ final class BrowserTab: NSObject, Identifiable {
     @ObservationIgnored private var noticed: [URL: (date: Date, page: String)] = [:]
     /// Trang vừa đổi địa chỉ mà không tải lại: video thấy trước lúc này là của phim cũ.
     @ObservationIgnored private var turnedAt: Date?
+    /// Những lần gần đây trang bị iOS tắt vì hết bộ nhớ.
+    @ObservationIgnored private var crashes: [Date] = []
     /// Lần cuối có thêm một video mới.
     @ObservationIgnored private var caughtAt = Date.distantPast
     /// Link từng chất lượng của một danh sách đã có, khỏi hiện trùng.
@@ -392,6 +394,8 @@ final class BrowserTab: NSObject, Identifiable {
 
     private static let zoomKey = "web.zoom"
 
+    static func forgetZooms() { UserDefaults.standard.removeObject(forKey: zoomKey) }
+
     func setZoom(_ value: Double) {
         zoom = min(3, max(0.5, (value * 10).rounded() / 10))
         web?.pageZoom = zoom
@@ -465,7 +469,7 @@ final class BrowserTab: NSObject, Identifiable {
 
     func readArticle() async -> ReaderArticle? {
         guard let address = URL(string: url) else { return nil }
-        return ReaderArticle(await page(ReaderArticle.script), page: address)
+        return ReaderArticle(await page(ReaderArticle.script), page: address, isPrivate: isPrivate)
     }
 
     func setDesktop(_ on: Bool) {
@@ -1034,6 +1038,14 @@ extension BrowserTab: WKNavigationDelegate {
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        // Trang quá nặng thì tải lại cũng hỏng: ba lần trong hai phút là thôi, không quay vòng mãi.
+        crashes = crashes.filter { Date().timeIntervalSince($0) < 120 } + [Date()]
+        guard crashes.count < 3 else {
+            logPage("iOS tắt trang vì hết bộ nhớ, đã tải lại hai lần")
+            crashes = []
+            failure = "Trang này nặng quá nên iPhone cứ tắt nó. Anh bấm tải lại để thử nữa."
+            return
+        }
         logPage("iOS tắt trang vì hết bộ nhớ, đang tải lại")
         reload()
     }

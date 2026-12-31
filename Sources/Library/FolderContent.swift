@@ -199,9 +199,11 @@ struct FolderContent: View {
         do {
             let gone = try LocalFiles.setAside(file.playItem.fileId), history = playback.history.entries[file.playItem.id]
             playback.history.remove(file.playItem.id)
+            let relist = MyFilms.shared.dropMissing()
             Toasts.shared.show(Privacy.shared.isOn ? "Đã xoá" : "Đã xoá \(file.name)", undone: "Đã lấy lại", keep: gone.erase, undo: {
                 do {
                     try gone.restore()
+                    relist()
                     if let history { playback.history.bring(back: history) }
                 } catch { removeError = "Chưa lấy lại được: \(error.localizedDescription)" }
                 Task { await loader.load(from: catalog) }

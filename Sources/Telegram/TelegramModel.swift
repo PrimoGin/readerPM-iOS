@@ -609,6 +609,14 @@ final class TelegramModel {
         let media = try await media(id)
         guard let file = link.file(media.file) else { throw NasError("Telegram không cho biết file.") }
         if file.isDone, FileManager.default.fileExists(atPath: file.path) { return PlayLink(url: URL(filePath: file.path)) }
+        // Xem tới đâu máy giữ tới đó: gần hết chỗ thì dọn phim đã xem trước, vẫn chật thì báo ngay thay vì đứng giữa phim.
+        if !quiet, let free = FileDownload.freeSpace(), free < min(file.size - file.downloaded, 1_500_000_000) + 300_000_000 {
+            if await !TelegramFiles.shared.isSaving {
+                _ = try? await link.ask(["@type": "optimizeStorage", "size": 0, "ttl": 0, "count": 0, "immunity_delay": 0, "file_types": [] as [Any],
+                                         "chat_ids": [] as [Any], "exclude_chat_ids": [] as [Any], "return_deleted_file_statistics": false, "chat_limit": 0], seconds: 30)
+            }
+            if let now = FileDownload.freeSpace(), now < 500_000_000 { throw NasError("iPhone chỉ còn trống \(PikPakFile.sizeText(now)), chưa đủ để xem phim này.") }
+        }
         return PlayLink(url: try await TelegramFiles.shared.address(file, name: media.name, quiet: quiet))
     }
 
@@ -659,9 +667,17 @@ final class TelegramModel {
             ? ["@type": "proxyTypeSocks5", "username": value("user"), "password": value("pass")]
             : ["@type": "proxyTypeMtproto", "secret": value("secret")]
         open()
-        await dropProxies()
-        try await link.ask(["@type": "addProxy", "proxy": ["@type": "proxy", "server": value("server"), "port": port, "type": type] as JSONMap,
-                            "enable": true, "comment": ""])
+        let new: JSONMap = ["@type": "proxy", "server": value("server"), "port": port, "type": type]
+        let old = (try? await link.ask(["@type": "getProxies"]).map.list("proxies")) ?? []
+        // Đang có proxy thì thử cái mới trước, không vào được thì vẫn dùng cái cũ.
+        if old.contains(where: { $0.flag("is_enabled") }) {
+            do { try await link.ask(["@type": "pingProxy", "proxy": new], seconds: 20) } catch {
+                try Task.checkCancellation()
+                throw NasError("Proxy mới chưa vào được nên app vẫn dùng proxy cũ. " + (errorText(error) ?? ""))
+            }
+        }
+        let id = try await link.ask(["@type": "addProxy", "proxy": new, "enable": true, "comment": ""]).map.number("id")
+        for proxy in old where proxy.number("id") != id { _ = try? await link.ask(["@type": "removeProxy", "proxy_id": proxy.number("id")]) }
         hasProxy = true
         UserDefaults.standard.set(true, forKey: "telegram.proxy")
     }

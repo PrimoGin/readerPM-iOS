@@ -867,7 +867,7 @@ private struct HistorySheet: View {
                 ToolbarItem(placement: .topBarTrailing) { Button("Xong") { dismiss() } }
             }
             .asksFirst("Xoá toàn bộ lịch sử?", isPresented: $confirms, titleVisibility: .visible) {
-                Button("Xoá hết", role: .destructive) { browser.store.clearHistory() }
+                Button("Xoá hết", role: .destructive) { browser.clearHistory() }
                 Button("Huỷ", role: .cancel) {}
             }
         }

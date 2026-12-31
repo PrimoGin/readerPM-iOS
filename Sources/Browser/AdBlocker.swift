@@ -170,9 +170,10 @@ final class AdBlocker {
         if isOn && (lists.isEmpty || old || page.isEmpty || isOldFormat) { await update() }
     }
 
-    /// Bộ quy tắc giữ trên máy dựng từ bản app cũ: 2 là chừa khung kiểm tra của Cloudflare, 3 là có cả các file con của uBlock.
+    /// Bộ quy tắc giữ trên máy dựng từ bản app cũ: 2 là chừa khung kiểm tra của Cloudflare, 3 là có cả các file con của uBlock,
+    /// 4 là hiểu đủ các ngoại lệ của luật ẩn.
     private var isOldFormat: Bool { UserDefaults.standard.integer(forKey: "adblock.format") < Self.format }
-    private static let format = 3
+    private static let format = 4
 
     /// Một câu cho trang Cài đặt.
     var summary: String {
@@ -193,15 +194,61 @@ final class AdBlocker {
         stamp += 1
         guard let store = WKContentRuleListStore.default() else { return }
         let made = await FilterConverter.convert([ownText])
-        let all = made.block + made.hide + made.allow
-        guard !all.isEmpty else {
+        defer { keepUp() }
+        let all = made.block + made.hide + made.generic
+        guard !all.isEmpty || !made.allow.isEmpty else {
             own = nil
             store.removeContentRuleList(forIdentifier: "own") { _ in }
-            if ownCount > 0 && ownPage.steps + ownPage.calls == 0 { ownError = "Các quy tắc này iPhone không dùng được." }
+            if ownCount > 0 && ownPage.steps + ownPage.calls == 0 && ownExceptions.isEmpty { ownError = "Các quy tắc này iPhone không dùng được." }
             return
         }
-        let new = await Self.compile(all, allow: [], name: "own", store: store).lists.first
-        if let new { own = new } else { ownError = "Có quy tắc viết sai nên iPhone không nhận." }
+        // Quy tắc nào viết sai thì bỏ đúng quy tắc đó, các quy tắc còn lại vẫn chạy.
+        var good = (all, made.allow)
+        var new = await Self.make(good.0 + good.1, "own", store)
+        if new == nil {
+            good = (await Self.fits(all, store), await Self.fits(made.allow, store))
+            store.removeContentRuleList(forIdentifier: "own-thu") { _ in }
+            new = await Self.make(good.0 + good.1, "own", store)
+            let lost = all.count + made.allow.count - good.0.count - good.1.count
+            ownError = lost > 0 && new != nil ? "\(lost) quy tắc viết sai, iPhone bỏ qua." : "Có quy tắc viết sai nên iPhone không nhận."
+        }
+        own = new
+    }
+
+    /// Những quy tắc WebKit nhận được.
+    private static func fits(_ rules: [String], _ store: WKContentRuleListStore) async -> [String] {
+        if rules.isEmpty { return [] }
+        if await make(rules, "own-thu", store) != nil { return rules }
+        guard rules.count > 1 else { return [] }
+        let half = rules.count / 2
+        let left = await fits(Array(rules[..<half]), store)
+        return left + (await fits(Array(rules[half...]), store))
+    }
+
+    /// Ngoại lệ tự viết. WebKit chỉ cho ngoại lệ gỡ luật nằm cùng danh sách, nên phải ghép vào các danh sách tải về.
+    private var ownExceptions: String { Self.exceptions(in: ownText) }
+
+    static func exceptions(in text: String) -> String {
+        text.split(whereSeparator: \.isNewline).filter { $0.hasPrefix("@@") || $0.contains("#@#") }.joined(separator: "\n")
+    }
+
+    /// Ngoại lệ tự viết đã đổi: dựng lại các danh sách tải về, từ chữ đã cất nên không phải tải lại.
+    private func keepUp() {
+        guard isOn, !isOldFormat, !lists.isEmpty, busy == nil, ownExceptions != UserDefaults.standard.string(forKey: "adblock.exceptions") ?? "" else { return }
+        busy = "Đang chuẩn bị bộ lọc…"
+        Task {
+            let ids = Self.sources.map(\.id).filter(picked.contains) + links, texts = ids.compactMap(Self.keptText)
+            if texts.count == ids.count, let store = WKContentRuleListStore.default() {
+                error = nil
+                let before = ownExceptions
+                await build(texts, store)
+                busy = nil
+                if ownExceptions != before { keepUp() } // anh sửa tiếp trong lúc dựng
+            } else {
+                busy = nil
+                await update()
+            }
+        }
     }
 
     func addOwn(_ rule: String) async {
@@ -266,24 +313,36 @@ final class AdBlocker {
         UserDefaults.standard.set(lost, forKey: "adblock.missed")
         guard lists.isEmpty || missedBefore.isSuperset(of: lost) else { return }
         Self.forgetTexts(except: Self.sources.map(\.id).filter(picked.contains) + links)
+        guard await build(texts, store) else { return }
+        updated = Date()
+        UserDefaults.standard.set(updated, forKey: "adblock.updated")
+    }
 
+    @discardableResult
+    private func build(_ downloaded: [String], _ store: WKContentRuleListStore) async -> Bool {
+        let exceptions = ownExceptions
+        let texts = exceptions.isEmpty ? downloaded : downloaded + [exceptions]
         busy = "Đang chuẩn bị bộ lọc…"
         let made = await FilterConverter.convert(texts)
         let time = Int(Date().timeIntervalSince1970)
         var ready: [WKContentRuleList] = []
         var bad = 0
-        let all = made.block + made.hide
+        // Luật ẩn nằm riêng từng danh sách, vì ngoại lệ gỡ mọi luật đứng trước nó trong cùng danh sách.
         let size = 25_000
-        for start in stride(from: 0, to: all.count, by: size) {
-            busy = "Đang nạp bộ lọc \(start / size + 1)/\((all.count + size - 1) / size)…"
-            let part = Array(all[start..<min(start + size, all.count)])
-            let done = await Self.compile(part, allow: made.allow, name: "ads-\(time)-\(start)", store: store)
+        var parts: [(rules: [String], allow: [String])] = []
+        for (rules, allow) in [(made.block, made.allow), (made.hide, made.allowHide + made.allow), (made.generic, made.allowGeneric + made.allow)] {
+            for start in stride(from: 0, to: rules.count, by: size) { parts.append((Array(rules[start..<min(start + size, rules.count)]), allow)) }
+        }
+        let total = parts.reduce(0) { $0 + $1.rules.count }
+        for (i, part) in parts.enumerated() {
+            busy = "Đang nạp bộ lọc \(i + 1)/\(parts.count)…"
+            let done = await Self.compile(part.rules, allow: part.allow, name: "ads-\(time)-\(i)", store: store)
             ready += done.lists
             bad += done.lost
         }
         guard !ready.isEmpty else {
             error = "WebKit không nhận bộ lọc."
-            return
+            return false
         }
         let ids = ready.compactMap(\.identifier)
         for old in UserDefaults.standard.stringArray(forKey: "adblock.ids") ?? [] where !ids.contains(old) {
@@ -294,14 +353,14 @@ final class AdBlocker {
         try? FileManager.default.createDirectory(at: .applicationSupportDirectory, withIntermediateDirectories: true)
         try? page.text.write(to: Self.pageFile, atomically: true, encoding: .utf8)
         stamp += 1
-        count = all.count + page.steps + page.calls
+        count = total + page.steps + page.calls
         refused = bad
         UserDefaults.standard.set(refused, forKey: "adblock.refused")
-        updated = Date()
+        UserDefaults.standard.set(exceptions, forKey: "adblock.exceptions")
         UserDefaults.standard.set(ids, forKey: "adblock.ids")
         UserDefaults.standard.set(Self.format, forKey: "adblock.format")
         UserDefaults.standard.set(count, forKey: "adblock.count")
-        UserDefaults.standard.set(updated, forKey: "adblock.updated")
+        return true
     }
 
     private static func saved(_ id: String, _ store: WKContentRuleListStore) async -> WKContentRuleList? {
@@ -310,16 +369,17 @@ final class AdBlocker {
         }
     }
 
+    private static func make(_ rules: [String], _ name: String, _ store: WKContentRuleListStore) async -> WKContentRuleList? {
+        let json = "[" + (rules + CheckFrame.allow).joined(separator: ",") + "]"
+        return await withCheckedContinuation { done in
+            store.compileContentRuleList(forIdentifier: name, encodedContentRuleList: json) { list, _ in done.resume(returning: list) }
+        }
+    }
+
     /// Một quy tắc hỏng làm WebKit từ chối cả danh sách: chia đôi để bỏ đúng phần hỏng.
     private static func compile(_ part: [String], allow: [String], name: String,
                                 store: WKContentRuleListStore) async -> (lists: [WKContentRuleList], lost: Int) {
-        let json = "[" + (part + allow + CheckFrame.allow).joined(separator: ",") + "]"
-        let made: WKContentRuleList? = await withCheckedContinuation { done in
-            store.compileContentRuleList(forIdentifier: name, encodedContentRuleList: json) { list, _ in
-                done.resume(returning: list)
-            }
-        }
-        if let made { return ([made], 0) }
+        if let made = await make(part + allow, name, store) { return ([made], 0) }
         guard part.count > 50 else { return ([], part.count) }
         let half = part.count / 2
         let left = await compile(Array(part[..<half]), allow: allow, name: name + "a", store: store)
