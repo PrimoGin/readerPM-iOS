@@ -1,6 +1,6 @@
 name: Dựng ipa
 # Mỗi lần dựng là một bản đánh số (thẻ ban-1, ban-2...), Releases giữ 3 bản mới nhất.
-# Commit không cần dựng thì ghi [skip ci]. Chỉ dựng khi Sơn nói "build": máy macOS tốn phút hơn Linux nhiều.
+# Làm việc trên dev (không dựng). Chỉ đẩy dev sang main khi Sơn nói "build".
 on:
   push: { branches: [main] }
   workflow_dispatch:

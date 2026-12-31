@@ -3,7 +3,36 @@
 Bàn giao cho phiên làm app iPhone. Viết 22/12/2026 11:30. **Đọc mục 0 trước.**
 Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ ghi tên secret.
 
-## 0. Trạng thái
+## 0. Bắt đầu ở đây
+### ▶ Nhánh (từ 31/12/2026 20:42, Sơn chốt, giống bên Android)
+| Nhánh | Để làm gì | Đẩy mã lên thì |
+|---|---|---|
+| **`dev`** | viết mã, HANDOFF; **làm việc ở đây** | không dựng gì |
+| **`main`** | chỉ khi Sơn nói "build" | dựng, phát hành Bản kế tiếp, xoá bản cũ thứ tư |
+
+- **Dựng:** commit hết trên `dev`, chạy bài thử đạt, rồi `git push origin dev:main` (đi thẳng, không sửa trực tiếp trên `main`). Chờ bằng `tools/dung.sh`, xong thì `tools/kiem-ipa.sh <số bản>`.
+- **Không cần `[skip ci]` trên `dev` nữa.** Commit cuối đem đi dựng mà có `[skip ci]` thì GitHub KHÔNG dựng. Lời các commit từ bản trước chính là ghi chú phát hành; commit bắt đầu bằng "HANDOFF", "Bài thử", "Sửa bài thử" không vào ghi chú.
+- Phiên không đẩy được vào `main`: vào Actions → "Dựng ipa" → Run workflow, chọn nhánh `dev` (hoặc `gh workflow run build.yml --ref dev`). Cách này cũng phát hành như thường. Sau đó `main` đứng sau `dev` một đoạn; lần dựng tới đẩy lên là kịp, đừng đẩy riêng kẻo dựng thêm bản.
+- Không có nhánh bản thử như Android: mỗi lần dựng là một bản đánh số, bản cũ vẫn còn để quay lại.
+- Còn hai nhánh nháp `thu-kinh` và `claude/ios-adblock-yjd8lw`: nội dung đã có trong `main` (mục 41, mục 55). Xoá được, chờ Sơn gật.
+
+### ▶ Việc còn mở (31/12/2026 20:45)
+1. Chờ Sơn thử **Bản 25** (danh sách cuối mục 68) và phần chưa thử của Bản 24 (mục 65), Bản 21 (mục 56).
+2. Quét cả kho PikPak.
+3. Chọn thư mục tải về, giới hạn bộ nhớ tạm.
+4. Gom menu ⋯ của trình duyệt.
+5. Moonshine tiếng Hàn, Trung, Việt.
+6. Whisper turbo qua Groq (hay bịa chữ khi không có người nói; bên Android Sơn cũng chưa chọn).
+7. Nghe và dịch giống app PikPak trên iPhone hơn: gói PikPak iOS 2.0.1 quá cũ, cần gói từ 2.3.0 mới biết họ làm sao.
+
+Mục 2–7 chưa viết, chờ Sơn chọn.
+
+### ▶ Chuyển sang Claude Code (31/12/2026)
+- `CLAUDE.md` ở gốc repo có cách làm việc và quy tắc. Công cụ kiểm thử trước đây nằm tạm trong máy của phiên cũ, nay ở `tools/` (có `tools/README.md`).
+- Cần: `pip install tree-sitter tree-sitter-swift pillow`, lệnh `gh` có quyền chạy workflow. **Chưa thử trong Claude Code:** `gh` ở đó có gọi được `thu.yml`, `build.yml` không; không được thì Sơn bấm Run workflow trên GitHub.
+- Mã Android để đọc: `git clone -b dev --single-branch https://github.com/PrimoGin/readerPM` ra ngoài thư mục repo này.
+
+### ▶ Trạng thái các bản
 - **Bản mới nhất: Bản 25** (31/12 17:51, thẻ `ban-25`, commit `b7fad8c`, CFBundleVersion 25, 57,4 MB, đã mở gói kiểm; Sơn 16:22: "Làm thêm 4-5 và build luôn đi"). Gồm mục 66, 67, 68. Releases còn 23, 24, 25. **ĐANG CHỜ SƠN THỬ** danh sách cuối mục 68. Bản 26 phải chờ Sơn nói "build"; để dành: quét cả kho PikPak, chọn thư mục tải về và giới hạn bộ nhớ tạm, gom menu ⋯ trình duyệt, Moonshine Hàn, Trung, Việt, Whisper turbo qua Groq.
 - **Mã Android đọc ở nhánh `dev`** (từ 31/12 20:38, xem mục 4). Đã đối chiếu tới `671c522` (31/12 20:34, Android 4.9.2): không có mục nào mới cần chép. Màn mô hình bên đó (15ct) làm theo bản iOS; 15cu là đo TinyASR tiếng Việt, kém BKAI.
 - **Bản 24** (30/12 23:25, thẻ `ban-24`, commit `6dbda80`, CFBundleVersion 24, 57,4 MB, đã mở gói kiểm; Sơn 22:49: "em check, viết và build"). Gồm mục 65. Releases còn 22, 23, 24. **ĐANG CHỜ SƠN THỬ:** Haas-ja 1.5 trên phim thật so với Cohere Nano và PikPak iOS, lưu phụ đề rồi gửi file, các mục còn lại của Bản 23. Bản 25 phải chờ Sơn nói "build"; để dành ở cuối mục 64.
@@ -23,7 +52,7 @@ Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ gh
 - **Bản 12** (25/12 01:10, thẻ `ban-12`, commit `d985d2e`, CFBundleVersion 12, 55 MB; đã mở gói kiểm, đủ thư viện; Sơn 24/12 23:31: "Xong rồi build luôn nhé, rồi sáng mai a test"). Gồm chặn quảng cáo ngang Android (mục 31) và bốn phần xem phim: chữ sớm muộn, cỡ và vị trí chữ, tự sang tập kế, bảng tên riêng (mục 32). **ĐANG CHỜ SƠN THỬ.**
 - **Sơn gửi video lỗi mạng 26/12 13:33** (Bản 12): google.com không mở được trên cả Wi-Fi và 5G; màn DNS hiện lại lựa chọn cũ. Phân tích và phần sửa: mục 37.
 - **Sơn báo 26/12 12:00: trình duyệt Bản 12 "vào mạng rất thất thường"** (nguyên nhân nghi: mục 33). Sơn 12:06: "Sửa đi". **Đã viết xong mã sửa và nhật ký mạng (mục 34), có trong Bản 13.** Giờ thì: nhờ Sơn dùng bình thường, lúc trang không vào thì vào Cài đặt → Duyệt web → Mạng và DNS → Xem và sao chép nhật ký, gửi lại.
-- **Mã Bản 12 đã nằm trên `main`** (25/12, đi thẳng từ `4b7405c`). Từ giờ làm thẳng trên `main`, không tách nhánh riêng. Commit chưa dựng phải có `[skip ci]` ở commit cuối cùng của lần đẩy, không thì máy tự dựng thêm bản. Nhánh `claude/ios-adblock-yjd8lw` chỉ dùng để đẩy bản nháp cho máy Mac dịch thử, xong thì đưa lên `main` bằng commit gọn.
+- Mã Bản 12 đã vào `main` (25/12). Từ 25/12 tới 31/12 làm thẳng trên `main`; nay làm trên `dev`, xem đầu mục 0.
 - **Bản 11** (24/12 12:19, thẻ `ban-11`, commit `200e5a2`, CFBundleVersion 11, 55 MB; đã mở gói kiểm; Sơn 11:30: "Em viết rồi build luôn đi, a test 1 thể"). Gồm mục 28, 29. Đã đạt bài thử giả lập (lượt 51510087356, 51513002186). **ĐANG CHỜ SƠN THỬ:** Cohere Nano trên iPhone thật (mục 27), dịch bằng khoá thật, chọn Gemini hoặc Groq.
 - **Bản 10** (24/12 11:20, thẻ `ban-10`, commit `e64d8f0`, CFBundleVersion 10, 55 MB; đã mở gói kiểm). Gồm mục 27. Bài thử nghe và bộ dịch đạt trên cả hai loại máy giả lập (lượt 51499403340, 51499407038). **ĐANG CHỜ SƠN THỬ:** Cohere Nano trên iPhone thật (RAM, nóng máy, độ đúng trên phim thật), Gemini dịch trước với khoá thật.
 - **Bản 9** (23/12 18:29, thẻ `ban-9`, commit `823950d`, CFBundleVersion 9, 55 MB; đã mở gói kiểm, đủ thư viện). Gồm mục 22, 23, 24. **ĐANG CHỜ SƠN THỬ.**
@@ -66,11 +95,11 @@ Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ gh
 - Sơn chốt thứ tự mới (22/12 11:42): PikPak → VLC cơ bản → **dựng lần đầu** (vẫn chờ Sơn nói build) → NAS → phụ đề và dịch. Đề xuất chưa làm đăng nhập bằng refresh token. Link chia sẻ PikPak và thêm link/magnet (máy chủ PikPak tự tải): làm cả hai bằng nút "+" ở Thư viện, **sau** bản dựng đầu.
 
 **Câu mở đầu Sơn dán vào phiên mới:**
-> Anh làm app readerPM cho iPhone. Repo PrimoGin/readerPM-iOS, nhánh main. Em đọc HANDOFF.md rồi làm tiếp với anh từ giai đoạn 1. Mã Android để tham khảo ở PrimoGin/readerPM, nhánh dev. Nhớ: viết tiếng Việt, bàn với anh trước, chỉ dựng khi anh nói build; commit chưa dựng thêm [skip ci]; làm đến đâu viết HANDOFF đến đấy.
+> Anh làm app readerPM cho iPhone. Repo PrimoGin/readerPM-iOS, nhánh dev. Em đọc CLAUDE.md và HANDOFF.md (mục 0, rồi các mục mới nhất ở cuối), tóm tắt trạng thái và việc còn mở cho anh chọn rồi làm tiếp. Mã Android để tham khảo ở PrimoGin/readerPM, nhánh dev, chỉ đọc. Nhớ: viết tiếng Việt, bàn với anh trước, chỉ dựng khi anh nói build, làm đến đâu ghi HANDOFF đến đấy.
 
 ## 1. Cách làm việc với Sơn
 - Trả lời tiếng Việt, xưng em gọi anh. Bàn trước, đổi giao diện lớn thì vẽ minh hoạ trước.
-- **Chỉ dựng khi Sơn nói "build".** Trước mỗi lần dựng phải hỏi lại một câu và chờ Sơn đồng ý, kể cả khi Sơn nói kiểu "làm luôn để build bản tới" (22/12 15:24: phiên Claude hiểu câu đó là cho phép nên dựng Bản 2, Sơn nhắc là chưa). Workflow chạy khi push `main`, nên mọi commit khác phải có `[skip ci]`. Repo private, phút máy macOS đắt hơn Linux: gom việc rồi mới dựng.
+- **Chỉ dựng khi Sơn nói "build".** Trước mỗi lần dựng phải hỏi lại một câu và chờ Sơn đồng ý, kể cả khi Sơn nói kiểu "làm luôn để build bản tới" (22/12 15:24: phiên Claude hiểu câu đó là cho phép nên dựng Bản 2, Sơn nhắc là chưa). Workflow chạy khi push `main`, nên làm trên `dev`, chỉ đẩy sang `main` khi được dựng. Gom việc rồi mới dựng.
 - Làm đến đâu cập nhật HANDOFF đến đấy, kể cả mục 0.
 - Nói rõ cái gì đã thử, cái gì chưa. Có gì chưa rõ mục đích thì hỏi trước, đừng từ chối ngay.
 - App chỉ để Sơn tự dùng giải trí, không chia sẻ.
