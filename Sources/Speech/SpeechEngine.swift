@@ -213,7 +213,15 @@ private final class SpeechEngine {
         return samples.map { $0 * gain }
     }
 
+    /// Tiếng của câu vừa nghe, đã lọc nhạc nền: để biết trong câu chỗ nào có người nói.
+    private(set) var heard: [Float] = []
+
     private func clean(_ samples: [Float]) -> [Float] {
+        heard = filtered(samples)
+        return heard
+    }
+
+    private func filtered(_ samples: [Float]) -> [Float] {
         guard let denoiser, let out = SherpaOnnxOfflineSpeechDenoiserRun(denoiser, samples, Int32(samples.count), Int32(Self.rate)) else { return samples }
         defer { SherpaOnnxDestroyDenoisedAudio(out) }
         let n = Int(out.pointee.n)
@@ -435,7 +443,7 @@ final class Hearer: @unchecked Sendable {
                     continue
                 }
                 let (text, spoken) = engine.hear(sound)
-                cues += words(text, from: start, to: end)
+                cues += words(text, from: start, to: end, voice: voice(engine, from: start, to: end))
                 guard model == .senseVoice, language == "auto" else { continue }
                 if earlySize < SpeechEngine.rate * 240 {
                     early.append(Early(from: start, to: end, sound: sound, spoken: spoken))
@@ -446,7 +454,8 @@ final class Hearer: @unchecked Sendable {
                 report(.heard(run: run.id, cues, from: reported, to: reported))
                 cues = []
                 for one in early where one.spoken != language {
-                    report(.redone(words(engine.hear(one.sound).text, from: one.from, to: one.to), from: one.from, to: one.to))
+                    let text = engine.hear(one.sound).text
+                    report(.redone(words(text, from: one.from, to: one.to, voice: voice(engine, from: one.from, to: one.to)), from: one.from, to: one.to))
                 }
                 early = []
             }
@@ -577,9 +586,12 @@ final class Hearer: @unchecked Sendable {
     }
 
     private func tinyWords(_ engine: SpeechEngine, _ sound: [Float], from: Int64, to: Int64) -> [Cue] {
-        guard language == "ja" else { return words(engine.hear(sound).text, from: from, to: to) }
+        guard language == "ja" else { 
+            let text = engine.hear(sound).text
+            return words(text, from: from, to: to, voice: voice(engine, from: from, to: to))
+        }
         let (whole, lines) = engine.talk(sound), rate = Int64(SpeechEngine.rate)
-        guard !lines.isEmpty else { return words(whole, from: from, to: to) }
+        guard !lines.isEmpty else { return words(whole, from: from, to: to, voice: voice(engine, from: from, to: to)) }
         // `sound` có thêm một chút tiếng ở trước câu.
         let zero = from - min(Self.pad, max(0, Int64(sound.count) - (to - from) * rate / 1000)) * 1000 / rate
         return lines.flatMap { one -> [Cue] in
@@ -588,30 +600,28 @@ final class Hearer: @unchecked Sendable {
         }
     }
 
-    private func words(_ text: String, from: Int64, to: Int64) -> [Cue] {
+    /// Trong câu vừa nghe, chỗ nào có tiếng nói: để chia giờ cho từng dòng.
+    private func voice(_ engine: SpeechEngine, from: Int64, to: Int64) -> LineCut.Voice? {
+        let said = (to - from) * Int64(SpeechEngine.rate) / 1000, sound = engine.heard
+        return LineCut.voice(sound, from: Int(min(Self.pad, max(0, Int64(sound.count) - said))), said: Int(said))
+    }
+
+    private func words(_ text: String, from: Int64, to: Int64, voice: LineCut.Voice? = nil) -> [Cue] {
         if SpeechText.isNoise(text, in: language) { return [] }
         if SpeechEngine.isJapanese(model, language) && HeardWords.skipsSounds && HeardWords.isOnlySound(text) { return [] }
         let text = HeardWords.tidy(text)
-        return SpeechText.cues(isVietnamese ? SpeechText.sentenceCase(text) : text, from: from, to: to)
+        return SpeechText.cues(isVietnamese ? SpeechText.sentenceCase(text) : text, from: from, to: to, voice: voice)
     }
 }
 
 /// Chỉnh chữ máy nghe ra cho giống phụ đề.
 enum SpeechText {
-    /// Chia câu dài ở chỗ ngắt, mỗi phần được chia giờ theo độ dài chữ.
-    static func cues(_ raw: String, from: Int64, to: Int64) -> [Cue] {
+    /// Chia câu dài ở chỗ ngắt; giờ của mỗi phần theo chỗ có tiếng nói, không biết thì theo độ dài chữ.
+    static func cues(_ raw: String, from: Int64, to: Int64, voice: LineCut.Voice? = nil) -> [Cue] {
         let text = joinCJK(raw.trimmingCharacters(in: .whitespacesAndNewlines))
         guard text.contains(where: { $0.isLetter || $0.isNumber }) else { return [] }
-        let parts = split(text)
-        let total = max(1, parts.reduce(0) { $0 + $1.count })
-        var out: [Cue] = []
-        var at = from
-        for (i, part) in parts.enumerated() {
-            let end = i == parts.count - 1 ? to : at + (to - from) * Int64(part.count) / Int64(total)
-            out.append(Cue(start: at, end: end, text: part))
-            at = end
-        }
-        return out
+        let parts = LineCut.split(text, ms: voice?.ms ?? to - from)
+        return zip(parts, LineCut.times(parts, from: from, to: to, voice: voice)).map { Cue(start: $1.start, end: $1.end, text: $0) }
     }
 
     /// Chữ mô hình bịa ra từ nhạc nền hay tiếng động.
@@ -651,28 +661,6 @@ enum SpeechText {
         for (i, c) in all.enumerated() {
             if c.isWhitespace, let last = out.last, isCJK(last), let next = all[(i + 1)...].first(where: { !$0.isWhitespace }), isCJK(next) { continue }
             out.append(c)
-        }
-        return out
-    }
-
-    static func split(_ text: String) -> [String] {
-        let dense = text.contains { isCJK($0) || isHangul($0) }
-        let most = dense ? 24 : 46, least = dense ? 8 : 16
-        guard text.count > most else { return [text] }
-        var out: [String] = []
-        var now = ""
-        for c in text {
-            now.append(c)
-            let stop = "。！？!?.,，、;；".contains(c) && now.count >= least
-            let space = !dense && c == " " && now.count >= most
-            if stop || space || (dense && now.count >= most + 6) {
-                out.append(now.trimmingCharacters(in: .whitespaces))
-                now = ""
-            }
-        }
-        let rest = now.trimmingCharacters(in: .whitespaces)
-        if !rest.isEmpty {
-            if rest.count < least / 2, let last = out.popLast() { out.append(last + (dense ? "" : " ") + rest) } else { out.append(rest) }
         }
         return out
     }

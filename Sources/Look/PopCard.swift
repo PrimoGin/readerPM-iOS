@@ -20,13 +20,22 @@ struct PopCard<Content: View>: View {
         let left = min(max(8, button.midX - width / 2), room.width - 8 - width)
         let shape = RoundedRectangle(cornerRadius: 26, style: .continuous)
         let from = UnitPoint(x: (button.midX - left) / width, y: opensDown ? 0 : 1)
+        // Còn dòng khuất phía dưới thì mép thẻ mờ dần, để biết là cuộn được.
+        let hides = tall > height + 1
         ScrollView {
             content()
+                .padding(.bottom, hides ? 14 : 0)
                 .frame(width: width)
                 .background { GeometryReader { inside in Color.clear.onChange(of: inside.size.height, initial: true) { measured(inside.size.height) } } }
         }
         .scrollBounceBehavior(.basedOnSize)
         .frame(width: width, height: height)
+        .mask {
+            VStack(spacing: 0) {
+                Color.black
+                LinearGradient(colors: [.black, .black.opacity(hides ? 0.12 : 1)], startPoint: .top, endPoint: .bottom).frame(height: 34)
+            }
+        }
         .clipShape(shape)
         .liquid(shape, tint: Palette.surface.opacity(0.45))
         .contentShape(shape)

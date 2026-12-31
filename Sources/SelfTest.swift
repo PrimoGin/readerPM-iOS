@@ -338,6 +338,28 @@ private final class SelfTest {
         await test("link chia sẻ PikPak") { try self.shareLinks() }
         await test("đọc tin Telegram") { try self.telegramWords() }
         await test("Telegram hiểu mọi yêu cầu của màn chat", seconds: 60) { try await self.telegramAsks() }
+        await test("cắt dòng tiếng Nhật") {
+            let slow = "30歳になるまでに30歳になります"
+            let long = ["あれなんか出てますかあれなんかテンションの作品の中で2人でプレイしてます2人とも全部そうです今言ったの。",
+                        "自分より上しかほとんどいなかった例えばファンの方もそうですね。高校卒業して就職してから20歳とか来てくださった方々とか",
+                        "分からないって気持ちよくて気持ちよくて苦しいぐらいの方が見たい。そうですね。", slow,
+                        "今天天气非常好我们一起去公园散步然后再去吃饭好不好你觉得怎么样呢朋友们", "はい。", "。", String(repeating: "あ", count: 36)]
+            for text in long {
+                let parts = LineCut.split(text, ms: Int64(text.count) * 250)
+                guard parts.joined() == text, parts.allSatisfy({ !$0.isEmpty && $0.count <= 31 && (parts.count == 1 || !"。、ィー".contains($0.first ?? "。")) }) else {
+                    throw Wrong(text: "cắt sai: " + parts.joined(separator: " / "))
+                }
+            }
+            let first = LineCut.split(long[0], ms: 15_000)
+            guard !first.contains(where: { $0.hasSuffix("プ") }), LineCut.split(slow, ms: 16_000).count == 2,
+                  LineCut.split("Well, I was thinking about it for a while, and then I called him to say that it was over.", ms: 0).count >= 2 else { throw Wrong(text: "cắt giữa từ: \(first)") }
+            // Nói 2 giây, im 8 giây, nói 2 giây: dòng đầu tắt khi hết nói, dòng sau chờ tới lúc nói tiếp.
+            let sound = (0..<(16_000 * 12)).map { i -> Float in (i < 32_000 || i > 160_000 ? 0.2 : 0.002) * Float.random(in: -1...1) }
+            let when = LineCut.times(["あいうえおかきく", "けこさしすせそた"], from: 5000, to: 17_000, voice: LineCut.voice(sound, from: 0, said: sound.count))
+            guard abs(when[0].end - 7300) < 150, abs(when[1].start - 15_000) < 150, when[1].end == 17_000,
+                  LineCut.voice([Float](repeating: 0, count: 32_000), from: 0, said: 32_000) == nil, LineCut.voice([], from: 0, said: 0) == nil else { throw Wrong(text: "chia giờ sai: \(when)") }
+            return first.joined(separator: " / ")
+        }
         await test("TinyASR: cắt mẩu hội thoại") {
             // 10 giây tiếng đều, có ba chỗ im: phải cắt đúng vào chỗ im.
             var sound = (0..<160_000).map { Float(sin(Double($0) * 0.2)) * 0.5 }
