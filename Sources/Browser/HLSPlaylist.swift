@@ -34,7 +34,7 @@ struct HLSPlaylist: Equatable, Sendable {
     private(set) var lastPiece = ""
     /// Máy chủ không đưa cho app, phải dùng bản trang đã nhận.
     private(set) var fromPage = false
-    private var body = ""
+    var body = ""
     private var base: URL?
 
     /// Tiêu đề và dòng phụ cho bảng "Tìm thấy video".
