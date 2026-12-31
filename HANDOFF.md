@@ -25,7 +25,7 @@ Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ gh
 6. Whisper turbo qua Groq (hay bịa chữ khi không có người nói; bên Android Sơn cũng chưa chọn).
 7. Nghe và dịch giống app PikPak trên iPhone hơn: gói PikPak iOS 2.0.1 quá cũ, cần gói từ 2.3.0 mới biết họ làm sao.
 
-8. **Lỗi đã rà ở mục 69:** 1–25 đã sửa trên `dev` (mục 70, 71), chờ Sơn nói "build". 26–56 chưa sửa, chờ Sơn chọn số.
+8. **Lỗi đã rà ở mục 69:** cả 56 lỗi đã sửa trên `dev` (mục 70, 71, 72), chờ Sơn nói "build". Trước khi dựng phải chạy lại toàn bộ bài thử.
 
 Mục 2–7 chưa viết, chờ Sơn chọn.
 
@@ -1012,7 +1012,7 @@ Có, từ Bản 24. Danh sách nay có gói `vi` bản 2 "BKAI" (Android 15cs); 
 **Nhờ Sơn thử theo thứ tự:** (1) Cài đặt → Phụ đề → Mô hình nghe: có báo BKAI, bấm Cập nhật, xong dòng thành "Zipformer tiếng Việt BKAI"; (2) vào trang một mô hình rồi quay ra; (3) thẻ Phụ đề màn ngang: mép dưới mờ, tên mục mới; (4) phim Nhật nghe bằng Haas-ja: dòng có còn đứt giữa từ, chữ có khớp lúc nói. Phim đã nghe trước giữ dòng cũ, phải chọn lại tiếng ở Thêm → Phim đang nói hoặc thử phim khác.
 
 ## 69. Rà toàn bộ mã (Sơn 31/12/2026: "Rà toàn bộ code, liệt kê lỗi theo số, chưa sửa")
-**Lỗi 1–25 đã sửa trên `dev`, xem mục 70 và 71.** Lỗi 26–56 chưa sửa.
+**Đã sửa hết trên `dev`, xem mục 70 (1–15), 71 (16–25), 72 (26–56).**
 Rà trên mã Bản 25 (`dev`). **Chỉ đọc mã, chưa chạy lại lỗi nào.** Không đọc: `Readability.js` (của Mozilla), `SelfTest.swift`, `UITests/`. Số dòng tính ở mã Bản 25.
 **Nặng**
 1. `SubtitleModel.ready:452`, `startTranslating:582`, `PlayerModel.checkReady:541`: bộ dịch lỗi hoặc mất mạng thì phim đứng mãi ở "Đang chuẩn bị phụ đề"; chỉ PikPak dịch có hạn chờ 6 giây. Bấm "Xem luôn" được, nhưng tua là kẹt lại. (Android 1)
@@ -1136,3 +1136,50 @@ Chưa chạy lại toàn bộ bài thử; làm trước khi dựng. **Chưa th�
 9. Mở vài file phụ đề cũ từng bị lỗi chữ hoặc hiện dãy số trên hình.
 10. Dịch xong cả phim rồi lưu: tên file không có `dang-do`, mở lại phim thì phụ đề tự bật.
 11. Phụ đề của trang web vẫn tải được như trước.
+
+## 72. Sửa lỗi 26–56 của mục 69 (Sơn 31/12/2026: "Sửa tiếp từ lỗi 26")
+Đã viết trên `dev`, **chưa dựng**, chờ Sơn nói "build". Số dưới đây là số ở mục 69.
+
+26. Hết phim trong cửa sổ nhỏ: đánh dấu đã xem, sang tập kế ngay trong cửa sổ (theo công tắc tự sang tập). Tập kế không mở được ở đó thì đóng cửa sổ, vào app thấy thẻ tập kế chờ bấm. Hết tập thì đóng phim.
+27. "Tập kế" bỏ qua bản khác cùng mã phim (`PlayerModel.isCopy`). Tên có số tập, cd1/cd2, -A/-B vẫn tính là phần sau.
+28. Danh sách "PikPak tải gần đây" gặp lỗi thì 30 giây hỏi lại; chỉ dừng khi hết phiên hoặc đòi xác minh.
+29. Bỏ link đã gửi thì so cả link (`PastedLinks.without`).
+30. ETag khác lần trước: tải lại 64 KB ở một khúc đã có rồi so, khác thì bỏ phần cũ, giống thì tải tiếp (PikPak đổi link hay đổi dấu). Tải một mạch và HLS kiểm chỗ trống; HLS ước dung lượng theo các mẩu đã về.
+31. Xoá phim khỏi máy thì bỏ khỏi "Danh sách của tôi", hoàn tác thì trả lại. Mở danh sách cũng dọn phim không còn file.
+32. Mở phim NAS: đường đã nhớ thì gõ cửa trước, không trả lời thì dò lại.
+33. FTP kiểu cũ: tìm dung lượng đứng ngay trước ngày, tên người dùng và nhóm có dấu cách vẫn đọc được.
+34. Dán địa chỉ NAS kèm cổng, tên đăng nhập: tách ra, cổng dùng khi ô Cổng trống.
+35. Dời file hỏng thì xoá luôn thư mục tạm vừa tạo.
+36. Bốc phim: bốc 60 lần không trúng thì lọc cả kho.
+37. Tìm kiếm: bấm ảnh, chữ, pdf mở như trong thư mục.
+38. Trang bị iOS tắt ba lần trong hai phút thì thôi tải lại, báo trang nặng quá.
+39. Xoá lịch sử xoá cả thẻ vừa đóng, cỡ chữ theo trang, trang được mở cửa sổ.
+40. Hỏi lại danh sách HLS hỏng thì thử thêm một lần; vẫn hỏng thì coi là trực tiếp nếu danh sách đã bỏ các mẩu đầu.
+41. Quy tắc tự viết sai thì bỏ đúng quy tắc đó và báo số lượng. Ngoại lệ tự viết được ghép vào các danh sách tải về, đổi ngoại lệ thì dựng lại từ chữ đã cất.
+42. Hiểu thêm `#@#` không ghi trang, ngoại lệ cho luật ẩn riêng từng trang, `$elemhide`, `$generichide`, `$specifichide`. `adblock.format` lên 4 nên lần mở đầu bộ lọc tự dựng lại.
+43. Chế độ đọc của thẻ riêng tư dùng kho riêng tư.
+44. Quay lại app thì tin mới trong màn chat đang mở được đánh dấu đã đọc.
+45. Proxy Telegram mới: đang có proxy thì thử cái mới trước, không vào được thì giữ cái cũ.
+46, 47. Gửi file, ảnh hỏng thì trả lại chữ và tin đang trả lời; gửi nhiều mục thì mục hỏng bỏ qua, cuối cùng báo một lần.
+48. Dọn "File tạm" chừa phần phim web đang mở và file trang web đang tải.
+49. Đo tốc độ: phim xem gần nhất không còn thì tìm phim khác.
+50. 403 của riêng một mô hình Gemini: nghỉ mô hình đó một giờ, sang mô hình khác; mô hình nào cũng 403 mới báo khoá hỏng.
+51. Đăng nhập lại PikPak gặp lỗi tạm thời (5xx, quá nhiều lượt): giữ phiên, nghỉ một phút, không đăng xuất.
+52. Tên file tải về tính theo byte trên đĩa, tối đa 200.
+53. Phim Telegram: gần hết chỗ thì dọn phim đã xem trước khi mở, vẫn dưới 500 MB thì báo; đang xem mà còn dưới 200 MB thì dừng tải. Đóng phim cũng dọn, giữ khoảng 2 GB.
+54. qBittorrent trả 409: báo "có thể đã có sẵn".
+55. Đã sửa cùng lỗi 19 (mục 71).
+56. Sai mật khẩu NAS thì không thử lại, cả lúc tải.
+
+**Thử trên giả lập:** đang chạy (lượt 53010286067, 53010282976), chưa có kết quả.
+
+**Chưa thử, cần máy thật:** 26 (cửa sổ nhỏ), 32, 34 và 56 với NAS thật, 28 và 51 với PikPak, 38, 43, 44, 46, 47, 48, 53. Phần 45: tên lệnh đã gọi thử trên thư viện TDLib cùng bản, chưa thử với proxy thật.
+
+**Sơn cần thử thêm sau khi dựng, tiếp danh sách ở mục 70, 71:**
+12. Phim bộ: thu vào cửa sổ nhỏ, để hết tập, tập sau tự chạy. Phim có nhiều bản: nút tập kế không ra bản khác của chính nó.
+13. Đang xem phim NAS ở nhà, tắt Wi-Fi rồi mở phim khác qua Tailscale: phim mở được.
+14. Tìm kiếm trong Thư viện, bấm một ảnh hoặc file chữ: mở ra.
+15. Xoá một phim trong máy đang nằm trong "Danh sách của tôi": mất khỏi danh sách, bấm Hoàn tác thì có lại.
+16. Trình duyệt: vài trang hay vào vẫn sạch quảng cáo, không mất phần nào của trang (bộ lọc dựng lại).
+17. Telegram: gửi vài ảnh một lần, ra app rồi vào lại màn chat, xem hết một phim rồi mở phim khác.
+18. Cài đặt, đo tốc độ và dọn file tạm.
