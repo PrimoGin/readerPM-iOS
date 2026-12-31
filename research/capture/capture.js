@@ -1,8 +1,8 @@
 (function(){
 if(window.__rpm)return;window.__rpm=1;
 var seen={},at=location.href,EXT=/\.(m3u8|mpd|mp4|m4v|webm|mov|mkv)(?:[?#]|$)/i,CT=/mpegurl|dash\+xml|^video\/(?!mp2t|iso\.segment)/i;
-// trang đổi phim mà không tải lại: quên các link đã báo, để phim cũ mở lại thì báo lại
-function fresh(){if(location.href!==at){at=location.href;seen={};}}
+// trang đổi phim mà không tải lại: quên các link đã báo, để phim cũ mở lại thì báo lại; tin 'perf' tới muộn của phim cũ thì bỏ
+var since=0;function fresh(){if(location.href!==at){at=location.href;seen={};since=performance.now();}}
 function send(u,how,type,text){fresh();try{u=new URL(u,location.href).href;}catch(e){return;}
  var h=text?3:/mpegurl/i.test(type||'')?2:1;if(!/^https?:/.test(u)||seen[u]>=h)return;seen[u]=h;
  window.webkit.messageHandlers.media.postMessage({url:u,how:how,type:type||'',page:location.href,ua:navigator.userAgent,top:window===top,text:text||''});}
@@ -38,5 +38,5 @@ if(d&&d.set)Object.defineProperty(HTMLMediaElement.prototype,'src',{configurable
 var W=window.Worker;if(W&&window.BroadcastChannel){var ch='rpm'+Math.random();new BroadcastChannel(ch).onmessage=function(e){send(e.data,'worker');};
  var shim="(function(){var b=new BroadcastChannel('"+ch+"'),E=/\\.(m3u8|mpd|mp4)(?:[?#]|$)/i,C=/mpegurl|dash\\+xml/i,f=self.fetch;self.fetch=function(a){var u=a&&a.url||String(a);if(E.test(u))b.postMessage(u);var p=f.apply(self,arguments);p.then(function(r){if(C.test(r.headers.get('content-type')||''))b.postMessage(r.url||u);},function(){});return p;};var o=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){if(E.test(u))b.postMessage(String(u));return o.apply(this,arguments);};})();";
  window.Worker=function(u,opt){try{if(/^blob:/.test(String(u))&&!(opt&&opt.type==='module'))u=URL.createObjectURL(new Blob([shim+"importScripts('"+u+"');"],{type:'text/javascript'}));}catch(e){}return new W(u,opt);};window.Worker.prototype=W.prototype;}
-try{new PerformanceObserver(function(l){l.getEntries().forEach(function(e){look(e.name,'perf');});}).observe({type:'resource',buffered:true});}catch(e){}
+try{new PerformanceObserver(function(l){fresh();l.getEntries().forEach(function(e){if(!since||e.responseEnd>since-3000)look(e.name,'perf');});}).observe({type:'resource',buffered:true});}catch(e){}
 })();

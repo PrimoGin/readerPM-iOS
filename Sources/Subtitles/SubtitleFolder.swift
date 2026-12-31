@@ -98,11 +98,14 @@ enum SavedSubtitles {
     private static func safe(_ name: String) -> String {
         var clean = String(name.map { "/:\\\n\r".contains($0) ? "-" : $0 }).trimmingCharacters(in: .whitespaces)
         while clean.hasPrefix(".") { clean.removeFirst() }
-        if clean.utf8.count > 200 {
+        // iPhone ghi tên file với dấu tách rời, chữ Việt dài thêm gần nửa, mà mỗi tên chỉ được 255 byte.
+        func size(_ text: String) -> Int { text.decomposedStringWithCanonicalMapping.utf8.count }
+        if size(clean) > 200 {
             // Cắt ở giữa: phần cuối có ".goc", ".vi", số bản, tiếng gì, mất đi thì hai file thành trùng tên.
             var tail = clean
-            while tail.utf8.count > 60 { tail.removeFirst() }
-            while clean.utf8.count > 200 - 3 - tail.utf8.count { clean.removeLast() }
+            while size(tail) > 60 { tail.removeFirst() }
+            let room = 200 - 3 - size(tail)
+            while size(clean) > room { clean.removeLast() }
             clean += "…" + tail
         }
         return clean.trimmingCharacters(in: .whitespaces)

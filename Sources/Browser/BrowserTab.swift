@@ -84,8 +84,8 @@ final class BrowserTab: NSObject, Identifiable {
     /// Đang trong lượt mở trang do người dùng gây ra; các bước chuyển tiếp của máy chủ được đi qua.
     @ObservationIgnored private var expected = false
     @ObservationIgnored private var seen = Set<URL>()
-    /// Lần cuối trang nhắc tới từng video.
-    @ObservationIgnored private var noticed: [URL: Date] = [:]
+    /// Trang nhắc tới từng video lúc nào, khi đang ở địa chỉ nào.
+    @ObservationIgnored private var noticed: [URL: (date: Date, page: String)] = [:]
     /// Trang vừa đổi địa chỉ mà không tải lại: video thấy trước lúc này là của phim cũ.
     @ObservationIgnored private var turnedAt: Date?
     /// Lần cuối có thêm một video mới.
@@ -588,7 +588,9 @@ final class BrowserTab: NSObject, Identifiable {
         guard let address = link.isEmpty ? SavedPlaylist.save(list) : URL(string: link) else { return }
         if !link.isEmpty && !list.isEmpty { known[address] = list }
         guard !inner.contains(address) else { return }
-        noticed[address] = Date()
+        // Mỗi video được báo vài lần (lúc hỏi, lúc có trả lời, lúc có chữ). Lần sau trên cùng trang mà tính là mới thì mạng chậm
+        // sẽ làm phim cũ trông như của phim mới; chỉ tính khi trang đã đổi địa chỉ.
+        if noticed[address] == nil || turnedAt != nil || noticed[address]?.page != info.text("page") { noticed[address] = (Date(), info.text("page")) }
         // Lần đầu tưởng là file thường, sau mới thấy nội dung là HLS: sửa lại dòng cũ.
         if seen.contains(address) {
             if info.text("type").lowercased().contains("mpegurl"),
@@ -633,7 +635,7 @@ final class BrowserTab: NSObject, Identifiable {
     private func dropOldFilm() {
         guard let turnedAt else { return }
         self.turnedAt = nil
-        let old = videos.filter { noticed[$0.url, default: .distantPast] < turnedAt.addingTimeInterval(-3) }
+        let old = videos.filter { (noticed[$0.url]?.date ?? .distantPast) < turnedAt.addingTimeInterval(-3) }
         guard !old.isEmpty else { return }
         let gone = Set(old.map(\.url))
         videos.removeAll { gone.contains($0.url) }
@@ -814,7 +816,7 @@ final class BrowserTab: NSObject, Identifiable {
             videos.removeAll { links.contains($0.url) }
             videos.insert(contentsOf: found, at: 0)
             seen.formUnion(links)
-            for link in links { noticed[link] = Date() }
+            for link in links { noticed[link] = (Date(), url) }
             for video in found where video.kind == .hls { await probe(video) }
         } catch {
             readingNote = errorText(error) ?? "Bị ngắt."
