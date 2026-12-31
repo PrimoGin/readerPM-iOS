@@ -1126,7 +1126,11 @@ Chưa chạy lại toàn bộ bài thử; làm trước khi dựng.
 24. Bảng tên riêng: chặn ở 200 cả khi gõ xong bấm Xong hay Enter, báo rõ, giữ chữ đang gõ. Sửa tên có sẵn vẫn được khi bảng đầy.
 25. Không cất được phụ đề AI (đĩa đầy): báo một lần bằng thẻ, ghi ở dòng trạng thái trong bảng Phụ đề, cứ 20 giây cất lại khi còn nghe.
 
-**Kết quả thử:** đang chạy trên giả lập, chưa có kết quả.
+**Đã thử trên giả lập** (lượt 52999523564: 14 đạt, 2 hỏng; sửa rồi chạy lại hai bài đó cùng các bài liên quan ở lượt 53000912699: đạt hết, dịch được cho iPhone thật). Ba bài mới: "vá lỗi: đọc file phụ đề khó", "vá lỗi: phụ đề HLS cắt khúc…", "vá lỗi: lưu phụ đề có câu bộ dịch không chịu". Hai chỗ hỏng, đã sửa:
+- Tên file: iPhone tách rời dấu khi ghi tên, chữ Việt dài thêm gần nửa; `SubtitleFolder.safe` giờ tính theo độ dài đó.
+- Lỗi 12 (mục 70) còn sót khi máy chậm, lúc đạt lúc hỏng: video cũ vẫn nằm lại. Nguyên nhân suy ra từ mã, chưa bắt được tận nơi: tin báo muộn làm video cũ trông như mới. `BrowserTab.noticed` giờ nhớ cả địa chỉ trang, `capture.js` bỏ tin 'perf' muộn của phim cũ. Mới đạt một lượt sau khi sửa, để ý bài "trang đổi phim" khi chạy toàn bộ.
+
+Chưa chạy lại toàn bộ bài thử; làm trước khi dựng. **Chưa thử thật:** đĩa đầy (25, chỉ thử bằng cách chặn chỗ ghi), câu bị bộ dịch thật từ chối (21), màn Bảng tên riêng lúc đầy (24, chỉ thử phần tính toán), cookie với trang thật (22).
 
 **Sơn cần thử thêm sau khi dựng, tiếp danh sách ở mục 70:**
 9. Mở vài file phụ đề cũ từng bị lỗi chữ hoặc hiện dãy số trên hình.
