@@ -179,7 +179,7 @@ struct SpeechModelScreen: View {
             if let now {
                 fact("Trên máy", PikPakFile.sizeText(now.parts.reduce(0) { $0 + $1.size }))
                 if !now.name.isEmpty { fact("Bản", now.name + (update == nil ? ", mới nhất" : "")) }
-            } else { fact("Phải tải", PikPakFile.sizeText(model.transfer)) }
+            } else { fact("Dung lượng tải", PikPakFile.sizeText(model.transfer)) }
             if let update {
                 Text("Có bản \(update.name)" + (update.note.isEmpty ? "" : ": " + update.note) + ". Tải \(PikPakFile.sizeText(update.transfer)), xong mới thay bản cũ.")
                     .font(.subheadline).foregroundStyle(Palette.tabActive)
