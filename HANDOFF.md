@@ -955,3 +955,7 @@ Trước đó phải vào Máy nghe bằng → iPhone. Nay có dòng riêng ở 
 **Lưu phụ đề hiện có:** Thêm → Lưu phụ đề hiện có, ghi `MÃ[.dang-do].bộ-nghe.goc.srt` và `.vi.srt` vào thư mục Phu de; file `.dang-do.` không tự mở theo phim.
 **Kiểm (macos-15, lượt 52785951197):** cập nhật từ v1.0 giả lên v1.5 thật, đọc danh sách chung thật, từ chối mục sai; Haas-ja 1.5 nghe đúng cả ba câu, app dùng 473 MB RAM trên giả lập; các bộ nghe khác vẫn đạt; mười hai bảng mở được.
 **CHƯA thử:** trên iPhone thật; phim thật; danh sách chung hiện đang trống nên nút Cập nhật mới thử với Haas-ja 1.0 → 1.5.
+
+## 66. Danh sách mô hình chung đã có BKAI (31/12 14:49, Sơn hỏi "bên này có cập nhật model như bên android không")
+Có, từ Bản 24. Danh sách nay có gói `vi` bản 2 "BKAI" (Android 15cs); mã và tên file khớp bên này nên không phải dựng app. Lượt 52926389197 (macos-15): đọc danh sách thật rồi tải và nghe tiếng Việt đúng ba câu. Máy chưa tải Zipformer thì bấm Tải là lấy thẳng BKAI, nhưng thẻ vẫn ghi "Zipformer tiếng Việt" cho tới khi tải xong.
+**Đối chiếu Android tới `a2bb5bb`, bên này chưa có (Sơn chưa chọn, để Bản 25):** (1) nút "Kiểm tra bản mới" hỏi ngay, vì app chỉ hỏi 12 giờ một lần; thẻ chưa tải ghi rõ tên bản sẽ tải; tên BKAI trong Giới thiệu (giấy phép CC BY-NC 4.0 bắt ghi tên). (2) `LineCut.java` (15cq mục 4): câu Nhật, Trung, Hàn không dấu thì cắt ở hết cụm từ, giờ từng dòng theo chỗ có tiếng nói; phải xem `SpeechText.cues` bên này có cắt giữa từ như `AutoSub.split` cũ không.
