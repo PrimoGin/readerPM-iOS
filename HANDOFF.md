@@ -16,7 +16,7 @@ Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ gh
 - Không có nhánh bản thử như Android: mỗi lần dựng là một bản đánh số, bản cũ vẫn còn để quay lại.
 - Còn hai nhánh nháp `thu-kinh` và `claude/ios-adblock-yjd8lw`: nội dung đã có trong `main` (mục 41, mục 55). Xoá được, chờ Sơn gật.
 
-### ▶ Việc còn mở (31/12/2026 20:45)
+### ▶ Việc còn mở (31/12/2026, sau khi rà mã)
 1. Chờ Sơn thử **Bản 25** (danh sách cuối mục 68) và phần chưa thử của Bản 24 (mục 65), Bản 21 (mục 56).
 2. Quét cả kho PikPak.
 3. Chọn thư mục tải về, giới hạn bộ nhớ tạm.
@@ -25,7 +25,7 @@ Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ gh
 6. Whisper turbo qua Groq (hay bịa chữ khi không có người nói; bên Android Sơn cũng chưa chọn).
 7. Nghe và dịch giống app PikPak trên iPhone hơn: gói PikPak iOS 2.0.1 quá cũ, cần gói từ 2.3.0 mới biết họ làm sao.
 
-8. **So 22 lỗi phụ đề Android vừa rà** (`cd1e81a`, 31/12 20:59, mục 15cv của họ; 9 lỗi đã sửa bên đó, chưa dựng) với mã iPhone. Đã thấy chắc một lỗi giống: lỗi 7, `LineCut.words` cắt ở mọi dấu phẩy, dấu chấm kể cả trong số "1,500,000" (iPhone chép từ `LineCut.java` bản cũ, có trong Bản 25). Các lỗi còn lại **chưa so**: chờ mãi ở "Chuẩn bị phụ đề", PikPak ngắt kết nối thì nối lại, bản dịch đè nhau, mất câu khi thoát giữa chừng, bảng mã Shift-JIS, `.ass` có hình vẽ.
+8. **Sửa lỗi đã rà ở mục 69** (56 lỗi đánh số, có so 22 lỗi phụ đề của Android). Chưa sửa lỗi nào, chờ Sơn chọn số.
 
 Mục 2–8 chưa viết, chờ Sơn chọn.
 
@@ -1010,3 +1010,70 @@ Có, từ Bản 24. Danh sách nay có gói `vi` bản 2 "BKAI" (Android 15cs); 
 **Bài thử mới:** `bam-mo-hinh` (`SettingsTests.testModels`: đi từ Cài đặt, tải một gói TinyASR, trang không tự đóng, xoá có hỏi lại) và ảnh `mh-*`; `-mo-hinh haas --screen speech` mở thẳng trang một mô hình. Bài "phụ đề AI" cần gọi kèm "tải mô hình nghe", không thì báo "không mở được bộ dò tiếng nói".
 **Kiểm (macos-15-intel, lượt 52942020423):** bấm thử đạt, cập nhật mô hình đạt, cắt dòng đạt, dịch cho iPhone thật đạt, mười hai bảng mở được, đã xem ảnh cả hai nền, có cả lúc báo Zipformer có bản BKAI. Hai bài "phụ đề AI" chạy lại trên đúng mã Bản 25: lượt 52952704150 (macos-15).
 **Nhờ Sơn thử theo thứ tự:** (1) Cài đặt → Phụ đề → Mô hình nghe: có báo BKAI, bấm Cập nhật, xong dòng thành "Zipformer tiếng Việt BKAI"; (2) vào trang một mô hình rồi quay ra; (3) thẻ Phụ đề màn ngang: mép dưới mờ, tên mục mới; (4) phim Nhật nghe bằng Haas-ja: dòng có còn đứt giữa từ, chữ có khớp lúc nói. Phim đã nghe trước giữ dòng cũ, phải chọn lại tiếng ở Thêm → Phim đang nói hoặc thử phim khác.
+
+## 69. Rà toàn bộ mã, chưa sửa (Sơn 31/12/2026: "Rà toàn bộ code, liệt kê lỗi theo số, chưa sửa")
+Rà trên mã Bản 25 (`dev`). **Chỉ đọc mã, chưa chạy lại lỗi nào.** Không đọc: `Readability.js` (của Mozilla), `SelfTest.swift`, `UITests/`. Số dòng tính ở mã Bản 25.
+**Nặng**
+1. `SubtitleModel.ready:452`, `startTranslating:582`, `PlayerModel.checkReady:541`: bộ dịch lỗi hoặc mất mạng thì phim đứng mãi ở "Đang chuẩn bị phụ đề"; chỉ PikPak dịch có hạn chờ 6 giây. Bấm "Xem luôn" được, nhưng tua là kẹt lại. (Android 1)
+**Vừa**
+2. `PlayerModel.pause:612`: đang chờ phụ đề thì lệnh dừng bị bỏ qua (cuộc gọi, rút tai nghe, ra khỏi app), đủ chữ là phim tự chạy.
+3. `DownloadManager.runRenewing:211`: chỉ tự xử lý link hết hạn; mất mạng hoặc máy chủ trả 503 thì việc tải thành hỏng, không tự tải tiếp.
+4. `HeardFilm.stumbled:438`: bốn lần hỏng là ngừng nghe, có mạng lại không tự nghe tiếp.
+5. `SubtitleModel:576`: hết lượt hoặc khoá hỏng là ngừng dịch; nhập khoá mới không tự dịch tiếp.
+6. `GeminiClient:312`: mất mạng mà thử lại vẫn trừ lượt trong ngày.
+7. `SubtitleFile.swift:146`, `SubtitleFolder.fits:79`: file chỉ khớp SxxExx hoặc "Tập 1" đã tự bật cho phim khác.
+8. `SubtitleModel.saveNow`, `SubtitleFolder.keep:112`: lưu phụ đề luôn ghi đè; hai phim cùng tên hoặc hai file nguồn khác nhau đè nhau. (Android 4)
+9. `WebSubtitle.swift:106`: mẩu HLS đầu tải hỏng thì phụ đề cả phim lệch giờ. (Android 17)
+10. `LineCut.words:34`: cắt dòng trong số "1,500,000", "3.5" và ở mọi dấu phẩy khi đã đủ 16 chữ. (Android 7)
+11. `PlayerModel.swift:376, 461`: qua cửa sổ nhỏ hoặc đổi link dự phòng thì mất rãnh tiếng, phụ đề trong phim đã chọn.
+12. `BrowserTab.received:574`: trang đổi phim không tải lại thì danh sách bắt được giữ cả phim cũ; đủ 20 mục là không bắt thêm.
+13. `AdBlocker.update:251`: một danh sách tải hỏng là bỏ cả lượt, bộ lọc cũ mãi và mở app lần nào cũng tải lại hết.
+14. `WebAddress.url:95`: gõ địa chỉ số (router, NAS) thành tìm kiếm; tên `.local` bị ép https.
+15. `MovieInfo.get:181`: mọi mã 4xx, kể cả 403 và 429, coi là không có phim; lấy cả thư mục mà bị chặn thì cả loạt bị ghi "không tìm thấy" một ngày.
+**Nhẹ: phụ đề**
+16. `SubtitleFile.swift:99`: `.ass` có hình vẽ `\p1` hiện dãy số lên hình. (Android 9)
+17. `SubtitleFile.swift:67`: SRT thiếu dòng trống thì số thứ tự dính vào lời câu trước. (Android 16)
+18. `SubtitleFile.swift:112`: không đổi `&quot;`, `&#39;`. (Android 15)
+19. `SubtitleFile.swift:30`: UTF-16 không dấu đầu đọc nhầm; UTF-8 hỏng vài byte thì đoán sai bảng mã cả file. (Android 8)
+20. `SubtitleFolder.safe:95`: tên quá 200 byte mất đuôi `.goc`, `.vi`, bản dịch đè bản gốc.
+21. `SubtitleModel.saveNow:641`: câu bộ dịch từ chối không tính, file mang tên "dang-do" mãi và không tự mở.
+22. `WebSubtitle.swift:55, 80`: cookie của máy chủ danh sách gửi cho cả máy chủ khác chứa mẩu.
+23. `WebSubtitle.swift`: mẩu BYTERANGE tải cả file nhiều lần.
+24. `NameList.swift:131`: vượt được mức 200 tên.
+25. `HeardFilm.save:602`: đĩa đầy thì không báo. (Android 14)
+**Nhẹ: xem phim, tải, NAS, thư viện**
+26. `FloatingWindow.swift`: hết phim trong cửa sổ nhỏ không sang tập kế.
+27. `PlayerModel.swift:722`: thư mục có nhiều bản của một phim thì "Tập kế" là bản khác của chính nó.
+28. `AddLinksSheet.swift:40`: một lần lỗi là danh sách "PikPak tải gần đây" ngừng cập nhật.
+29. `AddLinksSheet.swift:129`: gửi dở nhiều link mà link này là phần đầu link kia thì link còn lại hỏng.
+30. `FileDownload.swift:91`: có lưu ETag mà không so khi tải tiếp; tải một mạch và HLS không kiểm chỗ trống trước.
+31. "Danh sách của tôi" không bỏ phim đã xoá khỏi máy.
+32. `NasConnection.link:52`: nhớ đường đi 2 phút, vừa rời Wi-Fi nhà mở phim có thể dùng địa chỉ cũ.
+33. `FTPClient.humanLine:146`: tên người dùng, nhóm có dấu cách thì mục bị ẩn.
+34. `NasForm.hostOnly:275`: dán địa chỉ kèm cổng thì cổng dính vào tên máy, nối hỏng.
+35. `LocalFiles.setAside:55`: dời hỏng để lại thư mục rỗng.
+36. `PickDeck.swift:64`: kho lớn đã xem gần hết thì báo hết phim chưa xem dù còn.
+37. `SearchScreen.swift:211`: tìm ra ảnh, phụ đề, pdf nhưng bấm không mở.
+**Nhẹ: trình duyệt, Telegram, công cụ**
+38. `BrowserTab.swift:993`: trang hết bộ nhớ thì tự tải lại không giới hạn.
+39. `clearHistory`: không xoá thẻ vừa đóng, cỡ chữ theo trang, trang được mở cửa sổ.
+40. `HLSPlaylist.stillGrowing:77`: hỏi lại hỏng thì kênh trực tiếp bị coi là phim ngắn.
+41. `AdBlocker.compile:306`: một quy tắc tự viết sai làm hỏng cả nhóm; ngoại lệ tự viết không gỡ được luật tải về.
+42. `FilterConverter.hide:85`: bỏ qua vài loại ngoại lệ, có thể ẩn nhầm.
+43. `ReaderMode:87`: chế độ đọc trong thẻ riêng tư dùng kho cookie thường.
+44. `TelegramTalk.markRead`: ra app rồi quay lại màn chat thì tin mới không được đánh dấu đã đọc.
+45. `TelegramModel.useProxy:662`: proxy mới hỏng thì mất luôn proxy cũ.
+46. `TelegramChatView.swift:507`: gửi file, ảnh hỏng thì chữ đang gõ và tin đang trả lời mất.
+47. `sendPicked`: một ảnh hỏng thì các ảnh sau không gửi.
+48. `StorageScreen.clean:139`: dọn "File tạm" lúc phim web đang thu nhỏ xoá cả phần đang dùng.
+49. `SpeedScreen.biggest:174`: luôn đo bằng phim xem gần nhất; phim đó đã xoá thì đo lần nào cũng lỗi.
+**Còn nghi, phải thử mới chắc**
+50. `GeminiClient:346`: một mô hình bị từ chối (403) thì cả khoá bị coi là hỏng.
+51. `PikPakAPI.swift:207`: đăng nhập lại gặp lỗi tạm thời cũng bị đăng xuất.
+52. `DownloadManager.safe:339`: tên tiếng Nhật dài có thể quá 255 byte, tải xong không đặt được tên.
+53. Xem phim Telegram: chỉ dọn file tạm lúc mở lại app, không kiểm chỗ trống.
+54. `QBittorrent.add:70`: bản mới có thể trả 409 khi magnet đã có, app báo "lỗi 409".
+55. Phụ đề Shift-JIS, EUC-JP: giao cho iOS đoán bảng mã. (Android 8)
+56. `NasConnection.retrying`: sai mật khẩu cũng thử hai lần, có thể làm NAS khoá tài khoản sớm.
+
+**So 22 lỗi phụ đề Android (mục 15cv của họ):** iPhone có 1, 4, 7, 8, 9, 14, 15, 16, 17. Không bị 2, 3, 5, 6, 10, 11, 12, 13, 18, 19, 20, 21. Lỗi 22 không áp dụng.
