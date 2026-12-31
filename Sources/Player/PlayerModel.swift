@@ -370,9 +370,12 @@ final class PlayerModel: NSObject, Identifiable {
         }
     }
 
+    /// Cửa sổ nhỏ đang đổi sang tập kế.
+    @ObservationIgnored private var isTurning = false
+
     /// Hết phim trong cửa sổ nhỏ: sang tập kế ngay trong đó. Tập kế không mở được ở cửa sổ nhỏ thì đứng lại chờ anh.
     private func floatFinished() {
-        guard isFloating, let window = floating else { return }
+        guard isFloating, !isTurning, let window = floating else { return }
         history.remove(item.id)
         MyFilms.shared.setSeen(item, true)
         guard autoNext, let next = nextItem else {
@@ -380,10 +383,14 @@ final class PlayerModel: NSObject, Identifiable {
             return close()
         }
         let start = history.entries[next.id]?.position ?? 0
+        isTurning = true
         // Hết tiếng là iOS có thể cho app ngủ: xin thêm ít giây để lấy link.
         let pass = UIApplication.shared.beginBackgroundTask()
         Task {
-            defer { UIApplication.shared.endBackgroundTask(pass) }
+            defer {
+                isTurning = false
+                UIApplication.shared.endBackgroundTask(pass)
+            }
             do {
                 let found = try await catalog.links(for: next)
                 guard !closed, floating === window else { return }
@@ -429,6 +436,8 @@ final class PlayerModel: NSObject, Identifiable {
         if checkSleep(now) { return }
         nowPlaying.update()
         if isFloating, let floating {
+            // Đang sang tập kế: giờ của tập mới không được ghi vào tập cũ.
+            if isTurning { return }
             position = max(floating.position, 0)
             if floating.duration > 0 && floating.duration != duration { duration = floating.duration }
             if now.timeIntervalSince(lastSave) > 10 { save() }
