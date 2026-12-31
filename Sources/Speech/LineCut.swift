@@ -94,7 +94,7 @@ enum LineCut {
     /// Cắt trước chữ thứ `i` thì tốt tới đâu.
     private static func score(_ s: [Character], _ i: Int) -> Int {
         let a = s[i - 1], b = s[i]
-        if marks.contains(b) || b == " " || notFirst.contains(b) { return -100 }
+        if marks.contains(b) || b == " " || notFirst.contains(b) || isInNumber(s, i - 1) { return -100 }
         if marks.contains(a) { return 30 }
         if a == " " { return 25 }
         if (a.isLetter || a.isNumber) && (b.isLetter || b.isNumber) && ((code(a) < 0x3000 && code(b) < 0x3000) || (isKata(a) && isKata(b)) || (isHangul(a) && isHangul(b))) { return -60 }

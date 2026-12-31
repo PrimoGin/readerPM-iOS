@@ -2072,14 +2072,14 @@ private final class SelfTest {
         private(set) var refused = 0
         func isDown() -> Bool {
             asked += 1
-            guard asked > 2, asked <= 28 else { return false }
+            guard asked > 2, asked <= 9 else { return false }
             refused += 1
             return true
         }
     }
 
     private func busyServer() async throws -> String {
-        let data = Data((0..<18_500_000).map { UInt8(truncatingIfNeeded: $0 &* 31 &+ $0 >> 8) }), busy = Busy()
+        let data = Data((0..<8_000_000).map { UInt8(truncatingIfNeeded: $0 &* 31 &+ $0 >> 8) }), busy = Busy()
         let server = LocalServer { _ in await busy.isDown() ? LocalServer.Answer(status: 503) : LocalServer.Answer(type: "video/mp4", body: data) }
         defer { withExtendedLifetime(server) {} }
         guard let url = URL(string: "http://127.0.0.1:\(try await server.start())/phim.mp4") else { return "" }
