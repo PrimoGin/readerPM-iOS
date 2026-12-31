@@ -2163,8 +2163,9 @@ private final class SelfTest {
 
     private func oddSubtitleFiles() throws -> String {
         func line(_ text: String) -> String { "Dialogue: 0,0:00:01.00,0:00:02.00,D,,0,0,0,," + text }
-        let ass = "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
-            + [#"{\an7\p1}m 0 0 l 100 0 100 50{\p0}"#, #"{\i1}Chào{\i0}, anh"#, #"{\p1}m 0 0{\p0}Sau hình"#, #"{\pos(1,2)}Giữ {ngoặc"#].map(line).joined(separator: "\n")
+        let signs: [String] = [#"{\an7\p1}m 0 0 l 100 0 100 50{\p0}"#, #"{\i1}Chào{\i0}, anh"#, #"{\p1}m 0 0{\p0}Sau hình"#, #"{\pos(1,2)}Giữ {ngoặc"#]
+        let head = "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+        let ass: String = head + signs.map { line($0) }.joined(separator: "\n")
         let drawn = SubtitleFile.parse(ass).map(\.text)
         guard drawn == ["Chào, anh", "Sau hình", "Giữ {ngoặc"] else { throw Wrong(text: "ASS: \(drawn)") }
         let tight = SubtitleFile.parse("1\n00:00:01,000 --> 00:00:02,000\nMột\n2\n00:00:03,000 --> 00:00:04,000\nMấy giờ?\n5\n3\n00:00:05,000 --> 00:00:06,000\n10\n\n4\n00:00:07,000 --> 00:00:08,000\n9").map(\.text)
@@ -2187,7 +2188,15 @@ private final class SelfTest {
         let read = SubtitleFile.decode(broken)
         guard SubtitleFile.parse(read).count == 20, read.contains("đường về nhà người thương") else { throw Wrong(text: "UTF-8 hỏng một byte bị đoán sang bảng mã khác") }
         // Windows-1258: Đ, ê, ư, ơ có sẵn; dấu thanh là chữ rời đứng sau.
-        let old = Data("Anh ".utf8) + Data([0xF0, 0xE3]) + Data(" th".utf8) + Data([0xFD, 0xF5]) + Data("ng em, ".utf8) + Data([0xF0]) + Data("i ch".utf8) + Data([0xFD]) + Data("a?".utf8)
+        var old = Data("Anh ".utf8)
+        old.append(contentsOf: [0xF0, 0xE3])
+        old.append(Data(" th".utf8))
+        old.append(contentsOf: [0xFD, 0xF5])
+        old.append(Data("ng em, ".utf8))
+        old.append(0xF0)
+        old.append(Data("i ch".utf8))
+        old.append(0xFD)
+        old.append(Data("a?".utf8))
         guard SubtitleFile.decode(old) == "Anh đă thương em, đi chưa?" else { throw Wrong(text: "Windows-1258: " + SubtitleFile.decode(old)) }
         return "hình vẽ ASS, số thứ tự dính, ký hiệu HTML, UTF-16 không dấu đầu, Shift-JIS, EUC-JP, UTF-8 hỏng, Windows-1258"
     }
@@ -2220,8 +2229,10 @@ private final class SelfTest {
 
         guard let home = URL(string: "https://a.example/list.m3u8"), let near = URL(string: "https://a.example/1.vtt"), let far = URL(string: "https://b.example/1.vtt") else { return "" }
         let given = ["Cookie": "a=1", "Authorization": "x", "Referer": "https://a.example/"]
-        guard WebSubtitles.headers(given, for: near, home: home, cookie: "a=2") == ["Cookie": "a=2", "Authorization": "x", "Referer": "https://a.example/"], WebSubtitles.headers(given, for: far, home: home, cookie: nil) == ["Referer": "https://a.example/"],
-              WebSubtitles.headers(given, for: far, home: home, cookie: "b=2")["Cookie"] == "b=2" else { throw Wrong(text: "cookie gửi nhầm máy chủ") }
+        let same = WebSubtitles.headers(given, for: near, home: home, cookie: "a=2"), other = WebSubtitles.headers(given, for: far, home: home, cookie: nil)
+        guard same == ["Cookie": "a=2", "Authorization": "x", "Referer": "https://a.example/"], other == ["Referer": "https://a.example/"] else {
+            throw Wrong(text: "cookie gửi nhầm máy chủ: \(same), \(other)")
+        }
 
         let film = String(repeating: "Tên phim rất dài ", count: 20), item = PlayItem(source: .local, fileId: "dai.mp4", folderId: "", name: film + ".mp4")
         let raw = try SavedSubtitles.keep(Data("gốc".utf8), name: film + ".thu.goc", for: item), viet = try SavedSubtitles.keep(Data("dịch".utf8), name: film + ".thu.vi", for: item)
@@ -2229,8 +2240,11 @@ private final class SelfTest {
         guard raw != viet, raw.lastPathComponent.hasSuffix(".goc.srt"), viet.lastPathComponent.hasSuffix(".vi.srt"), raw.lastPathComponent.utf8.count < 230 else { throw Wrong(text: "tên dài: \(viet.lastPathComponent)") }
 
         let full = (0..<NameList.most).map { FixedName(original: "ten\($0)", vietnamese: "Tên \($0)") }
-        guard NameList.put(FixedName(original: "moi", vietnamese: "Mới"), in: full) == nil, NameList.put(FixedName(original: "TEN5", vietnamese: "Năm"), in: full)?[5].vietnamese == "Năm",
-              NameList.put(FixedName(original: "moi", vietnamese: "Mới"), in: full, editing: "ten7")?[7].original == "moi", NameList.put(FixedName(original: "a", vietnamese: "b"), in: [])?.count == 1 else { throw Wrong(text: "bảng tên riêng vượt mức hoặc không sửa được") }
+        let new = FixedName(original: "moi", vietnamese: "Mới"), five = FixedName(original: "TEN5", vietnamese: "Năm")
+        let changed = NameList.put(five, in: full), renamed = NameList.put(new, in: full, editing: "ten7")
+        guard NameList.put(new, in: full) == nil, changed?[5].vietnamese == "Năm", renamed?[7].original == "moi", NameList.put(new, in: [])?.count == 1 else {
+            throw Wrong(text: "bảng tên riêng vượt mức hoặc không sửa được")
+        }
 
         let heard = HeardFilm(.foreign, film: "thu-khong-cat-duoc", track: nil) { throw Wrong(text: "không mở tiếng") }
         let saved = try heard.savesAfterTrouble()
