@@ -4,6 +4,8 @@ import SwiftUI
 struct SpeechScreen: View {
     @AppStorage("ai.denoise") private var denoises = true
     @State private var removing: SpeechModel?
+    @State private var asking = false
+    @State private var answer = ""
 
     private var models: SpeechModels { .shared }
 
@@ -23,6 +25,7 @@ struct SpeechScreen: View {
                 Text("Máy nghe tiếng phim ngay trên iPhone, không gửi tiếng đi đâu. Chữ nghe được mới gửi cho Gemini hoặc Groq để dịch.")
                     .font(.subheadline)
                     .foregroundStyle(Palette.textMuted)
+                news
                 ForEach(SpeechModel.allCases) { card($0) }
                 Text("Giữ app mở khi đang tải. Tải dở thì lần sau tải tiếp từ chỗ đó.")
                     .font(.footnote)
@@ -33,14 +36,35 @@ struct SpeechScreen: View {
         }
         .background(Palette.background.ignoresSafeArea())
         .navigationTitle("Mô hình nghe")
-        .task { _ = await ModelNews.check() }
+        .task { await ask() }
         .navigationBarTitleDisplayMode(.inline)
         .asksToDelete($removing, title: { "Xoá \($0.name)?" }, message: { _ in "Muốn dùng lại thì phải tải lại." }) { models.remove($0) }
     }
 
+    /// Hỏi danh sách bản mới: tự hỏi khi mở màn này, muốn hỏi lại thì bấm.
+    private var news: some View {
+        HStack(spacing: 12) {
+            Text(asking ? "Đang hỏi bản mới" : answer).font(.footnote).foregroundStyle(Palette.textMuted)
+            Spacer()
+            if asking { ProgressView().tint(Palette.accent) } else { button("Kiểm tra bản mới", Palette.thumb) { Task { await ask() } } }
+        }
+        .frame(minHeight: 44)
+    }
+
+    private func ask() async {
+        guard !asking else { return }
+        asking = true
+        let before = ModelNews.askedAt
+        _ = await ModelNews.check(now: true)
+        asking = false
+        if ModelNews.askedAt == before { answer = "Chưa hỏi được, anh kiểm tra mạng rồi thử lại." } else {
+            answer = ModelNews.waiting.isEmpty ? "Các mô hình đã tải đều là bản mới nhất." : "Có bản mới: \(ModelNews.waiting)"
+        }
+    }
+
     private func card(_ model: SpeechModel) -> some View {
         let state = models.state(model)
-        let update = models.update(model), version = models.editions[model]?.name ?? ""
+        let update = models.update(model), version = (models.editions[model] ?? model.newest).name
         return VStack(alignment: .leading, spacing: 10) {
             Text(version.isEmpty ? model.name : model.name + " " + version).font(.body.weight(.semibold))
             Text(model.use).font(.subheadline).foregroundStyle(Palette.textMuted)

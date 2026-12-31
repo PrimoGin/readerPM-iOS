@@ -33,7 +33,7 @@ extension SpeechModel {
 }
 
 /// Danh sách mô hình mới, chung cho hai app: `models.json` trên release `asr-models`, bên Android ghi (`docs/MO-HINH.md`).
-/// Hỏi lúc mở app, nhiều nhất hai lần một ngày. Không tự tải gì: Sơn bấm Cập nhật mới tải.
+/// Hỏi lúc mở app khi đã cũ quá 12 giờ, và mỗi lần mở màn Mô hình nghe. Không tự tải gì: Sơn bấm Cập nhật mới tải.
 enum ModelNews {
     private static let page = "https://github.com/PrimoGin/readerPM-Public-APK/releases/download/asr-models/models.json"
     static let key = "models.news"
@@ -110,7 +110,13 @@ enum ModelNews {
         return .edition(.init(n: n, name: name, folder: name, note: map["note"] as? String ?? "", parts: parts))
     }
 
-    /// Hỏi danh sách khi đã cũ quá 12 giờ. Trả về lời báo khi có bản mới chưa từng báo.
+    /// Lần hỏi được gần nhất.
+    static var askedAt: Date? {
+        let at = UserDefaults.standard.double(forKey: atKey)
+        return at > 0 ? Date(timeIntervalSince1970: at) : nil
+    }
+
+    /// Hỏi danh sách khi đã cũ quá 12 giờ (`now`: hỏi ngay). Trả về lời báo khi có bản mới chưa từng báo.
     @MainActor static func check(now: Bool = false) async -> String? {
         let store = UserDefaults.standard, age = Date().timeIntervalSince1970 - store.double(forKey: atKey)
         if now || age > 12 * 3600 || age < 0, let url = URL(string: page) {

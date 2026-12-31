@@ -1437,7 +1437,8 @@ private final class SelfTest {
             }
             let left = try files.contentsOfDirectory(atPath: model.folder.path)
             guard usable, models.editions[model]?.name == "v1.5", left == ["v1.5"] else { throw Wrong(text: "sau khi tải: \(left)") }
-            return "báo v1.5, tải \(PikPakFile.sizeText(model.transfer)), bỏ bản cũ"
+            guard ModelNews.askedAt.map({ Date().timeIntervalSince($0) < 900 }) == true else { throw Wrong(text: "không ghi giờ đã hỏi") }
+            return "bản tiếng Việt sẽ tải: \(SpeechModel.vietnamese.newest.name.isEmpty ? "có sẵn trong app" : SpeechModel.vietnamese.newest.name); báo v1.5, tải \(PikPakFile.sizeText(model.transfer)), bỏ bản cũ"
         }
     }
 
