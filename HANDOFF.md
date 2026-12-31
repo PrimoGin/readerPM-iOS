@@ -5,6 +5,7 @@ Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ gh
 
 ## 0. Trạng thái
 - **Bản mới nhất: Bản 25** (31/12 17:51, thẻ `ban-25`, commit `b7fad8c`, CFBundleVersion 25, 57,4 MB, đã mở gói kiểm; Sơn 16:22: "Làm thêm 4-5 và build luôn đi"). Gồm mục 66, 67, 68. Releases còn 23, 24, 25. **ĐANG CHỜ SƠN THỬ** danh sách cuối mục 68. Bản 26 phải chờ Sơn nói "build"; để dành: quét cả kho PikPak, chọn thư mục tải về và giới hạn bộ nhớ tạm, gom menu ⋯ trình duyệt, Moonshine Hàn, Trung, Việt, Whisper turbo qua Groq.
+- **Mã Android đọc ở nhánh `dev`** (từ 31/12 20:38, xem mục 4). Đã đối chiếu tới `671c522` (31/12 20:34, Android 4.9.2): không có mục nào mới cần chép. Màn mô hình bên đó (15ct) làm theo bản iOS; 15cu là đo TinyASR tiếng Việt, kém BKAI.
 - **Bản 24** (30/12 23:25, thẻ `ban-24`, commit `6dbda80`, CFBundleVersion 24, 57,4 MB, đã mở gói kiểm; Sơn 22:49: "em check, viết và build"). Gồm mục 65. Releases còn 22, 23, 24. **ĐANG CHỜ SƠN THỬ:** Haas-ja 1.5 trên phim thật so với Cohere Nano và PikPak iOS, lưu phụ đề rồi gửi file, các mục còn lại của Bản 23. Bản 25 phải chờ Sơn nói "build"; để dành ở cuối mục 64.
 - **Bản 23** (30/12 22:07, thẻ `ban-23`, commit `eb3d5d6`, CFBundleVersion 23, 57,3 MB, đã mở gói kiểm; Sơn 21:35: "Build"). Gồm mục 60–63: TinyASR, câu dài hơn cho TinyASR và Nano, dòng "iPhone nghe, Gemini dịch", mọi tiếng iPhone hỗ trợ, "iPhone nghe" không cắt giữa từ, SubtitleCat chỉ điền mã phim, PikPak hết dính chữ. Releases còn 21, 22, 23. **ĐANG CHỜ SƠN THỬ:** so bốn kiểu trên cùng đoạn phim Nhật, đổi tiếng ở bộ nghe iPhone, chép số đo, tìm SubtitleCat. Bản 24 phải chờ Sơn nói "build"; để dành: quét cả kho PikPak, chọn thư mục tải, gom menu ⋯ trình duyệt, Moonshine Hàn, Trung, Việt.
 - **Bản 22** (30/12 14:14, thẻ `ban-22`, commit `05deab7`, CFBundleVersion 22, 56,8 MB; Sơn 12:31: "Viết rồi build đi em"). Gồm mục 57 và mục 59 (iPhone nghe và dịch). Releases còn 20, 21, 22. **ĐANG CHỜ SƠN THỬ** danh sách cuối mục 59, và các mục còn lại của Bản 21 (cuối mục 56). Bản 23 phải chờ Sơn nói "build"; để dành: quét cả kho PikPak, chọn thư mục tải, gom menu ⋯ trình duyệt.
@@ -65,7 +66,7 @@ Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ gh
 - Sơn chốt thứ tự mới (22/12 11:42): PikPak → VLC cơ bản → **dựng lần đầu** (vẫn chờ Sơn nói build) → NAS → phụ đề và dịch. Đề xuất chưa làm đăng nhập bằng refresh token. Link chia sẻ PikPak và thêm link/magnet (máy chủ PikPak tự tải): làm cả hai bằng nút "+" ở Thư viện, **sau** bản dựng đầu.
 
 **Câu mở đầu Sơn dán vào phiên mới:**
-> Anh làm app readerPM cho iPhone. Repo PrimoGin/readerPM-iOS, nhánh main. Em đọc HANDOFF.md rồi làm tiếp với anh từ giai đoạn 1. Mã Android để tham khảo ở PrimoGin/readerPM, nhánh claude/project-thread-4u05yu. Nhớ: viết tiếng Việt, bàn với anh trước, chỉ dựng khi anh nói build; commit chưa dựng thêm [skip ci]; làm đến đâu viết HANDOFF đến đấy.
+> Anh làm app readerPM cho iPhone. Repo PrimoGin/readerPM-iOS, nhánh main. Em đọc HANDOFF.md rồi làm tiếp với anh từ giai đoạn 1. Mã Android để tham khảo ở PrimoGin/readerPM, nhánh dev. Nhớ: viết tiếng Việt, bàn với anh trước, chỉ dựng khi anh nói build; commit chưa dựng thêm [skip ci]; làm đến đâu viết HANDOFF đến đấy.
 
 ## 1. Cách làm việc với Sơn
 - Trả lời tiếng Việt, xưng em gọi anh. Bàn trước, đổi giao diện lớn thì vẽ minh hoạ trước.
@@ -114,6 +115,7 @@ Việc cụ thể khi mở giai đoạn 1:
 - Dựng lần đầu nên làm sớm (khi Sơn đồng ý) để biết VLC và SMB có biên dịch, liên kết được không.
 
 ## 4. Mã Android để chuyển sang (không dùng lại trực tiếp được)
+**Nhánh đọc: `dev`** của `PrimoGin/readerPM` (Sơn chuyển 31/12/2026 20:38; trước đó là `claude/project-thread-4u05yu`, cùng lịch sử nên mã commit cũ ghi ở các mục dưới vẫn tra được). Chỉ đọc, không đẩy gì lên. `test/android` là bản thử, `main` là bản chính của họ.
 Ở `PrimoGin/readerPM`, thư mục `app/src/main/java/com/sonhoang/pikpakreader/`:
 
 | File | Cần lấy |
@@ -460,7 +462,7 @@ Sơn không chọn hai câu hỏi ở mục 30 nên làm theo đề xuất: đ�
 - Bài thử mới cần `research/tieng/phu-de.mkv`: mỗi giây một câu, vì VLC không hiện câu đã bắt đầu trước lúc chọn rãnh.
 
 ## 33. Trình duyệt vào mạng thất thường (26/12, Sơn 12:00: "đối chiếu với bên readerPM của android... kiểm tra thêm check log xem vấn đề nằm ở đâu")
-Đọc mã hai bên (Android nhánh `claude/project-thread-4u05yu`), **chưa có log từ máy Sơn. Đã sửa ở mục 34**; bảng dưới là Bản 12. Kiểu tách gói, chỗ cắt tên trang, danh sách DNS hai bên giống nhau. Khác ở cách chịu lỗi:
+Đọc mã hai bên (Android nhánh `dev`), **chưa có log từ máy Sơn. Đã sửa ở mục 34**; bảng dưới là Bản 12. Kiểu tách gói, chỗ cắt tên trang, danh sách DNS hai bên giống nhau. Khác ở cách chịu lỗi:
 
 | Việc | Android | iPhone (Bản 12) |
 |---|---|---|
@@ -497,7 +499,7 @@ Sơn không chọn hai câu hỏi ở mục 30 nên làm theo đề xuất: đ�
 **Giả lập không thử được:** đổi Wi-Fi sang 4G thật, app ngủ thật, bộ lọc của nhà mạng thật. Phải chờ Sơn thử và nhật ký từ máy Sơn.
 
 ## 35. So mục Cài đặt với Android (26/12, Sơn 13:09: "có làm giống như bên bản android đc không, thấy ko đc chi tiết như android")
-So `SettingsActivity.java` (nhánh `claude/project-thread-4u05yu`, `35e4c31`) với `SettingsView.swift`. **Chưa viết mã.**
+So `SettingsActivity.java` (nhánh `dev`, `35e4c31`) với `SettingsView.swift`. **Chưa viết mã.**
 
 **Khác về cách trình bày:** Android mỗi dòng có icon, tên, và một câu ghi đang chọn gì, để làm gì; thẻ phiên bản ở trên cùng; Chặn quảng cáo, Phụ đề là trang con. iPhone đa số dòng chỉ có tên. Chặn quảng cáo của iPhone đủ mục nhưng chỉ mở được từ nút khiên trong trình duyệt, không có trong Cài đặt.
 
@@ -635,7 +637,7 @@ Cùng một trang (sau Cloudflare), cùng Wi-Fi: đi thẳng hiện sau 0,3–0,
 - **Đừng dùng `macos-15-intel` cho các bài HTTP/3:** ở máy đó file lớn tải bằng HTTP/3 đứng giữa chừng, cả khi dùng `URLSession` trần, còn trang nhỏ vẫn được. Mã y hệt chạy trên `macos-15` thì đạt.
 **Chưa thử:** Wi-Fi và 4G thật của Sơn, đổi mạng giữa chừng. Phim của trang bị chặn trên Wi-Fi nhà nhiều khả năng vẫn không phát (mục 40).
 
-## 42. Đối chiếu với bản Android ngày 28/12 (`docs/HANDOFF-iOS-28-12.md` ở nhánh Android `claude/project-thread-4u05yu`; chỉ đọc mã, chưa sửa)
+## 42. Đối chiếu với bản Android ngày 28/12 (`docs/HANDOFF-iOS-28-12.md` ở nhánh Android `dev`; chỉ đọc mã, chưa sửa)
 | # | Việc | iPhone hiện nay |
 |---|---|---|
 | 1 | Ô kiểm tra Cloudflare | **Thiếu, dễ bị y như Android.** `CaptureScript` thay `fetch`, `XMLHttpRequest.open`, `Worker`, `createObjectURL` ở mọi khung, không chừa `challenges.cloudflare.com` hay `/cdn-cgi/challenge-platform/`. `PagePlayerScript`, `AdPageScript`, `Scriptlets` cũng chạy mọi khung; quy tắc chặn mạng chưa chừa hai chỗ đó. **Sơn mở trang kiểm tra trên Bản 14, 5G, 28/12 08:02: "Verification failed", mọi mục chẩn đoán đều đạt mà ô vẫn hỏng.** Khớp với việc app sửa hàm gốc, chưa chứng minh tới khi thử bản đã sửa |
