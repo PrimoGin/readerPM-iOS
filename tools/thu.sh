@@ -5,7 +5,7 @@ end=$(( $(date +%s) + ${2:-540} ))
 if [ -n "${1:-}" ]; then
   branch=$(git -C "$HERE" rev-parse --abbrev-ref HEAD); : > "$OUT/thu"
   [ "$(git -C "$HERE" rev-parse HEAD)" = "$(git -C "$HERE" ls-remote origin "refs/heads/$branch" | cut -f1)" ] || { echo "Nhánh $branch chưa đẩy lên GitHub"; exit 1; }
-  for m in ${MAY:-macos-15-intel macos-15}; do gh workflow run thu.yml -R $REPO --ref "$branch" -f may=$m -f bai="$1" >/dev/null || exit 1; done
+  for m in ${MAY:-macos-15-intel macos-15}; do gh api -X POST "repos/$REPO/actions/workflows/thu.yml/dispatches" -f ref="$branch" -f "inputs[may]=$m" -f "inputs[bai]=$1" >/dev/null || exit 1; done
   sleep 8
   gh api "repos/$REPO/actions/workflows/thu.yml/runs?event=workflow_dispatch&per_page=$(wc -w <<<"${MAY:-macos-15-intel macos-15}")" -q '.workflow_runs[].id' > "$OUT/thu"
 fi

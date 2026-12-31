@@ -25,13 +25,13 @@ Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ gh
 6. Whisper turbo qua Groq (hay bịa chữ khi không có người nói; bên Android Sơn cũng chưa chọn).
 7. Nghe và dịch giống app PikPak trên iPhone hơn: gói PikPak iOS 2.0.1 quá cũ, cần gói từ 2.3.0 mới biết họ làm sao.
 
-8. **Sửa lỗi đã rà ở mục 69** (56 lỗi đánh số, có so 22 lỗi phụ đề của Android). Chưa sửa lỗi nào, chờ Sơn chọn số.
+8. **Lỗi đã rà ở mục 69:** 1–15 đã sửa trên `dev` (mục 70), chờ Sơn nói "build". 16–56 chưa sửa, chờ Sơn chọn số.
 
-Mục 2–8 chưa viết, chờ Sơn chọn.
+Mục 2–7 chưa viết, chờ Sơn chọn.
 
 ### ▶ Chuyển sang Claude Code (31/12/2026)
 - `CLAUDE.md` ở gốc repo có cách làm việc và quy tắc. Công cụ kiểm thử trước đây nằm tạm trong máy của phiên cũ, nay ở `tools/` (có `tools/README.md`).
-- Cần: `pip install tree-sitter tree-sitter-swift pillow`, lệnh `gh` có quyền chạy workflow. **Chưa thử trong Claude Code:** `gh` ở đó có gọi được `thu.yml`, `build.yml` không; không được thì Sơn bấm Run workflow trên GitHub.
+- Cần: `pip install tree-sitter tree-sitter-swift pillow`, lệnh `gh` có quyền chạy workflow. Trong Claude Code gọi được `thu.yml` bằng `gh api -X POST repos/PrimoGin/readerPM-iOS/actions/workflows/thu.yml/dispatches -f ref=dev -f "inputs[may]=macos-15" -f "inputs[bai]=..."` (`gh workflow run` bị chặn).
 - Mã Android để đọc: `git clone -b dev --single-branch https://github.com/PrimoGin/readerPM` ra ngoài thư mục repo này.
 
 ### ▶ Trạng thái các bản
@@ -1011,7 +1011,8 @@ Có, từ Bản 24. Danh sách nay có gói `vi` bản 2 "BKAI" (Android 15cs); 
 **Kiểm (macos-15-intel, lượt 52942020423):** bấm thử đạt, cập nhật mô hình đạt, cắt dòng đạt, dịch cho iPhone thật đạt, mười hai bảng mở được, đã xem ảnh cả hai nền, có cả lúc báo Zipformer có bản BKAI. Hai bài "phụ đề AI" chạy lại trên đúng mã Bản 25: lượt 52952704150 (macos-15).
 **Nhờ Sơn thử theo thứ tự:** (1) Cài đặt → Phụ đề → Mô hình nghe: có báo BKAI, bấm Cập nhật, xong dòng thành "Zipformer tiếng Việt BKAI"; (2) vào trang một mô hình rồi quay ra; (3) thẻ Phụ đề màn ngang: mép dưới mờ, tên mục mới; (4) phim Nhật nghe bằng Haas-ja: dòng có còn đứt giữa từ, chữ có khớp lúc nói. Phim đã nghe trước giữ dòng cũ, phải chọn lại tiếng ở Thêm → Phim đang nói hoặc thử phim khác.
 
-## 69. Rà toàn bộ mã, chưa sửa (Sơn 31/12/2026: "Rà toàn bộ code, liệt kê lỗi theo số, chưa sửa")
+## 69. Rà toàn bộ mã (Sơn 31/12/2026: "Rà toàn bộ code, liệt kê lỗi theo số, chưa sửa")
+**Lỗi 1–15 đã sửa trên `dev`, xem mục 70.** Lỗi 16–56 chưa sửa.
 Rà trên mã Bản 25 (`dev`). **Chỉ đọc mã, chưa chạy lại lỗi nào.** Không đọc: `Readability.js` (của Mozilla), `SelfTest.swift`, `UITests/`. Số dòng tính ở mã Bản 25.
 **Nặng**
 1. `SubtitleModel.ready:452`, `startTranslating:582`, `PlayerModel.checkReady:541`: bộ dịch lỗi hoặc mất mạng thì phim đứng mãi ở "Đang chuẩn bị phụ đề"; chỉ PikPak dịch có hạn chờ 6 giây. Bấm "Xem luôn" được, nhưng tua là kẹt lại. (Android 1)
@@ -1077,3 +1078,23 @@ Rà trên mã Bản 25 (`dev`). **Chỉ đọc mã, chưa chạy lại lỗi nà
 56. `NasConnection.retrying`: sai mật khẩu cũng thử hai lần, có thể làm NAS khoá tài khoản sớm.
 
 **So 22 lỗi phụ đề Android (mục 15cv của họ):** iPhone có 1, 4, 7, 8, 9, 14, 15, 16, 17. Không bị 2, 3, 5, 6, 10, 11, 12, 13, 18, 19, 20, 21. Lỗi 22 không áp dụng.
+
+## 70. Sửa lỗi 1–15 của mục 69 (Sơn 31/12/2026: "Sửa lỗi 1 đến 15")
+Đã viết trên `dev`, **chưa dựng**, chờ Sơn nói "build". Số dưới đây là số ở mục 69.
+1. Bộ dịch im hoặc báo lỗi quá 30 giây (`SubtitleModel.isStuck`), hay phải chờ từ 20 giây, hay không có gói dịch của iPhone: phim cứ chạy, bản dịch về sau vẫn hiện. Dịch lại được thì lần tua sau lại chờ như cũ.
+2. Lệnh dừng lúc đang chờ phụ đề (cuộc gọi, rút tai nghe, ra khỏi app, màn hình khoá): thôi chờ và đứng yên. Mở màn tìm phụ đề, thư mục, tên riêng thì dùng `PlayerModel.rest()`, `endRest()`: đóng màn đó thì phát hoặc chờ tiếp.
+3. Mất mạng, 408, 429, 5xx: việc tải tự thử lại, nghỉ 5 giây tăng dần tới một phút, 30 lần không thêm được byte nào mới báo hỏng (khoảng 25 phút); chưa tải được gì thì 4 lần. Có ghi chú dưới tên phim. NAS cũng vậy.
+4. Bộ nghe hỏng bốn lần thì phim thôi chờ chữ nhưng vẫn thử lại, 20 giây tăng dần tới hai phút, hỏng 15 lần liền mới thôi hẳn. Lỗi của chính bộ nghe thì vẫn dừng ngay như trước.
+5. Hết lượt hoặc khoá hỏng: đổi khoá, đổi bộ dịch, đổi mô hình Groq thì dịch tiếp ngay (`Translators.edition`); không thì mười phút hỏi lại một lần. Trong lúc đó phim không chờ bản dịch.
+6. Mất mạng, máy chủ hỏng, mô hình không còn: không trừ lượt Gemini. Groq: mất mạng không trừ.
+7. Khớp SxxExx phải cùng tên phim. Tên chỉ có số tập chỉ nhận khi phụ đề nằm cùng thư mục với phim. Phụ đề tải kèm phim web ghi dấu "web:" nên vẫn nhận cho file trong máy. **File cũ trong Phu de tên kiểu "Tập 1.vi" lưu từ trước không tự nhận nữa, phải chọn tay một lần.**
+8. Lưu phụ đề AI ghi dấu "ai:phim|nguồn": chỉ ghi đè bản của đúng phim, đúng nguồn, trùng tên với file khác thì thêm " (2)". Lưu bản đủ thì bỏ bản `.dang-do.` của chính phim đó.
+9. Phụ đề HLS thiếu mẩu đầu: suy ra gốc giờ từ `#EXTINF` (`WebSubtitles.starts`), nhận cả hai kiểu ghi giờ.
+10. Cắt dòng chỉ ở dấu cách đứng sau dấu câu, như bản Android; không cắt trong số, cả tiếng Nhật.
+11. Mở lại từ cửa sổ nhỏ hoặc sang link dự phòng: giữ rãnh tiếng, phụ đề, kể cả đang tắt phụ đề. Phim không có phụ đề bên trong cũng giữ rãnh tiếng.
+12. Trang đổi địa chỉ không tải lại: có video mới thì bỏ video và phụ đề của phim trước; chưa có gì mới thì giữ. Đủ 20 thì bỏ dòng kém nhất (bị từ chối, file lẻ cũ nhất, dòng cũ nhất). `CaptureScript` và `research/capture/capture.js` sửa cùng nhau.
+13. Mỗi danh sách lọc cất chữ của lần tải gần nhất, hỏng thì dùng bản cất. Danh sách hỏng mà chưa có bản cất: lần đầu giữ bộ lọc cũ, lần sau bỏ qua danh sách đó để các danh sách khác vẫn cập nhật.
+14. Gõ địa chỉ IPv4, `localhost`, `.local`, `.lan`, có cổng hay đường dẫn đều mở bằng http.
+15. Chỉ 404 và 410 là không có phim. 403, 429 báo lỗi, không ghi "không tìm thấy". Lấy cả thư mục: lỗi thì nghỉ dài dần, sáu phim liền thì dừng và nói rõ.
+
+**Kết quả thử:** đang chạy trên giả lập (lượt 52991561224, 52991558101), chưa có kết quả.
