@@ -25,7 +25,7 @@ Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ gh
 6. Whisper turbo qua Groq (hay bịa chữ khi không có người nói; bên Android Sơn cũng chưa chọn).
 7. Nghe và dịch giống app PikPak trên iPhone hơn: gói PikPak iOS 2.0.1 quá cũ, cần gói từ 2.3.0 mới biết họ làm sao.
 
-8. Bài "cỡ và chỗ phụ đề trong phim" hỏng một lần trên máy Intel (lượt 53053712230, chữ cao hơn chỗ đặt khoảng 80 hàng), máy chip Apple đạt hai lần. Mã phần này không đổi từ Bản 25. Đang chạy lại trên Intel (lượt 53063843759), chưa có kết quả.
+8. Bài "cỡ và chỗ phụ đề trong phim" hỏng một lần trên máy Intel (lượt 53053712230, chữ cao hơn chỗ đặt khoảng 80 hàng), máy chip Apple đạt hai lần. Mã phần này không đổi từ Bản 25. Chạy riêng lại trên Intel (lượt 53063843759) thì đạt. Chưa rõ vì sao hỏng lần đó; gặp lại thì xem `PlayerModel.shownHeight` lúc mở lại phim.
 9. Cả 56 lỗi ở mục 69 đã sửa và có trong Bản 26 (mục 70, 71, 72).
 
 Mục 2–7 chưa viết, chờ Sơn chọn.
