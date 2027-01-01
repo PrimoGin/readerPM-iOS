@@ -16,8 +16,8 @@ Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ gh
 - Không có nhánh bản thử như Android: mỗi lần dựng là một bản đánh số, bản cũ vẫn còn để quay lại.
 - Còn hai nhánh nháp `thu-kinh` và `claude/ios-adblock-yjd8lw`: nội dung đã có trong `main` (mục 41, mục 55). Xoá được, chờ Sơn gật.
 
-### ▶ Việc còn mở (31/12/2026, sau khi rà mã)
-1. Chờ Sơn thử **Bản 25** (danh sách cuối mục 68) và phần chưa thử của Bản 24 (mục 65), Bản 21 (mục 56).
+### ▶ Việc còn mở (01/01/2027, sau Bản 26)
+1. Chờ Sơn thử **Bản 26** (18 việc, cuối mục 70, 71, 72), Bản 25 (danh sách cuối mục 68) và phần chưa thử của Bản 24 (mục 65), Bản 21 (mục 56).
 2. Quét cả kho PikPak.
 3. Chọn thư mục tải về, giới hạn bộ nhớ tạm.
 4. Gom menu ⋯ của trình duyệt.
@@ -25,7 +25,8 @@ Không ghi token, mật khẩu, khoá API vào file này hay vào repo; chỉ gh
 6. Whisper turbo qua Groq (hay bịa chữ khi không có người nói; bên Android Sơn cũng chưa chọn).
 7. Nghe và dịch giống app PikPak trên iPhone hơn: gói PikPak iOS 2.0.1 quá cũ, cần gói từ 2.3.0 mới biết họ làm sao.
 
-8. **Lỗi đã rà ở mục 69:** cả 56 lỗi đã sửa trên `dev` (mục 70, 71, 72), chờ Sơn nói "build". Trước khi dựng phải chạy lại toàn bộ bài thử.
+8. Bài "cỡ và chỗ phụ đề trong phim" hỏng một lần trên máy Intel (lượt 53053712230, chữ cao hơn chỗ đặt khoảng 80 hàng), máy chip Apple đạt hai lần. Mã phần này không đổi từ Bản 25. Đang chạy lại trên Intel (lượt 53063843759), chưa có kết quả.
+9. Cả 56 lỗi ở mục 69 đã sửa và có trong Bản 26 (mục 70, 71, 72).
 
 Mục 2–7 chưa viết, chờ Sơn chọn.
 
@@ -35,7 +36,8 @@ Mục 2–7 chưa viết, chờ Sơn chọn.
 - Mã Android để đọc: `git clone -b dev --single-branch https://github.com/PrimoGin/readerPM` ra ngoài thư mục repo này.
 
 ### ▶ Trạng thái các bản
-- **Bản mới nhất: Bản 25** (31/12 17:51, thẻ `ban-25`, commit `b7fad8c`, CFBundleVersion 25, 57,4 MB, đã mở gói kiểm; Sơn 16:22: "Làm thêm 4-5 và build luôn đi"). Gồm mục 66, 67, 68. Releases còn 23, 24, 25. **ĐANG CHỜ SƠN THỬ** danh sách cuối mục 68. Bản 26 phải chờ Sơn nói "build"; để dành: quét cả kho PikPak, chọn thư mục tải về và giới hạn bộ nhớ tạm, gom menu ⋯ trình duyệt, Moonshine Hàn, Trung, Việt, Whisper turbo qua Groq.
+- **Bản mới nhất: Bản 26** (01/01/2027 07:52, thẻ `ban-26`, commit `af7d077`, CFBundleVersion 26, 57,5 MB, đã mở gói kiểm; Sơn: "Build"). Gồm mục 70, 71, 72. Releases còn 24, 25, 26. **ĐANG CHỜ SƠN THỬ** 18 việc ở cuối ba mục đó. Bản 27 phải chờ Sơn nói "build".
+- **Bản 25** (31/12 17:51, thẻ `ban-25`, commit `b7fad8c`, CFBundleVersion 25, 57,4 MB, đã mở gói kiểm; Sơn 16:22: "Làm thêm 4-5 và build luôn đi"). Gồm mục 66, 67, 68. Releases còn 23, 24, 25. **ĐANG CHỜ SƠN THỬ** danh sách cuối mục 68. Bản 26 phải chờ Sơn nói "build"; để dành: quét cả kho PikPak, chọn thư mục tải về và giới hạn bộ nhớ tạm, gom menu ⋯ trình duyệt, Moonshine Hàn, Trung, Việt, Whisper turbo qua Groq.
 - **Mã Android đọc ở nhánh `dev`** (từ 31/12 20:38, xem mục 4). Đã đối chiếu tới `671c522` (31/12 20:34, Android 4.9.2): không có mục nào mới cần chép. Màn mô hình bên đó (15ct) làm theo bản iOS; 15cu là đo TinyASR tiếng Việt, kém BKAI.
 - **Bản 24** (30/12 23:25, thẻ `ban-24`, commit `6dbda80`, CFBundleVersion 24, 57,4 MB, đã mở gói kiểm; Sơn 22:49: "em check, viết và build"). Gồm mục 65. Releases còn 22, 23, 24. **ĐANG CHỜ SƠN THỬ:** Haas-ja 1.5 trên phim thật so với Cohere Nano và PikPak iOS, lưu phụ đề rồi gửi file, các mục còn lại của Bản 23. Bản 25 phải chờ Sơn nói "build"; để dành ở cuối mục 64.
 - **Bản 23** (30/12 22:07, thẻ `ban-23`, commit `eb3d5d6`, CFBundleVersion 23, 57,3 MB, đã mở gói kiểm; Sơn 21:35: "Build"). Gồm mục 60–63: TinyASR, câu dài hơn cho TinyASR và Nano, dòng "iPhone nghe, Gemini dịch", mọi tiếng iPhone hỗ trợ, "iPhone nghe" không cắt giữa từ, SubtitleCat chỉ điền mã phim, PikPak hết dính chữ. Releases còn 21, 22, 23. **ĐANG CHỜ SƠN THỬ:** so bốn kiểu trên cùng đoạn phim Nhật, đổi tiếng ở bộ nghe iPhone, chép số đo, tìm SubtitleCat. Bản 24 phải chờ Sơn nói "build"; để dành: quét cả kho PikPak, chọn thư mục tải, gom menu ⋯ trình duyệt, Moonshine Hàn, Trung, Việt.
@@ -1080,7 +1082,7 @@ Rà trên mã Bản 25 (`dev`). **Chỉ đọc mã, chưa chạy lại lỗi nà
 **So 22 lỗi phụ đề Android (mục 15cv của họ):** iPhone có 1, 4, 7, 8, 9, 14, 15, 16, 17. Không bị 2, 3, 5, 6, 10, 11, 12, 13, 18, 19, 20, 21. Lỗi 22 không áp dụng.
 
 ## 70. Sửa lỗi 1–15 của mục 69 (Sơn 31/12/2026: "Sửa lỗi 1 đến 15")
-Đã viết trên `dev`, **chưa dựng**, chờ Sơn nói "build". Số dưới đây là số ở mục 69.
+**Có trong Bản 26.** Số dưới đây là số ở mục 69.
 1. Bộ dịch im hoặc báo lỗi quá 30 giây (`SubtitleModel.isStuck`), hay phải chờ từ 20 giây, hay không có gói dịch của iPhone: phim cứ chạy, bản dịch về sau vẫn hiện. Dịch lại được thì lần tua sau lại chờ như cũ.
 2. Lệnh dừng lúc đang chờ phụ đề (cuộc gọi, rút tai nghe, ra khỏi app, màn hình khoá): thôi chờ và đứng yên. Mở màn tìm phụ đề, thư mục, tên riêng thì dùng `PlayerModel.rest()`, `endRest()`: đóng màn đó thì phát hoặc chờ tiếp.
 3. Mất mạng, 408, 429, 5xx: việc tải tự thử lại, nghỉ 5 giây tăng dần tới một phút, 30 lần không thêm được byte nào mới báo hỏng (khoảng 25 phút); chưa tải được gì thì 4 lần. Có ghi chú dưới tên phim. NAS cũng vậy.
@@ -1113,7 +1115,7 @@ Chưa chạy lại toàn bộ bài thử; làm trước khi dựng.
 8. Cài đặt, cập nhật bộ lọc quảng cáo; lấy thông tin phim cả thư mục.
 
 ## 71. Sửa lỗi 16–25 của mục 69 (Sơn 31/12/2026: "Sửa lỗi 16 đến 25")
-Đã viết trên `dev`, **chưa dựng**, chờ Sơn nói "build". Số dưới đây là số ở mục 69.
+**Có trong Bản 26.** Số dưới đây là số ở mục 69.
 
 16. `.ass`: bỏ phần giữa `{\p1}` và `{\p0}` (hình vẽ), như bản Android.
 17. SRT thiếu dòng trống: dòng số ngay trên giờ của câu sau không còn dính vào lời câu trước. Chỉ bỏ khi file có đánh số.
@@ -1138,7 +1140,7 @@ Chưa chạy lại toàn bộ bài thử; làm trước khi dựng. **Chưa th�
 11. Phụ đề của trang web vẫn tải được như trước.
 
 ## 72. Sửa lỗi 26–56 của mục 69 (Sơn 31/12/2026: "Sửa tiếp từ lỗi 26")
-Đã viết trên `dev`, **chưa dựng**, chờ Sơn nói "build". Số dưới đây là số ở mục 69.
+**Có trong Bản 26.** Số dưới đây là số ở mục 69.
 
 26. Hết phim trong cửa sổ nhỏ: đánh dấu đã xem, sang tập kế ngay trong cửa sổ (theo công tắc tự sang tập). Tập kế không mở được ở đó thì đóng cửa sổ, vào app thấy thẻ tập kế chờ bấm. Hết tập thì đóng phim.
 27. "Tập kế" bỏ qua bản khác cùng mã phim (`PlayerModel.isCopy`). Tên có số tập, cd1/cd2, -A/-B vẫn tính là phần sau.
