@@ -1174,7 +1174,7 @@ Chưa chạy lại toàn bộ bài thử; làm trước khi dựng. **Chưa th�
 **Đã thử trên giả lập** (lượt 53012955116; lượt 53013020886 dịch được cho iPhone thật): mọi bài "vá lỗi:" đạt, trong đó năm bài mới (tập kế, link dán, địa chỉ NAS, FTP, lỗi PikPak; file trên máy chủ đã thay; danh sách bỏ phim đã xoá; Gemini cấm một mô hình, qBittorrent 409; ngoại lệ của luật ẩn). Các bài chặn quảng cáo đạt, 94199 quy tắc, WebKit không từ chối cái nào. Bài "trang đổi phim" đạt thêm một lượt nữa.
 Bài "đi thẳng: khung con bị chặn" hỏng ở lượt đó vì gọi không có chữ "thẳng" nên máy thử không dựng mạng giả; chạy lại đúng cách (lượt 53014753592) thì cả nhóm "đi thẳng" đạt.
 Quy tắc tự viết sai (41) chưa có bài thử nào có quy tắc sai thật.
-Chưa chạy lại toàn bộ bài thử; làm trước khi dựng.
+**Chạy toàn bộ trước khi dựng** (lượt 53053697403, macos-15): 161 dòng đạt. Chỗ hỏng: nhóm "đi thẳng" (cần mạng giả, chạy riêng thì đạt), mô hình nghe (gói đã được bài trước tải, chạy riêng lượt 53058199710 đạt), DNS mullvad (máy chủ không trả lời máy thử, Bản 25 cũng hỏng y vậy), "phim không tìm thấy" (lỗi thật do sửa lỗi 15, đã sửa, lượt 53061203827 đạt). Mười hai bảng trong trình phát mở được, nhóm giao diện đạt (53058212304), mã cuối dịch được cho iPhone thật (53061217180).
 
 **Chưa thử, cần máy thật:** 26 (cửa sổ nhỏ), 32, 34 và 56 với NAS thật, 28 và 51 với PikPak, 38, 43, 44, 46, 47, 48, 53. Phần 45: tên lệnh đã gọi thử trên thư viện TDLib cùng bản, chưa thử với proxy thật.
 
