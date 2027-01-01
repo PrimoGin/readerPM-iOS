@@ -149,6 +149,10 @@ final class MovieLibrary {
 /// Hai trang tra cứu và phần dịch. Đi qua đường mạng của trình duyệt vì nhà mạng hay chặn.
 enum MovieSources {
     private struct NotFound: Error {}
+    private struct Blocked: LocalizedError {
+        let status: Int
+        var errorDescription: String? { "Trang tra cứu đang chặn vì hỏi nhiều quá (\(status)), anh thử lại sau." }
+    }
 
     static func find(_ code: String) async throws -> MovieInfo? {
         var problem: Error?
@@ -158,7 +162,10 @@ enum MovieSources {
             do {
                 let second = try await page(code)
                 if let first = info { info = merge(first, second) } else { info = second }
-            } catch is NotFound {} catch { problem = problem ?? error }
+            } catch is NotFound {
+                // Trang đầu chặn hẳn mạng này (403) mà trang sau trả lời rõ là không có: tin trang sau.
+                if (problem as? Blocked)?.status == 403 { problem = nil }
+            } catch { problem = problem ?? error }
         }
         guard var found = info else {
             if let problem { throw problem }
@@ -183,7 +190,7 @@ enum MovieSources {
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if isAbsent(status) { throw NotFound() }
         // 403, 429 là trang đang chặn, không phải không có phim: báo lỗi để lần sau tra lại, đừng nhớ là "không có".
-        if status == 403 || status == 429 { throw NasError("Trang tra cứu đang chặn vì hỏi nhiều quá (\(status)), anh thử lại sau.") }
+        if status == 403 || status == 429 { throw Blocked(status: status) }
         guard status == 200 else { throw NasError("Trang tra cứu trả lỗi \(status).") }
         return data
     }

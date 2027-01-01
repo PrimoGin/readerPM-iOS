@@ -1095,7 +1095,7 @@ Rà trên mã Bản 25 (`dev`). **Chỉ đọc mã, chưa chạy lại lỗi nà
 12. Trang đổi địa chỉ không tải lại: có video mới thì bỏ video và phụ đề của phim trước; chưa có gì mới thì giữ. Đủ 20 thì bỏ dòng kém nhất (bị từ chối, file lẻ cũ nhất, dòng cũ nhất). `CaptureScript` và `research/capture/capture.js` sửa cùng nhau.
 13. Mỗi danh sách lọc cất chữ của lần tải gần nhất, hỏng thì dùng bản cất. Danh sách hỏng mà chưa có bản cất: lần đầu giữ bộ lọc cũ, lần sau bỏ qua danh sách đó để các danh sách khác vẫn cập nhật.
 14. Gõ địa chỉ IPv4, `localhost`, `.local`, `.lan`, có cổng hay đường dẫn đều mở bằng http.
-15. Chỉ 404 và 410 là không có phim. 403, 429 báo lỗi, không ghi "không tìm thấy". Lấy cả thư mục: lỗi thì nghỉ dài dần, sáu phim liền thì dừng và nói rõ.
+15. Chỉ 404 và 410 là không có phim. 403, 429 báo lỗi, không ghi "không tìm thấy". Riêng trang đầu (r18.dev) trả 403 mà trang sau trả lời rõ là không có thì vẫn tính là không có phim (sửa thêm trước khi dựng, bài "phim không tìm thấy" bắt được). Lấy cả thư mục: lỗi thì nghỉ dài dần, sáu phim liền thì dừng và nói rõ.
 
 **Đã thử trên giả lập** (lượt 52991561224, 52994193427, 52995651198), bài nào hỏng đã sửa và chạy lại đạt; mã dịch được cho iPhone thật. Tám bài mới tên bắt đầu bằng "vá lỗi:", thêm phần dừng lúc chờ chữ trong bài "phụ đề AI trong trình phát" (bài này cần chạy kèm "tải mô hình nghe"). Thử lộ thêm hai chỗ đã sửa: câu Nhật vẫn cắt giữa số ở `LineCut.score`; tin báo video có khi tới trước tin đổi địa chỉ trang (`caughtAt`).
 Chưa chạy lại toàn bộ bài thử; làm trước khi dựng.
